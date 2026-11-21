@@ -261,6 +261,7 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(isSystemWallpaper) {
                 if (isSystemWallpaper) {
                     window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
                 } else {
                     window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
                 }

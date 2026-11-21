@@ -2,7 +2,6 @@ package com.freelauncher.app
 
 import android.app.Application
 import android.util.Log
-import com.google.firebase.FirebaseApp
 
 class LauncherApplication : Application() {
 
@@ -12,18 +11,7 @@ class LauncherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        initFirebaseSafely()
         setupGlobalExceptionHandler()
-    }
-
-    private fun initFirebaseSafely() {
-        try {
-            if (FirebaseApp.getApps(this).isEmpty()) {
-                FirebaseApp.initializeApp(this)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Firebase initialization warning: ${e.message}")
-        }
     }
 
     private fun setupGlobalExceptionHandler() {
