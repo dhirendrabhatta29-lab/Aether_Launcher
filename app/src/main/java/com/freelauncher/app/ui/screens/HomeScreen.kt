@@ -171,8 +171,8 @@ fun HomeScreen(
         }
     }
 
-    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-    val screenWidthPx = windowInfo.containerSize.width.toFloat()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
 
     Box(
         modifier = modifier

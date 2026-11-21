@@ -46,8 +46,8 @@ import com.freelauncher.app.ui.viewmodel.LauncherUiState
 import java.util.Calendar
 import kotlinx.coroutines.delay
 import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
-import androidx.compose.ui.platform.LocalLocale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -73,8 +73,8 @@ fun SixAppsView(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val useLandscapeLayout = isLandscape
-    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-    val screenWidthPx = windowInfo.containerSize.width.toFloat()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
 
     var totalDragY by remember { mutableFloatStateOf(0f) }
     var totalDragX by remember { mutableFloatStateOf(0f) }
@@ -334,7 +334,7 @@ fun SixAppsView(
                         val timerText = if (isTimerActive) {
                             val mins = state.focusTimerSecondsLeft / 60
                             val secs = state.focusTimerSecondsLeft % 60
-                            String.format(LocalLocale.current.platformLocale, "%02d:%02d", mins, secs)
+                            String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
                         } else ""
 
                         Row(
@@ -552,7 +552,7 @@ fun SixAppsView(
                         val timerText = if (isTimerActive) {
                             val mins = state.focusTimerSecondsLeft / 60
                             val secs = state.focusTimerSecondsLeft % 60
-                            String.format(LocalLocale.current.platformLocale, "%02d:%02d", mins, secs)
+                            String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
                         } else ""
 
                         Row(

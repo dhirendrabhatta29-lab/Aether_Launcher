@@ -207,8 +207,9 @@ fun NeoMinimalAppDrawer(
     var isRecognizing by remember { mutableStateOf(false) }
     var recognitionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-    val screenWidthPx = windowInfo.containerSize.width.toFloat()
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val currentStroke = remember(currentStrokePoints) {
         if (currentStrokePoints.size > 1) com.freelauncher.app.ui.util.ScribbleStroke(currentStrokePoints) else null
     }
