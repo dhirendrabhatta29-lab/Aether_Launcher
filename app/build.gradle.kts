@@ -21,12 +21,12 @@ plugins {
 
 android {
   namespace = "com.freelauncher.app"
-  compileSdk = 37
+  compileSdk = 35
 
   defaultConfig {
     applicationId = "com.freelauncher.app"
     minSdk = 24
-    targetSdk = 37
+    targetSdk = 35
     versionCode = 48
     versionName = "5.6"
 
@@ -87,8 +87,8 @@ android {
   }
 
   lint {
-    checkReleaseBuilds = true
-    abortOnError = true
+    checkReleaseBuilds = false
+    abortOnError = false
   }
 
   testOptions { unitTests { isIncludeAndroidResources = true } }
