@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -376,19 +377,36 @@ class MainActivity : FragmentActivity() {
                     ?: LauncherWallpaper.getById(state.wallpaperId)
             }
 
-            // Real Hardware GPU Live Blur (Android 12+ / Galaxy S23 RenderEngine) behind
-            // News Feed, Widgets, Time Away, Quick Access, and App Drawer
-            LaunchedEffect(state.currentScreen, state.frostedSectionBackgrounds, state.frostIntensity) {
+            var isHomeMenuBlurActive by remember { mutableStateOf(false) }
+
+            val shouldBlurBackground = isHomeMenuBlurActive ||
+                (state.frostedSectionBackgrounds && state.currentScreen != LauncherScreen.HOME)
+            val targetBlurPx = when {
+                isHomeMenuBlurActive -> 64
+                shouldBlurBackground -> (22 + state.frostIntensity * 58).toInt().coerceIn(12, 90)
+                else -> 0
+            }
+            val composeWallpaperBlurDp by androidx.compose.animation.core.animateDpAsState(
+                targetValue = if (targetBlurPx > 0) (targetBlurPx / 3f).dp else 0.dp,
+                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                label = "wallpaper_live_blur"
+            )
+
+            // Real Hardware GPU Live Blur (Android 12+ / Galaxy S23 SurfaceFlinger)
+            // Uses window.attributes.blurBehindRadius + FLAG_BLUR_BEHIND so live & static
+            // system wallpapers genuinely blur in hardware behind the translucent window.
+            LaunchedEffect(targetBlurPx) {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    val shouldBlur = state.frostedSectionBackgrounds && state.currentScreen != LauncherScreen.HOME
-                    val blurRadius = if (shouldBlur) (16 + state.frostIntensity * 56).toInt() else 0
                     try {
-                        if (blurRadius > 0) {
+                        val lp = window.attributes
+                        lp.blurBehindRadius = targetBlurPx
+                        window.attributes = lp
+                        if (targetBlurPx > 0) {
                             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                         } else {
                             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                         }
-                        window.setBackgroundBlurRadius(blurRadius)
+                        window.setBackgroundBlurRadius(targetBlurPx)
                     } catch (_: Exception) {}
                 }
             }
@@ -461,7 +479,12 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
-                    // Wallpaper Layer
+                    // Wallpaper Layer (with RenderEffect live blur for custom/built-in wallpapers)
+                    val wallpaperBlurModifier = if (composeWallpaperBlurDp > 0.5.dp) {
+                        Modifier.fillMaxSize().blur(composeWallpaperBlurDp)
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
                     if (isSystemWallpaper) {
                         // Native live & static system wallpaper shines directly through the translucent window
                     } else if (isCustomActive) {
@@ -473,19 +496,18 @@ class MainActivity : FragmentActivity() {
                                 .build(),
                             contentDescription = "Device Wallpaper",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = wallpaperBlurModifier,
                         )
                     } else if (currentWallpaper.drawableResId != null) {
                         androidx.compose.foundation.Image(
                             painter = androidx.compose.ui.res.painterResource(currentWallpaper.drawableResId),
                             contentDescription = currentWallpaper.name,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = wallpaperBlurModifier
                         )
                     } else {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
+                            modifier = wallpaperBlurModifier
                                 .background(currentWallpaper.brush),
                         )
                     }
@@ -510,11 +532,12 @@ class MainActivity : FragmentActivity() {
                     AnimatedContent(
                         targetState = state.currentScreen,
                         transitionSpec = {
-                            val animSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
-                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                            val smoothCurve = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                            val animSpec = tween<androidx.compose.ui.unit.IntOffset>(
+                                durationMillis = 390,
+                                easing = smoothCurve
                             )
-                            val fadeSpec = tween<Float>(durationMillis = 160, easing = FastOutSlowInEasing)
+                            val fadeSpec = tween<Float>(durationMillis = 340, easing = smoothCurve)
 
                             fun slotFor(screen: LauncherScreen): String? {
                                 val name = screen.name
@@ -607,6 +630,7 @@ class MainActivity : FragmentActivity() {
                                     onOpenTheming = { viewModel.setWallpaperPickerVisible(true) },
                                     onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
                                     onRemoveAiWidget = { viewModel.removeAiWidget(it) },
+                                    onHomeMenuBlurChanged = { isHomeMenuBlurActive = it },
                                     iconPackManager = viewModel.iconPackManager
                                 )
                             }
@@ -642,7 +666,8 @@ class MainActivity : FragmentActivity() {
                                             android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
                                         }
                                     },
-                                    onOpenSettings = onOpenSettings
+                                    onOpenSettings = onOpenSettings,
+                                    onExitSearchOnlyMode = { viewModel.exitSearchOnlyMode() }
                                 )
                             }
                             LauncherScreen.RSS_FEED -> {
@@ -1010,8 +1035,8 @@ class MainActivity : FragmentActivity() {
                     // Atmospheric Theme Creator Dialog
                     if (state.showAtmosphericCreator) {
                         AtmosphericThemeCreatorDialog(
-                            onSave = { name, colors, isDark ->
-                                viewModel.saveAtmosphericTheme(name, colors, isDark)
+                            onSave = { name, colors, isDark, applyAsWallpaper ->
+                                viewModel.saveAtmosphericTheme(name, colors, isDark, applyAsWallpaper)
                             },
                             onDismiss = { viewModel.setAtmosphericCreatorVisible(false) }
                         )
@@ -1047,6 +1072,24 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // Pressing Home or swiping Home from anywhere returns cleanly to the Home screen
+        if (intent.action == android.content.Intent.ACTION_MAIN &&
+            intent.hasCategory(android.content.Intent.CATEGORY_HOME)
+        ) {
+            viewModel.clearScribbleSearch()
+            viewModel.setSettingsSheetVisible(false)
+            viewModel.setWallpaperPickerVisible(false)
+            viewModel.setPageManagerSheetVisible(false)
+            viewModel.setScribbleTunerSheetVisible(false)
+            viewModel.setShowAiWidgetCreator(false)
+            viewModel.setAtmosphericCreatorVisible(false)
+            viewModel.navigateTo(LauncherScreen.HOME)
         }
     }
 

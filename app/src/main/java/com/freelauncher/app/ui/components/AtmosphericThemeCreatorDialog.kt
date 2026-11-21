@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AtmosphericThemeCreatorDialog(
-    onSave: (String, List<Long>, Boolean) -> Unit,
+    onSave: (String, List<Long>, Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -302,25 +302,50 @@ fun AtmosphericThemeCreatorDialog(
                     }
                 }
 
-                item(key = "save_button") {
-                    Button(
-                        onClick = {
-                            val colorLongs = listOf(
-                                color1.toArgb().toLong() and 0xFFFFFFFFL,
-                                color2.toArgb().toLong() and 0xFFFFFFFFL,
-                                color3.toArgb().toLong() and 0xFFFFFFFFL
+                item(key = "apply_wallpaper_switch") {
+                    var applyAsWallpaper by remember { mutableStateOf(false) }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Also Set Gradient as Wallpaper",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                )
+                                Text(
+                                    text = "Off = apply atmosphere color theming only (keeps current wallpaper)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                            Switch(checked = applyAsWallpaper, onCheckedChange = { applyAsWallpaper = it })
+                        }
+
+                        Button(
+                            onClick = {
+                                val colorLongs = listOf(
+                                    color1.toArgb().toLong() and 0xFFFFFFFFL,
+                                    color2.toArgb().toLong() and 0xFFFFFFFFL,
+                                    color3.toArgb().toLong() and 0xFFFFFFFFL
+                                )
+                                onSave(themeName.ifBlank { "My Atmosphere" }, colorLongs, isDark, applyAsWallpaper)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(14.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (applyAsWallpaper) "Save & Apply Theme + Wallpaper" else "Save & Apply Theme Only",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                             )
-                            onSave(themeName.ifBlank { "My Atmosphere" }, colorLongs, isDark)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(14.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Save & Apply Atmosphere", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                        }
                     }
                 }
             }

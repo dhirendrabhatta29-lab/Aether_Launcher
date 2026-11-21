@@ -1,8 +1,8 @@
 package com.freelauncher.app.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +32,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -108,6 +109,7 @@ fun HomeScreen(
     onOpenTheming: () -> Unit = {},
     onOpenAiWidgetCreator: () -> Unit = {},
     onRemoveAiWidget: (String) -> Unit = {},
+    onHomeMenuBlurChanged: (Boolean) -> Unit = {},
     iconPackManager: IconPackManager? = null
 ) {
     BackHandler(enabled = true) {
@@ -216,6 +218,19 @@ fun HomeScreen(
     var pulldownLabel by remember { mutableStateOf("") }
     var showHomeLongPressMenu by remember { mutableStateOf(false) }
 
+    LaunchedEffect(showHomeLongPressMenu) {
+        onHomeMenuBlurChanged(showHomeLongPressMenu)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onHomeMenuBlurChanged(false) }
+    }
+
+    val homeMenuBlurDp by animateDpAsState(
+        targetValue = if (showHomeLongPressMenu) 22.dp else 0.dp,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "home_menu_blur"
+    )
+
     // Adaptive LTPO Refresh Rate for Samsung Galaxy S23 (ramps to 120Hz during active touch/scribble,
     // yields to system LTPO 48Hz when idle to preserve battery)
     val isInteracting = scribbleState.isDrawing || scribbleState.isActive || pulldownProgress > 0.01f || isEditMode
@@ -227,9 +242,11 @@ fun HomeScreen(
         }
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
+            .then(if (homeMenuBlurDp > 0.5.dp) Modifier.blur(homeMenuBlurDp) else Modifier)
             .displayCutoutPadding()
             .navigationBarsPadding()
             .pointerInput(isEditMode, scribbleState.isActive) {
@@ -1180,98 +1197,6 @@ fun HomeScreen(
             }
         }
 
-        // Home Screen Long-Press Action Menu (Add Widgets, Change Theming, Settings)
-        if (showHomeLongPressMenu) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .clickable { showHomeLongPressMenu = false },
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = Color(0xFF141822).copy(alpha = 0.92f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 28.dp)
-                        .clickable(enabled = false, onClick = {})
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 18.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    showHomeLongPressMenu = false
-                                    LauncherHaptics.playClick(context)
-                                    onAddHomeWidget()
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Add Widgets",
-                                tint = Color(0xFF8AB4F8),
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text("Add Widgets", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    showHomeLongPressMenu = false
-                                    LauncherHaptics.playClick(context)
-                                    onOpenTheming()
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CenterFocusStrong,
-                                contentDescription = "Change Theming",
-                                tint = Color(0xFF8AB4F8),
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text("Theming", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    showHomeLongPressMenu = false
-                                    LauncherHaptics.playClick(context)
-                                    onOpenSettings()
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.OpenWith,
-                                contentDescription = "Settings",
-                                tint = Color(0xFF8AB4F8),
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text("Settings", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                        }
-                    }
-                }
-            }
-        }
-
         // iOS-style Finder Pill Button (Home screen only, placement configurable)
         if (!isEditMode && !scribbleState.isActive && !state.hideEverythingOnHome) {
             val finderAlignment = when (state.finderButtonPlacement) {
@@ -1362,5 +1287,113 @@ fun HomeScreen(
                 }
             }
         }
-    }
+    } // end blurred home content box
+
+        // Home Screen Long-Press Action Menu (rendered crisp OUTSIDE the blurred home box)
+        AnimatedVisibility(
+            visible = showHomeLongPressMenu,
+            enter = fadeIn(tween(340, easing = FastOutSlowInEasing)) + slideInVertically(
+                animationSpec = tween(380, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+            ) { it / 3 },
+            exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) + slideOutVertically(
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) { it / 3 },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .clickable { showHomeLongPressMenu = false },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xFF141822).copy(alpha = 0.88f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.10f))
+                        )
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 28.dp)
+                        .clickable(enabled = false, onClick = {})
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showHomeLongPressMenu = false
+                                    LauncherHaptics.playClick(context)
+                                    onAddHomeWidget()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add Widgets",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text("Add Widgets", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showHomeLongPressMenu = false
+                                    LauncherHaptics.playClick(context)
+                                    onOpenTheming()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CenterFocusStrong,
+                                contentDescription = "Change Theming",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text("Theming", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showHomeLongPressMenu = false
+                                    LauncherHaptics.playClick(context)
+                                    onOpenSettings()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenWith,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text("Settings", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    } // end outer root box
 }

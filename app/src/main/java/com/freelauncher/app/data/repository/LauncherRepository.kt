@@ -490,7 +490,7 @@ class LauncherRepository(
     fun getDefaultLauncherPages(): List<LauncherPageConfig> = listOf(
         LauncherPageConfig("TIME_AWAY", "Time Away", "Phone-free stats & digital wellbeing", isEnabled = true, order = 0),
         LauncherPageConfig("HOME", "Home", "Clock, greeting & scribble canvas", isEnabled = true, order = 1),
-        LauncherPageConfig("WIDGETS", "Liquid Widgets", "Glass-UI styled widgets & media dashboard", isEnabled = true, order = 2),
+        LauncherPageConfig("WIDGETS", "Widgets", "Glass-UI styled widgets & media dashboard", isEnabled = true, order = 2),
         LauncherPageConfig("RSS_FEED", "News Feed", "Nepali & global RSS headlines", isEnabled = true, order = 3),
         LauncherPageConfig("ALL_APPS", "All Apps & Finder", "App drawer & OneUI global search", isEnabled = true, order = 4)
     )

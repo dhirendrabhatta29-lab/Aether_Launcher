@@ -1206,15 +1206,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showAtmosphericCreator = visible) }
     }
 
-    fun saveAtmosphericTheme(name: String, colors: List<Long>, isDark: Boolean) {
+    fun saveAtmosphericTheme(
+        name: String,
+        colors: List<Long>,
+        isDark: Boolean,
+        applyAsWallpaper: Boolean = false
+    ) {
         viewModelScope.launch {
             val newId = repository.saveCustomWallpaper(name, colors, isDark)
             setAtmosphericCreatorVisible(false)
             setWallpaperPickerVisible(false)
-            if (newId > 0) {
+            val accentColor = colors.firstOrNull() ?: 0L
+            if (accentColor != 0L) {
+                setWallpaperTint(accentColor, 0.24f)
+            }
+            if (applyAsWallpaper && newId > 0) {
                 setWallpaper("custom_theme_$newId")
             }
         }
+    }
+
+    fun exitSearchOnlyMode() {
+        _uiState.update { it.copy(isSearchOnlyMode = false) }
     }
 
     fun deleteAtmosphericTheme(id: String) {

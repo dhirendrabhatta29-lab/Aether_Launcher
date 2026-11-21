@@ -77,6 +77,13 @@ fun WidgetsScreen(
     var totalDragX by remember { mutableFloatStateOf(0f) }
     var totalDragY by remember { mutableFloatStateOf(0f) }
 
+    // Removable & resizable state for built-in widgets (persisted in SharedPreferences)
+    val prefs = remember(context) { context.getSharedPreferences("aether_widgets_prefs", android.content.Context.MODE_PRIVATE) }
+    var showDashboardRow by remember { mutableStateOf(prefs.getBoolean("show_dashboard_row", true)) }
+    var dashboardHeightDp by remember { mutableIntStateOf(prefs.getInt("dashboard_height_dp", 148)) }
+    var showQuickNote by remember { mutableStateOf(prefs.getBoolean("show_quick_note", true)) }
+    var quickNoteHeightDp by remember { mutableIntStateOf(prefs.getInt("quick_note_height_dp", 168)) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -139,7 +146,7 @@ fun WidgetsScreen(
             }
 
             Text(
-                text = "liquid widgets",
+                text = "widgets",
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Light,
                     letterSpacing = (-0.5).sp,
@@ -174,20 +181,61 @@ fun WidgetsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(top = 6.dp, bottom = 44.dp)
         ) {
-            // Built-in Liquid Glass Dashboard Row: Weather & Battery + Media Controller
-            item(key = "builtin_glass_dashboard") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Weather & Power Glass Tile
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(145.dp),
-                        cornerRadius = 26.dp,
-                        forceGlass = true
-                    ) {
+            // Built-in Dashboard Row: Weather & Battery + Media Controller (removable & resizable)
+            if (showDashboardRow) {
+                item(key = "builtin_glass_dashboard") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "-",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .clickable {
+                                        dashboardHeightDp = (dashboardHeightDp - 24).coerceIn(115, 260)
+                                        prefs.edit().putInt("dashboard_height_dp", dashboardHeightDp).apply()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                            Text(
+                                text = "+",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .clickable {
+                                        dashboardHeightDp = (dashboardHeightDp + 24).coerceIn(115, 260)
+                                        prefs.edit().putInt("dashboard_height_dp", dashboardHeightDp).apply()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Remove Dashboard Widget",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable {
+                                        showDashboardRow = false
+                                        prefs.edit().putBoolean("show_dashboard_row", false).apply()
+                                    }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Weather & Power Glass Tile
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(dashboardHeightDp.dp),
+                                cornerRadius = 26.dp,
+                                forceGlass = true
+                            ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -236,7 +284,7 @@ fun WidgetsScreen(
                     LiquidGlassCard(
                         modifier = Modifier
                             .weight(1.25f)
-                            .height(145.dp),
+                            .height(dashboardHeightDp.dp),
                         cornerRadius = 26.dp,
                         forceGlass = true
                     ) {
@@ -289,41 +337,90 @@ fun WidgetsScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
+            }
 
-            // 3. Mindful Glass Note Card
-            item(key = "glass_mindful_note") {
-                val topNote = state.notes.firstOrNull()
-                LiquidGlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 24.dp,
-                    forceGlass = true
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+            // 3. Mindful Note Card (removable & resizable)
+            if (showQuickNote) {
+                item(key = "glass_mindful_note") {
+                    val topNote = state.notes.firstOrNull()
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = quickNoteHeightDp.dp),
+                        cornerRadius = 24.dp,
+                        forceGlass = true
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.EditNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "LIQUID GLASS QUICK NOTE",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp
-                                ),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.EditNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "QUICK NOTE",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "-",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier
+                                            .clickable {
+                                                quickNoteHeightDp = (quickNoteHeightDp - 24).coerceIn(130, 300)
+                                                prefs.edit().putInt("quick_note_height_dp", quickNoteHeightDp).apply()
+                                            }
+                                            .padding(horizontal = 6.dp)
+                                    )
+                                    Text(
+                                        text = "+",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier
+                                            .clickable {
+                                                quickNoteHeightDp = (quickNoteHeightDp + 24).coerceIn(130, 300)
+                                                prefs.edit().putInt("quick_note_height_dp", quickNoteHeightDp).apply()
+                                            }
+                                            .padding(horizontal = 6.dp)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Remove Note Widget",
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable {
+                                                showQuickNote = false
+                                                prefs.edit().putBoolean("show_quick_note", false).apply()
+                                            }
+                                    )
+                                }
+                            }
 
                         if (topNote != null) {
                             Text(
@@ -358,6 +455,25 @@ fun WidgetsScreen(
                                 Text("Save")
                             }
                         }
+                    }
+                }
+            }
+            }
+
+            if (!showDashboardRow || !showQuickNote) {
+                item(key = "restore_builtin_widgets") {
+                    TextButton(
+                        onClick = {
+                            showDashboardRow = true
+                            showQuickNote = true
+                            prefs.edit()
+                                .putBoolean("show_dashboard_row", true)
+                                .putBoolean("show_quick_note", true)
+                                .apply()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Restore Hidden Built-in Widgets")
                     }
                 }
             }

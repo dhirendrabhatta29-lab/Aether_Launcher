@@ -454,6 +454,14 @@ fun SettingsSheet(
                                                                     LauncherThemeMode.MATERIAL_3_EXPRESSIVE -> Color(0xFF1B3A6B)
                                                                     LauncherThemeMode.GLASSMORPHISM -> Color(0xFF005662)
                                                                     LauncherThemeMode.CHARCOAL -> Color(0xFF1E1E24)
+                                                                    LauncherThemeMode.CATPPUCCIN_MOCHA -> Color(0xFFCBA6F7)
+                                                                    LauncherThemeMode.CATPPUCCIN_MACCHIATO -> Color(0xFF8AADF4)
+                                                                    LauncherThemeMode.NORD -> Color(0xFF88C0D0)
+                                                                    LauncherThemeMode.TOKYO_NIGHT -> Color(0xFF7AA2F7)
+                                                                    LauncherThemeMode.GRUVBOX_DARK -> Color(0xFFFABD2F)
+                                                                    LauncherThemeMode.ROSE_PINE -> Color(0xFFEBBCBA)
+                                                                    LauncherThemeMode.DRACULA -> Color(0xFFBD93F9)
+                                                                    LauncherThemeMode.EVERFOREST -> Color(0xFFA7C080)
                                                                 }
                                                             )
                                                             .border(
@@ -1095,7 +1103,7 @@ fun SettingsSheet(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Pages & Section Arrangement", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                                            Text("Reorder or toggle Home, Liquid Widgets, All Apps, News Feed & Time Away pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Reorder or toggle Home, Widgets, All Apps, News Feed & Time Away pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Icon(
                                             imageVector = Icons.Outlined.ViewCarousel,

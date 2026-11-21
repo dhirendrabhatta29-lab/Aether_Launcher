@@ -47,7 +47,7 @@ private val AVAILABLE_PAGE_OPTIONS = listOf(
     PageOption("SEARCH", "Search page", Icons.Outlined.Pageview),
     PageOption("RSS_FEED", "News Feed", Icons.Outlined.Newspaper),
     PageOption("TIME_AWAY", "Time Away", Icons.Outlined.SelfImprovement),
-    PageOption("WIDGETS", "Liquid Widgets", Icons.Outlined.Widgets)
+    PageOption("WIDGETS", "Widgets", Icons.Outlined.Widgets)
 )
 
 @Composable

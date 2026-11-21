@@ -114,6 +114,7 @@ fun NeoMinimalAppDrawer(
     onSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit = {},
+    onExitSearchOnlyMode: () -> Unit = {},
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
     onRequestFinderPermissions: () -> Unit = {},
     onRequestRootAccess: () -> Unit = {}
@@ -210,7 +211,22 @@ fun NeoMinimalAppDrawer(
 
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val isImeVisible = imeBottomPx > 0
+    var wasImeVisible by remember { mutableStateOf(false) }
+
+    // When keyboard is hidden while in search-only mode with blank query, reveal All Apps
+    LaunchedEffect(isImeVisible) {
+        if (wasImeVisible && !isImeVisible && state.isSearchOnlyMode && state.searchQuery.isBlank()) {
+            isSearchFocused = false
+            onExitSearchOnlyMode()
+        }
+        wasImeVisible = isImeVisible
+    }
+
     val currentStroke = remember(currentStrokePoints) {
         if (currentStrokePoints.size > 1) com.freelauncher.app.ui.util.ScribbleStroke(currentStrokePoints) else null
     }
@@ -226,6 +242,50 @@ fun NeoMinimalAppDrawer(
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()
+            .pointerInput(isImeVisible, screenHeightPx, state.isSearchOnlyMode, state.searchQuery) {
+                // Swipe down near top of keyboard -> hides keyboard & reveals All Apps;
+                // Swipe down from upper area above keyboard -> dismisses All Apps back to Home.
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val startY = down.position.y
+                        val startX = down.position.x
+                        var totalDy = 0f
+                        var totalDx = 0f
+                        val pointerId = down.id
+                        var handled = false
+
+                        while (true) {
+                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                            val change = event.changes.find { it.id == pointerId } ?: break
+                            if (change.pressed) {
+                                totalDy = change.position.y - startY
+                                totalDx = change.position.x - startX
+                                if (!handled && totalDy > 95f && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.6f) {
+                                    handled = true
+                                    if (isImeVisible && startY > screenHeightPx * 0.42f) {
+                                        // Swiping down from top of keyboard -> hide keyboard & show All Apps
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                        isSearchFocused = false
+                                        if (state.isSearchOnlyMode && state.searchQuery.isBlank()) {
+                                            onExitSearchOnlyMode()
+                                        }
+                                    } else if (startY <= screenHeightPx * 0.42f) {
+                                        // Swiping down from upper area above keyboard -> dismiss All Apps to Home
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                        onSearchQueryChange("")
+                                        onNavigate(LauncherScreen.HOME)
+                                    }
+                                }
+                            } else {
+                                break
+                            }
+                        }
+                    }
+                }
+            }
             .pointerInput(false) {
                 // Scribble is intentionally disabled in the All Apps menu
                 if (false && state.enableScribbleSearch && isSearching) {
