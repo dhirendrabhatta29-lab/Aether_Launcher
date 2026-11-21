@@ -64,6 +64,7 @@ fun SixAppsView(
     onClearLockFeedback: () -> Unit = {},
     onToggleUltraFocus: () -> Unit = {},
     onAutoFillMostUsed: () -> Unit = {},
+    onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
 ) {
     BackHandler {
@@ -116,6 +117,11 @@ fun SixAppsView(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (state.frostedSectionBackgrounds) {
+                    Modifier.background(Color.Black.copy(alpha = 0.48f))
+                } else Modifier
+            )
             .navigationBarsPadding()
             .statusBarsPadding()
             .pointerInput(isLocked, screenWidthPx) {
@@ -133,19 +139,15 @@ fun SixAppsView(
                             val threshold = 60f
                             if (abs(totalDragY) > abs(totalDragX)) {
                                 if (totalDragY > threshold) {
-                                    // Dragged down -> back to Home
-                                    onNavigate(LauncherScreen.HOME)
+                                    onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN)
                                 } else if (totalDragY < -threshold) {
-                                    // Dragged up -> All Apps & Search
-                                    onNavigate(LauncherScreen.ALL_APPS)
+                                    onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP)
                                 }
                             } else {
-                                if (totalDragX < -threshold && state.showNewsFeed) {
-                                    // Dragged left -> RSS Feed
-                                    onNavigate(LauncherScreen.RSS_FEED)
-                                } else if (totalDragX > threshold && state.showTimeAway) {
-                                    // Dragged right -> Time Away
-                                    onNavigate(LauncherScreen.TIME_AWAY)
+                                if (totalDragX < -threshold) {
+                                    onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                                } else if (totalDragX > threshold) {
+                                    onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
                                 }
                             }
                         },

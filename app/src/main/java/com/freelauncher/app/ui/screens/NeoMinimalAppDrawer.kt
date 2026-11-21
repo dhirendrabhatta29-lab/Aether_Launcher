@@ -217,7 +217,7 @@ fun NeoMinimalAppDrawer(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Transparent)
+            .background(if (state.frostedSectionBackgrounds) Color.Black.copy(alpha = 0.56f) else Color.Transparent)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()

@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -96,6 +98,10 @@ fun HomeScreen(
     onSwipeRightPage: () -> Unit = { if (state.showTimeAway) onNavigate(LauncherScreen.TIME_AWAY) },
     onSwipeTopPage: () -> Unit = {},
     onSwipeBottomPage: () -> Unit = { onNavigate(LauncherScreen.SIX_APPS) },
+    appWidgetManager: android.appwidget.AppWidgetManager? = null,
+    appWidgetHost: android.appwidget.AppWidgetHost? = null,
+    onAddHomeWidget: () -> Unit = {},
+    onRemoveHomeWidget: (Int) -> Unit = {},
     iconPackManager: IconPackManager? = null
 ) {
     BackHandler(enabled = true) {
@@ -175,6 +181,7 @@ fun HomeScreen(
 
     val density = androidx.compose.ui.platform.LocalDensity.current
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -225,7 +232,18 @@ fun HomeScreen(
                             }
                             GesturalAction.SWIPE_DOWN -> {
                                 onClearScribble()
-                                if (state.enableSwipeDownSearch) onOpenSearch() else onSwipeTopPage()
+                                val startPt = completedPoints.first()
+                                if (state.enableSplitNotificationSwipe && startPt.y < screenHeightPx * 0.5f) {
+                                    if (startPt.x < screenWidthPx * state.notificationSplitRatio) {
+                                        com.freelauncher.app.ui.util.SystemPanelHelper.expandNotificationsPanel(context)
+                                    } else {
+                                        com.freelauncher.app.ui.util.SystemPanelHelper.expandQuickSettingsPanel(context)
+                                    }
+                                } else if (state.enableSwipeDownSearch) {
+                                    onOpenSearch()
+                                } else {
+                                    onSwipeTopPage()
+                                }
                             }
                             GesturalAction.SWIPE_LEFT -> {
                                 if (scribbleState.isActive) {
@@ -296,39 +314,55 @@ fun HomeScreen(
             }
         }
 
-        // Top Edit Mode Header Badge & Drag Indicator
+        // Top Edit Mode Header Badge & Add Home Widget Action
         if (isEditMode) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                ),
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 16.dp)
-                    .testTag("clock_edit_mode_badge")
+                    .statusBarsPadding()
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier.testTag("clock_edit_mode_badge")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.OpenWith,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = "DRAG TO MOVE • CUSTOMIZE",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.OpenWith,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "EDIT HOME",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onAddHomeWidget,
+                    shape = RoundedCornerShape(20.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add Widget", fontSize = 12.sp)
                 }
             }
         }
@@ -864,6 +898,85 @@ fun HomeScreen(
                 sixAppsScale = state.sixAppsScale,
                 scribbleTunerConfig = state.scribbleTunerConfig
             )
+        }
+
+        // Home Screen Pinned Widgets (rendered cleanly above the Finder pill)
+        val homeWidgets = remember(state.boundWidgets, state.homeWidgetIds) {
+            state.boundWidgets.filter { it.appWidgetId in state.homeWidgetIds }
+        }
+        if (homeWidgets.isNotEmpty() && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 78.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                homeWidgets.take(2).forEach { widgetItem ->
+                    val providerInfo = remember(widgetItem.appWidgetId, appWidgetManager) {
+                        try {
+                            appWidgetManager?.getAppWidgetInfo(widgetItem.appWidgetId)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    com.freelauncher.app.ui.components.LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(widgetItem.heightDp.coerceIn(110, 220).dp),
+                        cornerRadius = 22.dp,
+                        forceGlass = state.forceLiquidGlassWidgets
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (providerInfo != null && appWidgetHost != null) {
+                                androidx.compose.ui.viewinterop.AndroidView(
+                                    factory = { ctx ->
+                                        try {
+                                            appWidgetHost.createView(ctx, widgetItem.appWidgetId, providerInfo).apply {
+                                                setAppWidget(widgetItem.appWidgetId, providerInfo)
+                                            }
+                                        } catch (_: Exception) {
+                                            android.widget.TextView(ctx).apply {
+                                                text = widgetItem.label
+                                                setTextColor(android.graphics.Color.WHITE)
+                                                setPadding(24, 24, 24, 24)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(6.dp)
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = widgetItem.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            if (isEditMode) {
+                                IconButton(
+                                    onClick = { onRemoveHomeWidget(widgetItem.appWidgetId) },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(28.dp)
+                                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove from Home",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // iOS-style Finder Pill Button (Home screen only, placement configurable)

@@ -53,8 +53,8 @@ fun WidgetsScreen(
     appWidgetHost: AppWidgetHost?,
     appWidgetManager: AppWidgetManager?,
     onNavigate: (LauncherScreen) -> Unit,
-    onNavigatePrevPage: () -> Unit,
-    onNavigateNextPage: () -> Unit,
+    onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
+    onTogglePinToHome: (Int) -> Unit = {},
     onRequestBindSystemWidget: (AppWidgetProviderInfo) -> Unit,
     onRemoveBoundWidget: (Int) -> Unit,
     onUpdateWidgetHeight: (Int, Int) -> Unit,
@@ -80,6 +80,11 @@ fun WidgetsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (state.frostedSectionBackgrounds) {
+                    Modifier.background(Color.Black.copy(alpha = 0.56f))
+                } else Modifier
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
             .pointerInput(Unit) {
@@ -92,9 +97,15 @@ fun WidgetsScreen(
                         val threshold = 70f
                         if (abs(totalDragX) > abs(totalDragY)) {
                             if (totalDragX > threshold) {
-                                onNavigatePrevPage()
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
                             } else if (totalDragX < -threshold) {
-                                onNavigateNextPage()
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                            }
+                        } else {
+                            if (totalDragY > threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN)
+                            } else if (totalDragY < -threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP)
                             }
                         }
                     },
@@ -354,6 +365,8 @@ fun WidgetsScreen(
                     forceLiquidGlass = state.forceLiquidGlassWidgets || widgetItem.forceLiquidGlass,
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
+                    isPinnedToHome = widgetItem.appWidgetId in state.homeWidgetIds,
+                    onTogglePinToHome = { onTogglePinToHome(widgetItem.appWidgetId) },
                     onRemove = { onRemoveBoundWidget(widgetItem.appWidgetId) },
                     onResizeHeight = { delta ->
                         val nextHeight = (widgetItem.heightDp + delta).coerceIn(110, 460)
@@ -413,6 +426,8 @@ private fun LiquidGlassAppWidgetCard(
     forceLiquidGlass: Boolean,
     appWidgetHost: AppWidgetHost?,
     appWidgetManager: AppWidgetManager?,
+    isPinnedToHome: Boolean,
+    onTogglePinToHome: () -> Unit,
     onRemove: () -> Unit,
     onResizeHeight: (Int) -> Unit
 ) {
@@ -463,6 +478,14 @@ private fun LiquidGlassAppWidgetCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onTogglePinToHome, modifier = Modifier.size(26.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Home,
+                            contentDescription = if (isPinnedToHome) "Remove from Home" else "Pin to Home",
+                            tint = if (isPinnedToHome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     TextButton(
                         onClick = { onResizeHeight(-40) },
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),

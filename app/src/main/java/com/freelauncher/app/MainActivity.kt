@@ -65,12 +65,67 @@ class MainActivity : FragmentActivity() {
                         heightDp = info.minHeight.coerceIn(130, 340)
                     )
                 )
+                if (pendingWidgetForHome) {
+                    viewModel.addWidgetToHome(widgetId)
+                }
             } else if (widgetId != -1) {
                 appWidgetHost?.deleteAppWidgetId(widgetId)
             }
             pendingWidgetId = -1
             pendingWidgetInfo = null
+            pendingWidgetForHome = false
         }
+
+    private var pendingWidgetForHome: Boolean = false
+
+    private val systemWidgetPickLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            val widgetId = result.data?.getIntExtra(
+                android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,
+                pendingWidgetId
+            ) ?: pendingWidgetId
+            if (result.resultCode == RESULT_OK && widgetId != -1) {
+                val info = appWidgetManager?.getAppWidgetInfo(widgetId)
+                if (info != null) {
+                    val label = info.loadLabel(packageManager)?.toString() ?: info.provider.shortClassName
+                    viewModel.addBoundWidget(
+                        com.freelauncher.app.data.models.BoundWidgetItem(
+                            appWidgetId = widgetId,
+                            providerPackage = info.provider.packageName,
+                            providerClass = info.provider.className,
+                            label = label,
+                            heightDp = info.minHeight.coerceIn(130, 340)
+                        )
+                    )
+                    if (pendingWidgetForHome) {
+                        viewModel.addWidgetToHome(widgetId)
+                    }
+                }
+            } else if (widgetId != -1) {
+                appWidgetHost?.deleteAppWidgetId(widgetId)
+            }
+            pendingWidgetId = -1
+            pendingWidgetForHome = false
+        }
+
+    fun launchHomeWidgetPicker() {
+        val host = appWidgetHost ?: return
+        val widgetId = host.allocateAppWidgetId()
+        pendingWidgetId = widgetId
+        pendingWidgetForHome = true
+        val pickIntent = android.content.Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
+            putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        }
+        try {
+            systemWidgetPickLauncher.launch(pickIntent)
+        } catch (_: Exception) {
+            host.deleteAppWidgetId(widgetId)
+            pendingWidgetId = -1
+            pendingWidgetForHome = false
+        }
+    }
 
     private val finderPermissionLauncher =
         registerForActivityResult(
@@ -229,6 +284,11 @@ class MainActivity : FragmentActivity() {
         }
 
         enableEdgeToEdge()
+        // Use RGBA_8888 translucent surface + FLAG_SHOW_WALLPAPER so both static and live system
+        // wallpapers composite natively behind the launcher with zero smearing or black screen.
+        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
 
         try {
             appWidgetManager = android.appwidget.AppWidgetManager.getInstance(applicationContext)
@@ -316,46 +376,12 @@ class MainActivity : FragmentActivity() {
                     ?: LauncherWallpaper.getById(state.wallpaperId)
             }
 
-            var systemWallpaperRefreshTick by remember { mutableIntStateOf(0) }
-            val systemWallpaperBitmap by remember(isSystemWallpaper, systemWallpaperRefreshTick) {
-                derivedStateOf {
-                    if (!isSystemWallpaper) null
-                    else {
-                        try {
-                            val wm = android.app.WallpaperManager.getInstance(context)
-                            val drawable = try { wm.drawable } catch (_: SecurityException) { null } ?: wm.peekDrawable()
-                            drawable?.let { d ->
-                                if (d is android.graphics.drawable.BitmapDrawable && d.bitmap != null) {
-                                    d.bitmap.asImageBitmap()
-                                } else {
-                                    val w = d.intrinsicWidth.coerceAtLeast(1)
-                                    val h = d.intrinsicHeight.coerceAtLeast(1)
-                                    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-                                    val canvas = android.graphics.Canvas(bmp)
-                                    d.setBounds(0, 0, canvas.width, canvas.height)
-                                    d.draw(canvas)
-                                    bmp.asImageBitmap()
-                                }
-                            }
-                        } catch (_: Throwable) {
-                            null
-                        }
-                    }
-                }
-            }
-
-            // Ensure window is opaque (no FLAG_SHOW_WALLPAPER trailing/smearing)
-            LaunchedEffect(Unit) {
-                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-            }
-
             // Listen for system wallpaper changes (from Gallery or Settings)
             DisposableEffect(Unit) {
                 @Suppress("DEPRECATION")
                 val wallpaperReceiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
                         if (intent?.action == android.content.Intent.ACTION_WALLPAPER_CHANGED) {
-                            systemWallpaperRefreshTick++
                             viewModel.refreshApps()
                         }
                     }
@@ -384,11 +410,12 @@ class MainActivity : FragmentActivity() {
                 designElementStyle = state.designElementStyle,
                 liquidGlassPreset = state.liquidGlassPreset
             ) {
-                // Outer Fullscreen Canvas with Opaque Background Wallpaper & Dim Scrim
+                // Outer Fullscreen Canvas: Transparent when showing native System/Live Wallpaper,
+                // opaque Black when rendering built-in or custom wallpapers on top.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black),
+                        .background(if (isSystemWallpaper) Color.Transparent else Color.Black),
                 ) {
                     // Biometric Authentication Handler (Direct System Prompt)
                     LaunchedEffect(state.pendingBiometricUnlock, state.biometricAuthTrigger) {
@@ -412,21 +439,7 @@ class MainActivity : FragmentActivity() {
                     }
                     // Wallpaper Layer
                     if (isSystemWallpaper) {
-                        val bmp = systemWallpaperBitmap
-                        if (bmp != null) {
-                            androidx.compose.foundation.Image(
-                                bitmap = bmp,
-                                contentDescription = "System Wallpaper",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(currentWallpaper.brush),
-                            )
-                        }
+                        // Native live & static system wallpaper shines directly through the translucent window
                     } else if (isCustomActive) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
@@ -469,54 +482,52 @@ class MainActivity : FragmentActivity() {
                         )
                     }
 
-                    // Navigation and Screen switcher
+                    // Navigation and Screen switcher (dynamically aligned with Spatial 2D Page Manager)
                     AnimatedContent(
                         targetState = state.currentScreen,
                         transitionSpec = {
                             val animSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 180, easing = FastOutSlowInEasing)
                             val fadeSpec = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
 
+                            fun slotFor(screen: LauncherScreen): String? {
+                                val name = screen.name
+                                return when {
+                                    state.leftPage == name || (screen == LauncherScreen.ALL_APPS && state.leftPage == "SEARCH") -> "LEFT"
+                                    state.rightPage == name || (screen == LauncherScreen.ALL_APPS && state.rightPage == "SEARCH") -> "RIGHT"
+                                    state.topPage == name || (screen == LauncherScreen.ALL_APPS && state.topPage == "SEARCH") -> "TOP"
+                                    state.bottomPage == name || (screen == LauncherScreen.ALL_APPS && state.bottomPage == "SEARCH") -> "BOTTOM"
+                                    else -> null
+                                }
+                            }
+
+                            val targetSlot = if (targetState == LauncherScreen.HOME) null else slotFor(targetState)
+                            val initialSlot = if (initialState == LauncherScreen.HOME) null else slotFor(initialState)
+
                             when {
-                                // Horizontal: Navigating to TIME_AWAY (Left screen)
-                                targetState == LauncherScreen.TIME_AWAY ->
+                                targetSlot == "LEFT" ->
                                     (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec))
                                         .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec))
-
-                                // Horizontal: Returning from TIME_AWAY to Home (moving right)
-                                initialState == LauncherScreen.TIME_AWAY ->
+                                initialSlot == "LEFT" ->
                                     (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec))
                                         .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec))
-
-                                // Horizontal: Navigating to RSS_FEED (Right screen)
-                                targetState == LauncherScreen.RSS_FEED ->
+                                targetSlot == "RIGHT" ->
                                     (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec))
                                         .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec))
-
-                                // Horizontal: Returning from RSS_FEED to Home (moving left)
-                                initialState == LauncherScreen.RSS_FEED ->
+                                initialSlot == "RIGHT" ->
                                     (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec))
                                         .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec))
-
-                                // Vertical: Navigating to ALL_APPS
-                                targetState == LauncherScreen.ALL_APPS ->
+                                targetSlot == "TOP" ->
+                                    (slideInVertically(animSpec) { -it } + fadeIn(fadeSpec))
+                                        .togetherWith(slideOutVertically(animSpec) { it / 3 } + fadeOut(fadeSpec))
+                                initialSlot == "TOP" ->
+                                    (slideInVertically(animSpec) { it / 3 } + fadeIn(fadeSpec))
+                                        .togetherWith(slideOutVertically(animSpec) { -it } + fadeOut(fadeSpec))
+                                targetSlot == "BOTTOM" ->
                                     (slideInVertically(animSpec) { it } + fadeIn(fadeSpec))
                                         .togetherWith(slideOutVertically(animSpec) { -it / 3 } + fadeOut(fadeSpec))
-
-                                // Vertical: Returning from ALL_APPS
-                                initialState == LauncherScreen.ALL_APPS ->
+                                initialSlot == "BOTTOM" ->
                                     (slideInVertically(animSpec) { -it / 3 } + fadeIn(fadeSpec))
                                         .togetherWith(slideOutVertically(animSpec) { it } + fadeOut(fadeSpec))
-
-                                // Vertical: Navigating to SIX_APPS
-                                targetState == LauncherScreen.SIX_APPS ->
-                                    (slideInVertically(animSpec) { it } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutVertically(animSpec) { -it / 3 } + fadeOut(fadeSpec))
-
-                                // Vertical: Returning from SIX_APPS
-                                initialState == LauncherScreen.SIX_APPS ->
-                                    (slideInVertically(animSpec) { -it / 3 } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutVertically(animSpec) { it } + fadeOut(fadeSpec))
-
                                 else ->
                                     (fadeIn(fadeSpec)).togetherWith(fadeOut(fadeSpec))
                             }
@@ -557,10 +568,14 @@ class MainActivity : FragmentActivity() {
                                     onSkipNext = { viewModel.skipMediaNext() },
                                     onSkipPrevious = { viewModel.skipMediaPrevious() },
                                     onDismissMusicPlayer = { viewModel.setShowMusicPlayerOverlay(false) },
-                                    onSwipeLeftPage = { viewModel.navigateToPageSlot(state.rightPage) },
-                                    onSwipeRightPage = { viewModel.navigateToPageSlot(state.leftPage) },
-                                    onSwipeTopPage = { viewModel.navigateToPageSlot(state.topPage) },
-                                    onSwipeBottomPage = { viewModel.navigateToPageSlot(state.bottomPage) },
+                                    onSwipeLeftPage = { viewModel.handleSwipe(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT) },
+                                    onSwipeRightPage = { viewModel.handleSwipe(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT) },
+                                    onSwipeTopPage = { viewModel.handleSwipe(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN) },
+                                    onSwipeBottomPage = { viewModel.handleSwipe(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP) },
+                                    appWidgetManager = appWidgetManager,
+                                    appWidgetHost = appWidgetHost,
+                                    onAddHomeWidget = { launchHomeWidgetPicker() },
+                                    onRemoveHomeWidget = { viewModel.removeWidgetFromHome(it) },
                                     iconPackManager = viewModel.iconPackManager
                                 )
                             }
@@ -577,6 +592,7 @@ class MainActivity : FragmentActivity() {
                                     onClearLockFeedback = onClearLockFeedback,
                                     onToggleUltraFocus = { onToggleLock() },
                                     onAutoFillMostUsed = { viewModel.applyMostUsedToQuickAccess() },
+                                    onSwipeDirection = { viewModel.handleSwipe(it) },
                                     iconPackManager = viewModel.iconPackManager
                                 )
                             }
@@ -605,8 +621,7 @@ class MainActivity : FragmentActivity() {
                                     onManualRefresh = onManualRefresh,
                                     onOpenAddFeedDialog = onOpenRssManager,
                                     onOpenSettings = onOpenSettings,
-                                    onSwipeLeftPage = { viewModel.navigateAdjacentPage(1) },
-                                    onSwipeRightPage = { viewModel.navigateAdjacentPage(-1) }
+                                    onSwipeDirection = { viewModel.handleSwipe(it) }
                                 )
                             }
                             LauncherScreen.TIME_AWAY -> {
@@ -614,8 +629,7 @@ class MainActivity : FragmentActivity() {
                                     state = state,
                                     onNavigate = onNavigate,
                                     onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
-                                    onSwipeLeftPage = { viewModel.navigateAdjacentPage(1) },
-                                    onSwipeRightPage = { viewModel.navigateAdjacentPage(-1) }
+                                    onSwipeDirection = { viewModel.handleSwipe(it) }
                                 )
                             }
                             LauncherScreen.WIDGETS -> {
@@ -624,8 +638,8 @@ class MainActivity : FragmentActivity() {
                                     appWidgetHost = appWidgetHost,
                                     appWidgetManager = appWidgetManager,
                                     onNavigate = onNavigate,
-                                    onNavigatePrevPage = { viewModel.navigateAdjacentPage(-1) },
-                                    onNavigateNextPage = { viewModel.navigateAdjacentPage(1) },
+                                    onSwipeDirection = { viewModel.handleSwipe(it) },
+                                    onTogglePinToHome = { viewModel.toggleWidgetOnHome(it) },
                                     onRequestBindSystemWidget = { info -> requestBindSystemWidget(info) },
                                     onRemoveBoundWidget = { id ->
                                         appWidgetHost?.deleteAppWidgetId(id)
@@ -802,6 +816,15 @@ class MainActivity : FragmentActivity() {
                             autoRecommendQuickApps = state.autoRecommendQuickApps,
                             onAutoRecommendQuickAppsToggled = { viewModel.setAutoRecommendQuickApps(it) },
                             onApplyMostUsedToQuickAccess = { viewModel.applyMostUsedToQuickAccess() },
+                            frostedSectionBackgrounds = state.frostedSectionBackgrounds,
+                            onFrostedSectionBackgroundsToggled = { viewModel.setFrostedSectionBackgrounds(it) },
+                            onAddHomeWidget = { launchHomeWidgetPicker() },
+                            autoLaunchSingleScribbleMatch = state.autoLaunchSingleScribbleMatch,
+                            onAutoLaunchSingleScribbleMatchToggled = { viewModel.setAutoLaunchSingleScribbleMatch(it) },
+                            enableSplitNotificationSwipe = state.enableSplitNotificationSwipe,
+                            onEnableSplitNotificationSwipeToggled = { viewModel.setEnableSplitNotificationSwipe(it) },
+                            notificationSplitRatio = state.notificationSplitRatio,
+                            onNotificationSplitRatioChanged = { viewModel.setNotificationSplitRatio(it) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 

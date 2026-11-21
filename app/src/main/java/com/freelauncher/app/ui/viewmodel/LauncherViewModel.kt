@@ -46,6 +46,13 @@ enum class LauncherScreen {
     WIDGETS
 }
 
+enum class SwipeDirection {
+    UP,
+    DOWN,
+    LEFT,
+    RIGHT
+}
+
 data class LauncherUiState(
     val currentScreen: LauncherScreen = LauncherScreen.HOME,
     val clockStyle: ClockStyle = ClockStyle.LARGE_DIGITAL,
@@ -154,7 +161,12 @@ data class LauncherUiState(
     val topPage: String? = null,
     val leftPage: String? = "SIX_APPS",
     val rightPage: String? = "RSS_FEED",
-    val bottomPage: String? = "ALL_APPS"
+    val bottomPage: String? = "ALL_APPS",
+    val autoLaunchSingleScribbleMatch: Boolean = true,
+    val frostedSectionBackgrounds: Boolean = true,
+    val homeWidgetIds: Set<Int> = emptySet(),
+    val enableSplitNotificationSwipe: Boolean = true,
+    val notificationSplitRatio: Float = 0.5f
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -300,6 +312,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val leftPage = if (settingsMap.containsKey("page_slot_left")) settingsMap["page_slot_left"]?.takeIf { it.isNotBlank() } else "SIX_APPS"
                 val rightPage = if (settingsMap.containsKey("page_slot_right")) settingsMap["page_slot_right"]?.takeIf { it.isNotBlank() } else "RSS_FEED"
                 val bottomPage = if (settingsMap.containsKey("page_slot_bottom")) settingsMap["page_slot_bottom"]?.takeIf { it.isNotBlank() } else "ALL_APPS"
+                val autoLaunchSingleScribbleMatch = settingsMap["auto_launch_single_scribble_match"] != "false"
+                val frostedSectionBackgrounds = settingsMap["frosted_section_backgrounds"] != "false"
+                val homeWidgetIds = settingsMap["home_widget_ids"]
+                    ?.split(",")
+                    ?.mapNotNull { it.trim().toIntOrNull() }
+                    ?.toSet()
+                    ?: emptySet()
+                val enableSplitNotificationSwipe = settingsMap["enable_split_notification_swipe"] != "false"
+                val notificationSplitRatio = settingsMap["notification_split_ratio"]?.toFloatOrNull()?.coerceIn(0.2f, 0.8f) ?: 0.5f
 
                 _uiState.update { state ->
                     state.copy(
@@ -359,7 +380,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         topPage = topPage,
                         leftPage = leftPage,
                         rightPage = rightPage,
-                        bottomPage = bottomPage
+                        bottomPage = bottomPage,
+                        autoLaunchSingleScribbleMatch = autoLaunchSingleScribbleMatch,
+                        frostedSectionBackgrounds = frostedSectionBackgrounds,
+                        homeWidgetIds = homeWidgetIds,
+                        enableSplitNotificationSwipe = enableSplitNotificationSwipe,
+                        notificationSplitRatio = notificationSplitRatio
                     )
                 }
             }
@@ -1609,6 +1635,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 currentStroke = null
             )
         }
+        if (_uiState.value.autoLaunchSingleScribbleMatch && matchingApps.size == 1) {
+            val soleMatch = matchingApps.first().app
+            clearScribbleSearch()
+            launchApp(getApplication(), soleMatch)
+        }
     }
 
     fun clearScribbleSearch() {
@@ -2011,6 +2042,79 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             "HOME" -> navigateTo(LauncherScreen.HOME)
             else -> {}
         }
+    }
+
+    /**
+     * Unified spatial page switcher: respects the exact Top/Left/Right/Bottom Page Manager
+     * map from Home, and returns cleanly to Home when swiping in the opposite direction.
+     */
+    fun handleSwipe(direction: SwipeDirection) {
+        val state = _uiState.value
+        if (state.currentScreen == LauncherScreen.HOME) {
+            when (direction) {
+                SwipeDirection.UP -> navigateToPageSlot(state.bottomPage)
+                SwipeDirection.DOWN -> navigateToPageSlot(state.topPage)
+                SwipeDirection.LEFT -> navigateToPageSlot(state.rightPage)
+                SwipeDirection.RIGHT -> navigateToPageSlot(state.leftPage)
+            }
+            return
+        }
+
+        val currentSlotKey = if (state.currentScreen == LauncherScreen.ALL_APPS && state.isSearchOnlyMode) {
+            "SEARCH"
+        } else {
+            state.currentScreen.name
+        }
+
+        val isTop = state.topPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.topPage == "ALL_APPS")
+        val isBottom = state.bottomPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.bottomPage == "ALL_APPS")
+        val isLeft = state.leftPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.leftPage == "ALL_APPS")
+        val isRight = state.rightPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.rightPage == "ALL_APPS")
+
+        when (direction) {
+            SwipeDirection.UP -> if (isTop) navigateTo(LauncherScreen.HOME)
+            SwipeDirection.DOWN -> if (isBottom || (!isTop && !isLeft && !isRight)) navigateTo(LauncherScreen.HOME)
+            SwipeDirection.LEFT -> if (isLeft) navigateTo(LauncherScreen.HOME)
+            SwipeDirection.RIGHT -> if (isRight) navigateTo(LauncherScreen.HOME)
+        }
+    }
+
+    fun setAutoLaunchSingleScribbleMatch(enabled: Boolean) {
+        _uiState.update { it.copy(autoLaunchSingleScribbleMatch = enabled) }
+        viewModelScope.launch { repository.updateSetting("auto_launch_single_scribble_match", enabled.toString()) }
+    }
+
+    fun setFrostedSectionBackgrounds(enabled: Boolean) {
+        _uiState.update { it.copy(frostedSectionBackgrounds = enabled) }
+        viewModelScope.launch { repository.updateSetting("frosted_section_backgrounds", enabled.toString()) }
+    }
+
+    fun addWidgetToHome(appWidgetId: Int) {
+        val updated = _uiState.value.homeWidgetIds + appWidgetId
+        _uiState.update { it.copy(homeWidgetIds = updated) }
+        viewModelScope.launch { repository.updateSetting("home_widget_ids", updated.joinToString(",")) }
+    }
+
+    fun removeWidgetFromHome(appWidgetId: Int) {
+        val updated = _uiState.value.homeWidgetIds - appWidgetId
+        _uiState.update { it.copy(homeWidgetIds = updated) }
+        viewModelScope.launch { repository.updateSetting("home_widget_ids", updated.joinToString(",")) }
+    }
+
+    fun toggleWidgetOnHome(appWidgetId: Int) {
+        if (appWidgetId in _uiState.value.homeWidgetIds) removeWidgetFromHome(appWidgetId)
+        else addWidgetToHome(appWidgetId)
+    }
+
+    fun setEnableSplitNotificationSwipe(enabled: Boolean) {
+        _uiState.update { it.copy(enableSplitNotificationSwipe = enabled) }
+        viewModelScope.launch { repository.updateSetting("enable_split_notification_swipe", enabled.toString()) }
+    }
+
+    fun setNotificationSplitRatio(ratio: Float) {
+        val clamped = ratio.coerceIn(0.2f, 0.8f)
+        _uiState.update { it.copy(notificationSplitRatio = clamped) }
+        viewModelScope.launch { repository.updateSetting("notification_split_ratio", clamped.toString()) }
     }
 
     override fun onCleared() {

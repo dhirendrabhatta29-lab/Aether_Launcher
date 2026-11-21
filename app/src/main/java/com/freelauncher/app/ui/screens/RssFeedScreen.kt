@@ -42,8 +42,7 @@ fun RssFeedScreen(
     onManualRefresh: () -> Unit,
     onOpenAddFeedDialog: () -> Unit,
     onOpenSettings: () -> Unit = {},
-    onSwipeLeftPage: () -> Unit = {},
-    onSwipeRightPage: () -> Unit = { onNavigate(LauncherScreen.HOME) },
+    onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler {
@@ -54,28 +53,47 @@ fun RssFeedScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     var totalDragX by remember { mutableFloatStateOf(0f) }
+    var totalDragY by remember { mutableFloatStateOf(0f) }
     val lazyListState = rememberLazyListState()
     TrackScrollHaptics(lazyListState)
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (state.frostedSectionBackgrounds) {
+                    Modifier.background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.56f))
+                } else Modifier
+            )
             .statusBarsPadding()
             .padding(top = if (isLandscape) 8.dp else 20.dp)
             .navigationBarsPadding()
             .pointerInput(Unit) {
                 detectDragGestures(
-                    onDragStart = { totalDragX = 0f },
+                    onDragStart = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
                     onDragEnd = {
-                        if (totalDragX > 70f) {
-                            onSwipeRightPage()
-                        } else if (totalDragX < -70f) {
-                            onSwipeLeftPage()
+                        val threshold = 70f
+                        if (kotlin.math.abs(totalDragX) > kotlin.math.abs(totalDragY)) {
+                            if (totalDragX > threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
+                            } else if (totalDragX < -threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                            }
+                        } else {
+                            if (totalDragY > threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN)
+                            } else if (totalDragY < -threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP)
+                            }
                         }
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
                         totalDragX += dragAmount.x
+                        totalDragY += dragAmount.y
                     }
                 )
             }

@@ -147,6 +147,15 @@ fun SettingsSheet(
     autoRecommendQuickApps: Boolean = false,
     onAutoRecommendQuickAppsToggled: (Boolean) -> Unit = {},
     onApplyMostUsedToQuickAccess: () -> Unit = {},
+    frostedSectionBackgrounds: Boolean = true,
+    onFrostedSectionBackgroundsToggled: (Boolean) -> Unit = {},
+    onAddHomeWidget: () -> Unit = {},
+    autoLaunchSingleScribbleMatch: Boolean = true,
+    onAutoLaunchSingleScribbleMatchToggled: (Boolean) -> Unit = {},
+    enableSplitNotificationSwipe: Boolean = true,
+    onEnableSplitNotificationSwipeToggled: (Boolean) -> Unit = {},
+    notificationSplitRatio: Float = 0.5f,
+    onNotificationSplitRatioChanged: (Float) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -750,6 +759,43 @@ fun SettingsSheet(
                                             )
                                         }
                                     }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onFrostedSectionBackgroundsToggled(!frostedSectionBackgrounds)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Frosted Section Backgrounds", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Add a frosted scrim behind News Feed, Widgets, and written sections for bright wallpapers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = frostedSectionBackgrounds,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onFrostedSectionBackgroundsToggled(it)
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    MetroActionRowItem(
+                                        icon = Icons.Outlined.Widgets,
+                                        title = "Add Widget to Home Screen",
+                                        subtitle = "Pin any installed Android widget directly on Home",
+                                        onClick = {
+                                            onDismiss()
+                                            onAddHomeWidget()
+                                        }
+                                    )
                                 }
                             }
 
@@ -1212,6 +1258,83 @@ fun SettingsSheet(
                             MetroSectionHeader(title = "SYSTEM & SCREEN GESTURES")
                             MaterialYouCard {
                                 Column {
+                                    // Upper-Screen Split Notification / Control Centre Swipe
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableSplitNotificationSwipeToggled(!enableSplitNotificationSwipe)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Split Notification & Control Centre", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Swipe down above mid-screen: left opens Notifications, right opens Control Centre", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = enableSplitNotificationSwipe,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableSplitNotificationSwipeToggled(it)
+                                            }
+                                        )
+                                    }
+
+                                    if (enableSplitNotificationSwipe) {
+                                        val leftPct = (notificationSplitRatio * 100).toInt()
+                                        val rightPct = 100 - leftPct
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Notifications ($leftPct%)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                Text("Control Centre ($rightPct%)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            Slider(
+                                                value = notificationSplitRatio,
+                                                onValueChange = onNotificationSplitRatioChanged,
+                                                valueRange = 0.2f..0.8f
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Auto-Launch Single Scribble Match
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoLaunchSingleScribbleMatchToggled(!autoLaunchSingleScribbleMatch)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Auto-Launch Sole Gesture Match", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Open the app immediately when only 1 match remains in gesture search", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = autoLaunchSingleScribbleMatch,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoLaunchSingleScribbleMatchToggled(it)
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
                                     // Swipe Down for Search
                                     Row(
                                         modifier = Modifier

@@ -41,8 +41,7 @@ fun TimeAwayScreen(
     state: LauncherUiState,
     onNavigate: (LauncherScreen) -> Unit,
     onOpenUsageSettings: () -> Unit,
-    onSwipeLeftPage: () -> Unit = { onNavigate(LauncherScreen.HOME) },
-    onSwipeRightPage: () -> Unit = {},
+    onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     BackHandler {
@@ -60,6 +59,11 @@ fun TimeAwayScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (state.frostedSectionBackgrounds) {
+                    Modifier.background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.56f))
+                } else Modifier
+            )
             .statusBarsPadding()
             .padding(top = if (isLandscape) 8.dp else 20.dp)
             .navigationBarsPadding()
@@ -73,9 +77,15 @@ fun TimeAwayScreen(
                         val threshold = 70f
                         if (abs(totalDragX) > abs(totalDragY)) {
                             if (totalDragX < -threshold) {
-                                onSwipeLeftPage()
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
                             } else if (totalDragX > threshold) {
-                                onSwipeRightPage()
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
+                            }
+                        } else {
+                            if (totalDragY > threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN)
+                            } else if (totalDragY < -threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP)
                             }
                         }
                     }
