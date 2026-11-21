@@ -169,7 +169,12 @@ data class LauncherUiState(
     val frostIntensity: Float = 0.65f,
     val scribbleZoneTopRatio: Float = 0.38f,
     val enableSplitNotificationSwipe: Boolean = true,
-    val notificationSplitRatio: Float = 0.5f
+    val notificationSplitRatio: Float = 0.5f,
+    val geminiApiKey: String = "",
+    val cachedGeminiGreeting: String = "",
+    val aiWidgets: List<com.freelauncher.app.data.service.AiWidgetSpec> = emptyList(),
+    val showAiWidgetCreator: Boolean = false,
+    val isGeneratingAiWidget: Boolean = false
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -339,6 +344,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val scribbleZoneTopRatio = settingsMap["scribble_zone_top_ratio"]?.toFloatOrNull()?.coerceIn(0.15f, 0.75f) ?: 0.38f
                 val enableSplitNotificationSwipe = settingsMap["enable_split_notification_swipe"] != "false"
                 val notificationSplitRatio = settingsMap["notification_split_ratio"]?.toFloatOrNull()?.coerceIn(0.2f, 0.8f) ?: 0.5f
+                val geminiApiKey = settingsMap["gemini_api_key"] ?: ""
+                val cachedGeminiGreeting = settingsMap["cached_gemini_greeting"] ?: ""
+                val aiWidgets = com.freelauncher.app.data.service.GeminiService.deserializeWidgets(settingsMap["ai_widgets_json"])
 
                 _uiState.update { state ->
                     state.copy(
@@ -406,7 +414,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         frostIntensity = frostIntensity,
                         scribbleZoneTopRatio = scribbleZoneTopRatio,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
-                        notificationSplitRatio = notificationSplitRatio
+                        notificationSplitRatio = notificationSplitRatio,
+                        geminiApiKey = geminiApiKey,
+                        cachedGeminiGreeting = cachedGeminiGreeting,
+                        aiWidgets = aiWidgets
                     )
                 }
             }
@@ -2157,6 +2168,67 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(homeWidgetGridSizes = updated) }
         val serialized = updated.entries.joinToString(",") { (id, span) -> "$id:${span.first}:${span.second}" }
         viewModelScope.launch { repository.updateSetting("home_widget_grid_sizes", serialized) }
+    }
+
+    fun setGeminiApiKey(key: String) {
+        val trimmed = key.trim()
+        _uiState.update { it.copy(geminiApiKey = trimmed) }
+        viewModelScope.launch {
+            repository.updateSetting("gemini_api_key", trimmed)
+            if (trimmed.isNotBlank() && _uiState.value.customGreeting == "gemini_ai") {
+                refreshGeminiGreeting(force = true)
+            }
+        }
+    }
+
+    fun refreshGeminiGreeting(force: Boolean = false) {
+        val key = _uiState.value.geminiApiKey
+        if (key.isBlank()) return
+        if (!force && _uiState.value.cachedGeminiGreeting.isNotBlank()) return
+        viewModelScope.launch {
+            val fresh = com.freelauncher.app.data.service.GeminiService.fetchGeminiLiteraryGreeting(key)
+            if (!fresh.isNullOrBlank()) {
+                _uiState.update { it.copy(cachedGeminiGreeting = fresh) }
+                repository.updateSetting("cached_gemini_greeting", fresh)
+            }
+        }
+    }
+
+    fun setShowAiWidgetCreator(show: Boolean) {
+        _uiState.update { it.copy(showAiWidgetCreator = show) }
+    }
+
+    fun createAiWidget(prompt: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isGeneratingAiWidget = true) }
+            val spec = com.freelauncher.app.data.service.GeminiService.generateAiWidget(
+                apiKey = _uiState.value.geminiApiKey,
+                userPrompt = prompt
+            )
+            val updated = _uiState.value.aiWidgets + spec
+            _uiState.update {
+                it.copy(
+                    aiWidgets = updated,
+                    isGeneratingAiWidget = false,
+                    showAiWidgetCreator = false
+                )
+            }
+            repository.updateSetting(
+                "ai_widgets_json",
+                com.freelauncher.app.data.service.GeminiService.serializeWidgets(updated)
+            )
+        }
+    }
+
+    fun removeAiWidget(id: String) {
+        val updated = _uiState.value.aiWidgets.filter { it.id != id }
+        _uiState.update { it.copy(aiWidgets = updated) }
+        viewModelScope.launch {
+            repository.updateSetting(
+                "ai_widgets_json",
+                com.freelauncher.app.data.service.GeminiService.serializeWidgets(updated)
+            )
+        }
     }
 
     override fun onCleared() {

@@ -121,7 +121,7 @@ fun SixAppsView(
                 if (state.frostedSectionBackgrounds) {
                     Modifier.background(
                         Color(0xFF0E1118).copy(
-                            alpha = (0.28f + 0.58f * state.frostIntensity).coerceIn(0.15f, 0.92f)
+                            alpha = (0.12f + 0.32f * state.frostIntensity).coerceIn(0.06f, 0.48f)
                         )
                     )
                 } else Modifier

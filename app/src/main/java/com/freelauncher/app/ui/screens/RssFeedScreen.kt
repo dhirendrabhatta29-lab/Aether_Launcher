@@ -56,6 +56,7 @@ fun RssFeedScreen(
     var totalDragY by remember { mutableFloatStateOf(0f) }
     val lazyListState = rememberLazyListState()
     TrackScrollHaptics(lazyListState)
+    var activeReaderArticle by remember { mutableStateOf<RssArticleEntity?>(null) }
 
     Column(
         modifier = modifier
@@ -64,7 +65,7 @@ fun RssFeedScreen(
                 if (state.frostedSectionBackgrounds) {
                     Modifier.background(
                         androidx.compose.ui.graphics.Color(0xFF0E1118).copy(
-                            alpha = (0.32f + 0.60f * state.frostIntensity).coerceIn(0.15f, 0.94f)
+                            alpha = (0.14f + 0.34f * state.frostIntensity).coerceIn(0.08f, 0.52f)
                         )
                     )
                 } else Modifier
@@ -208,6 +209,16 @@ fun RssFeedScreen(
             list
         }
 
+        // Battery-efficient foreground lazy cache for top 4 visible stories
+        LaunchedEffect(uniqueArticles) {
+            if (uniqueArticles.isNotEmpty()) {
+                com.freelauncher.app.data.service.ArticleCacheService.preCacheTopArticles(
+                    context = context,
+                    articles = uniqueArticles.take(4).map { it.link to it.title }
+                )
+            }
+        }
+
         // Article List
         LazyColumn(
             state = lazyListState,
@@ -269,7 +280,7 @@ fun RssFeedScreen(
                                     article = article,
                                     onClick = {
                                         if (article.link.isNotBlank()) {
-                                            onOpenArticle(article.link)
+                                            activeReaderArticle = article
                                         }
                                     },
                                     modifier = Modifier.weight(1f)
@@ -286,7 +297,7 @@ fun RssFeedScreen(
                             article = article,
                             onClick = {
                                 if (article.link.isNotBlank()) {
-                                    onOpenArticle(article.link)
+                                    activeReaderArticle = article
                                 }
                             }
                         )
@@ -311,6 +322,21 @@ fun RssFeedScreen(
                 }
             }
         }
+    }
+
+    val readerItem = activeReaderArticle
+    if (readerItem != null) {
+        com.freelauncher.app.ui.components.NativeArticleReaderDialog(
+            url = readerItem.link,
+            title = readerItem.title,
+            sourceName = readerItem.sourceName,
+            snippet = readerItem.description,
+            onOpenInBrowser = { link ->
+                activeReaderArticle = null
+                onOpenArticle(link)
+            },
+            onDismiss = { activeReaderArticle = null }
+        )
     }
 }
 

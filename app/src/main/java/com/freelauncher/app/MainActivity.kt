@@ -376,6 +376,30 @@ class MainActivity : FragmentActivity() {
                     ?: LauncherWallpaper.getById(state.wallpaperId)
             }
 
+            // Real Hardware GPU Live Blur (Android 12+ / Galaxy S23 RenderEngine) behind
+            // News Feed, Widgets, Time Away, Quick Access, and App Drawer
+            LaunchedEffect(state.currentScreen, state.frostedSectionBackgrounds, state.frostIntensity) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    val shouldBlur = state.frostedSectionBackgrounds && state.currentScreen != LauncherScreen.HOME
+                    val blurRadius = if (shouldBlur) (16 + state.frostIntensity * 56).toInt() else 0
+                    try {
+                        if (blurRadius > 0) {
+                            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                        } else {
+                            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                        }
+                        window.setBackgroundBlurRadius(blurRadius)
+                    } catch (_: Exception) {}
+                }
+            }
+
+            // Refresh daily Gemini AI literary greeting if enabled
+            LaunchedEffect(state.customGreeting, state.geminiApiKey) {
+                if (state.customGreeting == "gemini_ai" && state.geminiApiKey.isNotBlank()) {
+                    viewModel.refreshGeminiGreeting(force = false)
+                }
+            }
+
             // Listen for system wallpaper changes (from Gallery or Settings)
             DisposableEffect(Unit) {
                 @Suppress("DEPRECATION")
@@ -581,6 +605,8 @@ class MainActivity : FragmentActivity() {
                                     onRemoveHomeWidget = { viewModel.removeWidgetFromHome(it) },
                                     onResizeHomeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
                                     onOpenTheming = { viewModel.setWallpaperPickerVisible(true) },
+                                    onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
+                                    onRemoveAiWidget = { viewModel.removeAiWidget(it) },
                                     iconPackManager = viewModel.iconPackManager
                                 )
                             }
@@ -835,7 +861,20 @@ class MainActivity : FragmentActivity() {
                             onNotificationSplitRatioChanged = { viewModel.setNotificationSplitRatio(it) },
                             scribbleZoneTopRatio = state.scribbleZoneTopRatio,
                             onScribbleZoneTopRatioChanged = { viewModel.setScribbleZoneTopRatio(it) },
+                            geminiApiKey = state.geminiApiKey,
+                            onGeminiApiKeyChanged = { viewModel.setGeminiApiKey(it) },
+                            onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
+                    }
+
+                    // Gemini AI Widget Creator Dialog
+                    if (state.showAiWidgetCreator) {
+                        com.freelauncher.app.ui.components.AiWidgetCreatorDialog(
+                            hasApiKey = state.geminiApiKey.isNotBlank(),
+                            isGenerating = state.isGeneratingAiWidget,
+                            onGenerate = { prompt -> viewModel.createAiWidget(prompt) },
+                            onDismiss = { viewModel.setShowAiWidgetCreator(false) }
+                        )
                     }
 
                     // Apple Pencil Scribble Animation Tuner Sheet

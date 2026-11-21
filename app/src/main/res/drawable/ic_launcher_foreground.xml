@@ -1,37 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer glass prism ring -->
+    <!-- Minimal Material 3 geometric Aether mark (safe 66dp centered zone) -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#55A8C7FA"
-        android:strokeWidth="1.6"
-        android:pathData="M54,24 L79,74 L29,74 Z" />
-    <!-- Luminous geometric Aether 'A' peak -->
-    <path android:pathData="M54,28 L75,72 L67.2,72 L54,43.8 L40.8,72 L33,72 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="54"
-                android:startY="28"
-                android:endX="54"
-                android:endY="72"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#FFFFFFFF" />
-                <item android:offset="0.65" android:color="#FFD3E3FD" />
-                <item android:offset="1.0" android:color="#FF7CACF8" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Minimal glowing crossbar / prism horizon -->
+        android:strokeColor="#FFF2F5FA"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M37,71 L54,35 L71,71" />
     <path
-        android:fillColor="#FF8AB4F8"
-        android:pathData="M45.5,60.5 L62.5,60.5 L64.5,65 L43.5,65 Z" />
-    <!-- Floating apex dot -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,20a2.5,2.5 0 1,0 0,5a2.5,2.5 0 1,0 0,-5z" />
+        android:fillColor="#FFA8C7FA"
+        android:pathData="M54,58a4.2,4.2 0 1,0 0,8.4a4.2,4.2 0 1,0 0,-8.4z" />
 </vector>

@@ -106,6 +106,8 @@ fun HomeScreen(
     onRemoveHomeWidget: (Int) -> Unit = {},
     onResizeHomeWidgetGrid: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onOpenTheming: () -> Unit = {},
+    onOpenAiWidgetCreator: () -> Unit = {},
+    onRemoveAiWidget: (String) -> Unit = {},
     iconPackManager: IconPackManager? = null
 ) {
     BackHandler(enabled = true) {
@@ -136,15 +138,37 @@ fun HomeScreen(
     }
     
     val greetingText by produceState(
-        initialValue = if (state.customGreeting == "auto") getContextualGreeting(Calendar.getInstance()) else state.customGreeting,
-        currentTimeFlow, state.customGreeting
-    ) {
-        if (state.customGreeting == "auto") {
-            currentTimeFlow.collect { timeVal ->
-                value = getContextualGreeting(Calendar.getInstance().apply { time = timeVal })
+        initialValue = when (state.customGreeting) {
+            "auto" -> getContextualGreeting(Calendar.getInstance())
+            "literary" -> com.freelauncher.app.data.service.GeminiService.getOfflineLiteraryGreeting()
+            "gemini_ai" -> state.cachedGeminiGreeting.ifBlank {
+                com.freelauncher.app.data.service.GeminiService.getOfflineLiteraryGreeting()
             }
-        } else {
-            value = state.customGreeting
+            else -> state.customGreeting
+        },
+        currentTimeFlow, state.customGreeting, state.cachedGeminiGreeting
+    ) {
+        when (state.customGreeting) {
+            "auto" -> {
+                currentTimeFlow.collect { timeVal ->
+                    value = getContextualGreeting(Calendar.getInstance().apply { time = timeVal })
+                }
+            }
+            "literary" -> {
+                currentTimeFlow.collect { timeVal ->
+                    value = com.freelauncher.app.data.service.GeminiService.getOfflineLiteraryGreeting(
+                        Calendar.getInstance().apply { time = timeVal }
+                    )
+                }
+            }
+            "gemini_ai" -> {
+                value = state.cachedGeminiGreeting.ifBlank {
+                    com.freelauncher.app.data.service.GeminiService.getOfflineLiteraryGreeting()
+                }
+            }
+            else -> {
+                value = state.customGreeting
+            }
         }
     }
 
@@ -953,16 +977,27 @@ fun HomeScreen(
             )
         }
 
-        // Home Screen 4x4 Resizable Grid Widgets (with user-adjustable Glass Frost)
+        // Home Screen 4x4 Resizable Grid Widgets + Liquid Glass AI Widgets
         val homeWidgets = remember(state.boundWidgets, state.homeWidgetIds) {
             state.boundWidgets.filter { it.appWidgetId in state.homeWidgetIds }
         }
-        if (homeWidgets.isNotEmpty() && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
-            val frostAlpha = if (state.frostedSectionBackgrounds) {
-                (0.28f + 0.60f * state.frostIntensity).coerceIn(0.12f, 0.92f)
-            } else {
-                0.18f
-            }
+        val homeAiWidgets = remember(state.aiWidgets) {
+            state.aiWidgets.filter { it.pinnedToHome }
+        }
+        if ((homeWidgets.isNotEmpty() || homeAiWidgets.isNotEmpty()) && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+            val glassFillBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = (0.14f + 0.08f * state.frostIntensity).coerceAtMost(0.24f)),
+                    Color(0xFF0E1422).copy(alpha = (0.24f + 0.36f * state.frostIntensity).coerceIn(0.16f, 0.68f))
+                )
+            )
+            val glassRimBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.42f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color(0xFF8AB4F8).copy(alpha = 0.28f)
+                )
+            )
             val gridAvailableWidthDp = (configuration.screenWidthDp - 36).coerceAtLeast(240)
             Column(
                 modifier = Modifier
@@ -972,6 +1007,14 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                homeAiWidgets.take(2).forEach { aiWidget ->
+                    com.freelauncher.app.ui.components.LiquidGlassAiWidgetCard(
+                        spec = aiWidget,
+                        frostIntensity = state.frostIntensity,
+                        isEditMode = isEditMode,
+                        onRemove = { onRemoveAiWidget(aiWidget.id) }
+                    )
+                }
                 homeWidgets.take(3).forEach { widgetItem ->
                     val (colSpan, rowSpan) = state.homeWidgetGridSizes[widgetItem.appWidgetId] ?: (4 to 2)
                     val widthFraction = (colSpan / 4f).coerceIn(0.25f, 1f)
@@ -988,14 +1031,15 @@ fun HomeScreen(
 
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF0E1118).copy(alpha = frostAlpha),
+                        color = Color.Transparent,
                         border = androidx.compose.foundation.BorderStroke(
                             width = 1.dp,
-                            color = Color.White.copy(alpha = (0.14f + 0.14f * state.frostIntensity).coerceAtMost(0.32f))
+                            brush = glassRimBrush
                         ),
                         modifier = Modifier
                             .fillMaxWidth(widthFraction)
                             .height(targetHeightDp.dp)
+                            .background(glassFillBrush, RoundedCornerShape(22.dp))
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (providerInfo != null && appWidgetHost != null) {

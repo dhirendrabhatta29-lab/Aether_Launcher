@@ -84,7 +84,7 @@ fun WidgetsScreen(
                 if (state.frostedSectionBackgrounds) {
                     Modifier.background(
                         Color(0xFF0E1118).copy(
-                            alpha = (0.32f + 0.60f * state.frostIntensity).coerceIn(0.15f, 0.94f)
+                            alpha = (0.14f + 0.34f * state.frostIntensity).coerceIn(0.08f, 0.52f)
                         )
                     )
                 } else Modifier

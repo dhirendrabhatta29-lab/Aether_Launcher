@@ -160,6 +160,9 @@ fun SettingsSheet(
     onNotificationSplitRatioChanged: (Float) -> Unit = {},
     scribbleZoneTopRatio: Float = 0.38f,
     onScribbleZoneTopRatioChanged: (Float) -> Unit = {},
+    geminiApiKey: String = "",
+    onGeminiApiKeyChanged: (String) -> Unit = {},
+    onOpenAiWidgetCreator: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -796,7 +799,7 @@ fun SettingsSheet(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Text("Frost Intensity (Widgets & News)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                                Text("Live Blur & Liquid Glass Strength", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                                 Text("$frostPct%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                             }
                                             Slider(
@@ -818,6 +821,47 @@ fun SettingsSheet(
                                             onAddHomeWidget()
                                         }
                                     )
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    MetroActionRowItem(
+                                        icon = Icons.Outlined.AutoAwesome,
+                                        title = "Gemini AI Widget Creator",
+                                        subtitle = "Generate a lightweight Liquid Glass widget with Gemini",
+                                        onClick = {
+                                            onDismiss()
+                                            onOpenAiWidgetCreator()
+                                        }
+                                    )
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    var apiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Gemini API Key (AI Greetings & Widgets)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedTextField(
+                                                value = apiKeyDraft,
+                                                onValueChange = { apiKeyDraft = it },
+                                                placeholder = { Text("Paste Gemini API key...") },
+                                                singleLine = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    onGeminiApiKeyChanged(apiKeyDraft)
+                                                    android.widget.Toast.makeText(context, "Gemini API Key Saved", android.widget.Toast.LENGTH_SHORT).show()
+                                                },
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) {
+                                                Text("Save")
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -877,6 +921,8 @@ fun SettingsSheet(
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     val greetings = listOf(
                                         "auto" to "Dynamic (Time-based)",
+                                        "literary" to "📖 Literary & Writers",
+                                        "gemini_ai" to "✨ Gemini AI Literary",
                                         "Less phone. More freedom." to "✨ Less phone. More freedom.",
                                         "Stay present" to "🌿 Stay present",
                                         "Hi there" to "👋 Hi there",

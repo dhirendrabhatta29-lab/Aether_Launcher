@@ -220,14 +220,15 @@ fun NeoMinimalAppDrawer(
             .fillMaxSize()
             .background(
                 if (state.frostedSectionBackgrounds) {
-                    Color(0xFF0E1118).copy(alpha = (0.32f + 0.60f * state.frostIntensity).coerceIn(0.15f, 0.94f))
+                    Color(0xFF0E1118).copy(alpha = (0.14f + 0.34f * state.frostIntensity).coerceIn(0.08f, 0.52f))
                 } else Color.Transparent
             )
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()
-            .pointerInput(state.enableScribbleSearch, screenWidthPx, isSearching, state.searchQuery) {
-                if (state.enableScribbleSearch && isSearching) {
+            .pointerInput(false) {
+                // Scribble is intentionally disabled in the All Apps menu
+                if (false && state.enableScribbleSearch && isSearching) {
                     awaitPointerEventScope {
                         while (true) {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
