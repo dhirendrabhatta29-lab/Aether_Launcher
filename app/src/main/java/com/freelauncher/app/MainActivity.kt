@@ -486,8 +486,11 @@ class MainActivity : FragmentActivity() {
                     AnimatedContent(
                         targetState = state.currentScreen,
                         transitionSpec = {
-                            val animSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 180, easing = FastOutSlowInEasing)
-                            val fadeSpec = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
+                            val animSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                            )
+                            val fadeSpec = tween<Float>(durationMillis = 160, easing = FastOutSlowInEasing)
 
                             fun slotFor(screen: LauncherScreen): String? {
                                 val name = screen.name
@@ -576,6 +579,8 @@ class MainActivity : FragmentActivity() {
                                     appWidgetHost = appWidgetHost,
                                     onAddHomeWidget = { launchHomeWidgetPicker() },
                                     onRemoveHomeWidget = { viewModel.removeWidgetFromHome(it) },
+                                    onResizeHomeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
+                                    onOpenTheming = { viewModel.setWallpaperPickerVisible(true) },
                                     iconPackManager = viewModel.iconPackManager
                                 )
                             }
@@ -610,7 +615,8 @@ class MainActivity : FragmentActivity() {
                                             val msg = if (granted) "Root Access (su) Granted for OneUI Finder" else "Root Access Unavailable or Denied"
                                             android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
                                         }
-                                    }
+                                    },
+                                    onOpenSettings = onOpenSettings
                                 )
                             }
                             LauncherScreen.RSS_FEED -> {
@@ -818,6 +824,8 @@ class MainActivity : FragmentActivity() {
                             onApplyMostUsedToQuickAccess = { viewModel.applyMostUsedToQuickAccess() },
                             frostedSectionBackgrounds = state.frostedSectionBackgrounds,
                             onFrostedSectionBackgroundsToggled = { viewModel.setFrostedSectionBackgrounds(it) },
+                            frostIntensity = state.frostIntensity,
+                            onFrostIntensityChanged = { viewModel.setFrostIntensity(it) },
                             onAddHomeWidget = { launchHomeWidgetPicker() },
                             autoLaunchSingleScribbleMatch = state.autoLaunchSingleScribbleMatch,
                             onAutoLaunchSingleScribbleMatchToggled = { viewModel.setAutoLaunchSingleScribbleMatch(it) },
@@ -825,6 +833,8 @@ class MainActivity : FragmentActivity() {
                             onEnableSplitNotificationSwipeToggled = { viewModel.setEnableSplitNotificationSwipe(it) },
                             notificationSplitRatio = state.notificationSplitRatio,
                             onNotificationSplitRatioChanged = { viewModel.setNotificationSplitRatio(it) },
+                            scribbleZoneTopRatio = state.scribbleZoneTopRatio,
+                            onScribbleZoneTopRatioChanged = { viewModel.setScribbleZoneTopRatio(it) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 

@@ -149,6 +149,8 @@ fun SettingsSheet(
     onApplyMostUsedToQuickAccess: () -> Unit = {},
     frostedSectionBackgrounds: Boolean = true,
     onFrostedSectionBackgroundsToggled: (Boolean) -> Unit = {},
+    frostIntensity: Float = 0.65f,
+    onFrostIntensityChanged: (Float) -> Unit = {},
     onAddHomeWidget: () -> Unit = {},
     autoLaunchSingleScribbleMatch: Boolean = true,
     onAutoLaunchSingleScribbleMatchToggled: (Boolean) -> Unit = {},
@@ -156,6 +158,8 @@ fun SettingsSheet(
     onEnableSplitNotificationSwipeToggled: (Boolean) -> Unit = {},
     notificationSplitRatio: Float = 0.5f,
     onNotificationSplitRatioChanged: (Float) -> Unit = {},
+    scribbleZoneTopRatio: Float = 0.38f,
+    onScribbleZoneTopRatioChanged: (Float) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -785,6 +789,24 @@ fun SettingsSheet(
                                         )
                                     }
 
+                                    if (frostedSectionBackgrounds) {
+                                        val frostPct = (frostIntensity * 100).toInt()
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Frost Intensity (Widgets & News)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                                Text("$frostPct%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = frostIntensity,
+                                                onValueChange = onFrostIntensityChanged,
+                                                valueRange = 0f..1f
+                                            )
+                                        }
+                                    }
+
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                                     MetroActionRowItem(
@@ -1304,6 +1326,34 @@ fun SettingsSheet(
                                                 valueRange = 0.2f..0.8f
                                             )
                                         }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Vertical Scribble / Notification Zone Boundary Slider
+                                    val topZonePct = (scribbleZoneTopRatio * 100).toInt()
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("No-Scribble Top Zone (Panel Swipe)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium))
+                                            Text("Top $topZonePct%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Text(
+                                            text = "Above this line, gesture typing is ignored so Notification / Control Centre swipes feel instant",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Slider(
+                                            value = scribbleZoneTopRatio,
+                                            onValueChange = onScribbleZoneTopRatioChanged,
+                                            valueRange = 0.15f..0.75f
+                                        )
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))

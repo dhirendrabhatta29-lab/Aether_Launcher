@@ -113,6 +113,7 @@ fun NeoMinimalAppDrawer(
     onNavigate: (LauncherScreen) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSettings: () -> Unit = {},
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
     onRequestFinderPermissions: () -> Unit = {},
     onRequestRootAccess: () -> Unit = {}
@@ -217,7 +218,11 @@ fun NeoMinimalAppDrawer(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (state.frostedSectionBackgrounds) Color.Black.copy(alpha = 0.56f) else Color.Transparent)
+            .background(
+                if (state.frostedSectionBackgrounds) {
+                    Color(0xFF0E1118).copy(alpha = (0.32f + 0.60f * state.frostIntensity).coerceIn(0.15f, 0.94f))
+                } else Color.Transparent
+            )
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()
@@ -342,6 +347,37 @@ fun NeoMinimalAppDrawer(
                             ),
                             color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
                         )
+                    }
+
+                    Surface(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onOpenSettings()
+                        },
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.8.dp,
+                            Color.White.copy(alpha = 0.22f)
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Aether Settings",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Settings",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
                     }
                 }
 

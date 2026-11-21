@@ -5,16 +5,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Custom Compose pointer input modifier to handle handwriting strokes and gestures anywhere on the screen.
- * Consumes drag events during stroke drawing to prevent scroll interference, while allowing
- * clean vertical scrolling on the result list when intended.
- * Includes Smart Swipe Filter ("Magic Swipe") to suppress ugly ink trails when the user is just swiping.
+ * Custom Compose pointer input modifier for Aether's Home Screen:
+ * 1. Above [scribbleZoneTopPx]: gesture typing is NOT counted; downward drags smoothly drive
+ *    real-time ColorOS/Glass-UI Notification Panel & Control Centre pulldown without waiting for lift.
+ * 2. Starting inside [clockAnchorBounds]: acts as a navigation anchor (no scribble ink; swiping
+ *    left/right/up/down switches spatial pages).
+ * 3. Starting below [scribbleZoneTopPx] and outside [clockAnchorBounds]: handwriting strokes pass
+ *    through freely even if the user's stroke later crosses upward over the clock or threshold line.
  */
 @Composable
 fun Modifier.scribbleInputHandler(
@@ -22,6 +27,13 @@ fun Modifier.scribbleInputHandler(
     screenWidthPx: Float,
     isResultViewActive: Boolean = false,
     smartSwipeFilter: Boolean = true,
+    scribbleZoneTopPx: Float = 0f,
+    enableSplitNotificationSwipe: Boolean = true,
+    clockAnchorBounds: Rect? = null,
+    onRealtimePulldownProgress: (startX: Float, progress: Float) -> Unit = { _, _ -> },
+    onRealtimePulldownTrigger: (startX: Float) -> Unit = {},
+    onRealtimePulldownEnd: () -> Unit = {},
+    onClockAnchorSwipe: (GesturalAction) -> Unit = {},
     onStrokeStarted: (ScribblePoint) -> Unit,
     onStrokeUpdated: (ScribblePoint) -> Unit,
     onStrokeCompleted: (List<ScribblePoint>, GesturalAction) -> Unit
@@ -30,6 +42,13 @@ fun Modifier.scribbleInputHandler(
 
     val currentIsResultViewActive by rememberUpdatedState(isResultViewActive)
     val currentSmartSwipeFilter by rememberUpdatedState(smartSwipeFilter)
+    val currentScribbleZoneTopPx by rememberUpdatedState(scribbleZoneTopPx)
+    val currentEnableSplitSwipe by rememberUpdatedState(enableSplitNotificationSwipe)
+    val currentClockBounds by rememberUpdatedState(clockAnchorBounds)
+    val currentOnPulldownProgress by rememberUpdatedState(onRealtimePulldownProgress)
+    val currentOnPulldownTrigger by rememberUpdatedState(onRealtimePulldownTrigger)
+    val currentOnPulldownEnd by rememberUpdatedState(onRealtimePulldownEnd)
+    val currentOnClockAnchorSwipe by rememberUpdatedState(onClockAnchorSwipe)
     val currentOnStrokeStarted by rememberUpdatedState(onStrokeStarted)
     val currentOnStrokeUpdated by rememberUpdatedState(onStrokeUpdated)
     val currentOnStrokeCompleted by rememberUpdatedState(onStrokeCompleted)
@@ -52,6 +71,13 @@ fun Modifier.scribbleInputHandler(
                 var isStrokeActive = false
                 var isScrollActive = false
                 var hasEmittedInkToUi = false
+                var hasTriggeredPulldown = false
+                var isPulldownGesture = false
+
+                val startedAboveScribbleZone = !currentIsResultViewActive && startPt.y < currentScribbleZoneTopPx
+                val startedOnClockAnchor = !currentIsResultViewActive &&
+                    (currentClockBounds?.contains(Offset(startPt.x, startPt.y)) == true)
+                val allowHandwriting = !startedAboveScribbleZone && !startedOnClockAnchor
 
                 while (true) {
                     val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -72,6 +98,24 @@ fun Modifier.scribbleInputHandler(
                             }
                         }
 
+                        // Real-time smooth ColorOS / Glass-UI Notification & Control Centre pulldown
+                        // above the adjustable scribble threshold (triggers smoothly during glide)
+                        if (startedAboveScribbleZone && currentEnableSplitSwipe && !hasTriggeredPulldown) {
+                            if (deltaY > 18f && abs(deltaY) > abs(deltaX) * 1.25f) {
+                                isPulldownGesture = true
+                                dragChange.consume()
+                                val progress = ((deltaY - 18f) / 110f).coerceIn(0f, 1f)
+                                currentOnPulldownProgress(startPt.x, progress)
+                                if (deltaY >= 64f) {
+                                    hasTriggeredPulldown = true
+                                    currentOnPulldownTrigger(startPt.x)
+                                }
+                                lastX = currentX
+                                lastY = currentY
+                                continue
+                            }
+                        }
+
                         val dist = hypot(currentX - lastX, currentY - lastY)
                         if (totalDist > 24f || isStrokeActive) {
                             if (dist > 4f) {
@@ -84,20 +128,22 @@ fun Modifier.scribbleInputHandler(
                                 )
                                 strokePoints.add(pt)
 
-                                val suppressInkForSwipe = ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
-                                    points = strokePoints,
-                                    smartFilterEnabled = currentSmartSwipeFilter
-                                )
+                                if (allowHandwriting) {
+                                    val suppressInkForSwipe = ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
+                                        points = strokePoints,
+                                        smartFilterEnabled = currentSmartSwipeFilter
+                                    )
 
-                                if (!suppressInkForSwipe) {
-                                    if (!hasEmittedInkToUi) {
-                                        hasEmittedInkToUi = true
-                                        currentOnStrokeStarted(strokePoints.first())
-                                        for (i in 1 until strokePoints.size) {
-                                            currentOnStrokeUpdated(strokePoints[i])
+                                    if (!suppressInkForSwipe) {
+                                        if (!hasEmittedInkToUi) {
+                                            hasEmittedInkToUi = true
+                                            currentOnStrokeStarted(strokePoints.first())
+                                            for (i in 1 until strokePoints.size) {
+                                                currentOnStrokeUpdated(strokePoints[i])
+                                            }
+                                        } else {
+                                            currentOnStrokeUpdated(pt)
                                         }
-                                    } else {
-                                        currentOnStrokeUpdated(pt)
                                     }
                                 }
                                 lastX = currentX
@@ -109,17 +155,54 @@ fun Modifier.scribbleInputHandler(
                     }
                 }
 
+                if (isPulldownGesture) {
+                    currentOnPulldownEnd()
+                    continue
+                }
+
                 if (!isScrollActive && strokePoints.size > 1) {
                     val completedPoints = strokePoints.toList()
+                    val first = completedPoints.first()
+                    val last = completedPoints.last()
+                    val dx = last.x - first.x
+                    val dy = last.y - first.y
+
+                    if (startedOnClockAnchor) {
+                        val threshold = 64f
+                        val swipeAction = when {
+                            abs(dx) > abs(dy) && dx < -threshold -> GesturalAction.SWIPE_LEFT
+                            abs(dx) > abs(dy) && dx > threshold -> GesturalAction.SWIPE_RIGHT
+                            abs(dy) >= abs(dx) && dy < -threshold -> GesturalAction.SWIPE_UP
+                            abs(dy) >= abs(dx) && dy > threshold -> GesturalAction.SWIPE_DOWN
+                            else -> GesturalAction.NONE
+                        }
+                        if (swipeAction != GesturalAction.NONE) {
+                            currentOnClockAnchorSwipe(swipeAction)
+                        }
+                        continue
+                    }
+
+                    if (startedAboveScribbleZone) {
+                        // Above scribble threshold: never count as handwriting, only allow horizontal/up page swipes
+                        val threshold = 72f
+                        val navAction = when {
+                            abs(dx) > abs(dy) && dx < -threshold -> GesturalAction.SWIPE_LEFT
+                            abs(dx) > abs(dy) && dx > threshold -> GesturalAction.SWIPE_RIGHT
+                            abs(dy) >= abs(dx) && dy < -threshold -> GesturalAction.SWIPE_UP
+                            else -> GesturalAction.NONE
+                        }
+                        if (navAction != GesturalAction.NONE) {
+                            currentOnStrokeCompleted(completedPoints, navAction)
+                        }
+                        continue
+                    }
+
                     val action = ScribbleGestureCoordinator.analyzeStroke(
                         points = completedPoints,
                         screenWidthPx = screenWidthPx,
                         smartSwipeFilter = currentSmartSwipeFilter
                     )
-                    // If a stroke was short, never emitted ink, and wasn't a deliberate handwriting curve, ignore it
                     currentOnStrokeCompleted(completedPoints, action)
-                } else if (!isScrollActive) {
-                    currentOnStrokeCompleted(emptyList(), GesturalAction.NONE)
                 }
             }
         }

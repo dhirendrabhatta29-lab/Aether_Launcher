@@ -72,7 +72,8 @@ fun AllAppsScreen(
     modifier: Modifier = Modifier,
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
     onRequestFinderPermissions: () -> Unit = {},
-    onRequestRootAccess: () -> Unit = {}
+    onRequestRootAccess: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     NeoMinimalAppDrawer(
         state = state,
@@ -83,7 +84,8 @@ fun AllAppsScreen(
         modifier = modifier,
         iconPackManager = iconPackManager,
         onRequestFinderPermissions = onRequestFinderPermissions,
-        onRequestRootAccess = onRequestRootAccess
+        onRequestRootAccess = onRequestRootAccess,
+        onOpenSettings = onOpenSettings
     )
 }
 

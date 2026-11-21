@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +104,8 @@ fun HomeScreen(
     appWidgetHost: android.appwidget.AppWidgetHost? = null,
     onAddHomeWidget: () -> Unit = {},
     onRemoveHomeWidget: (Int) -> Unit = {},
+    onResizeHomeWidgetGrid: (Int, Int, Int) -> Unit = { _, _, _ -> },
+    onOpenTheming: () -> Unit = {},
     iconPackManager: IconPackManager? = null
 ) {
     BackHandler(enabled = true) {
@@ -183,14 +187,33 @@ fun HomeScreen(
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
 
+    var clockAnchorBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var pulldownProgress by remember { mutableFloatStateOf(0f) }
+    var pulldownLabel by remember { mutableStateOf("") }
+    var showHomeLongPressMenu by remember { mutableStateOf(false) }
+
+    // Adaptive LTPO Refresh Rate for Samsung Galaxy S23 (ramps to 120Hz during active touch/scribble,
+    // yields to system LTPO 48Hz when idle to preserve battery)
+    val isInteracting = scribbleState.isDrawing || scribbleState.isActive || pulldownProgress > 0.01f || isEditMode
+    SideEffect {
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            try {
+                currentView.requestedFrameRate = if (isInteracting) 120f else Float.NaN
+            } catch (_: Exception) {}
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .displayCutoutPadding()
             .navigationBarsPadding()
             .pointerInput(isEditMode, scribbleState.isActive) {
                 detectTapGestures(
                     onTap = {
-                        if (isEditMode) {
+                        if (showHomeLongPressMenu) {
+                            showHomeLongPressMenu = false
+                        } else if (isEditMode) {
                             onClockEditModeToggled(false)
                         } else if (scribbleState.isActive) {
                             onClearScribble()
@@ -200,16 +223,50 @@ fun HomeScreen(
                         val now = System.currentTimeMillis()
                         val isDrawingOrRecent = scribbleState.isDrawing || scribbleState.isActive || (now - lastScribbleTime < 800L)
                         if (!isEditMode && !isDrawingOrRecent) {
-                            onOpenSettings()
+                            LauncherHaptics.playClick(context)
+                            showHomeLongPressMenu = true
                         }
                     }
                 )
             }
             .scribbleInputHandler(
-                enabled = !isEditMode,
+                enabled = !isEditMode && !showHomeLongPressMenu,
                 screenWidthPx = screenWidthPx,
                 isResultViewActive = scribbleState.isActive,
                 smartSwipeFilter = state.scribbleTunerConfig.smartSwipeFilter,
+                scribbleZoneTopPx = screenHeightPx * state.scribbleZoneTopRatio,
+                enableSplitNotificationSwipe = state.enableSplitNotificationSwipe,
+                clockAnchorBounds = clockAnchorBounds,
+                onRealtimePulldownProgress = { startX, progress ->
+                    pulldownProgress = progress
+                    pulldownLabel = if (startX < screenWidthPx * state.notificationSplitRatio) {
+                        "Notifications"
+                    } else {
+                        "Control Centre"
+                    }
+                },
+                onRealtimePulldownTrigger = { startX ->
+                    LauncherHaptics.playClick(context)
+                    if (startX < screenWidthPx * state.notificationSplitRatio) {
+                        com.freelauncher.app.ui.util.SystemPanelHelper.expandNotificationsPanel(context)
+                    } else {
+                        com.freelauncher.app.ui.util.SystemPanelHelper.expandQuickSettingsPanel(context)
+                    }
+                },
+                onRealtimePulldownEnd = {
+                    pulldownProgress = 0f
+                },
+                onClockAnchorSwipe = { swipeAction ->
+                    onClearScribble()
+                    LauncherHaptics.playClick(context)
+                    when (swipeAction) {
+                        GesturalAction.SWIPE_LEFT -> onSwipeLeftPage()
+                        GesturalAction.SWIPE_RIGHT -> onSwipeRightPage()
+                        GesturalAction.SWIPE_UP -> onSwipeBottomPage()
+                        GesturalAction.SWIPE_DOWN -> onSwipeTopPage()
+                        else -> {}
+                    }
+                },
                 onStrokeStarted = { pt ->
                     if (state.enableScribbleSearch) {
                         lastScribbleTime = System.currentTimeMillis()
@@ -232,14 +289,7 @@ fun HomeScreen(
                             }
                             GesturalAction.SWIPE_DOWN -> {
                                 onClearScribble()
-                                val startPt = completedPoints.first()
-                                if (state.enableSplitNotificationSwipe && startPt.y < screenHeightPx * 0.5f) {
-                                    if (startPt.x < screenWidthPx * state.notificationSplitRatio) {
-                                        com.freelauncher.app.ui.util.SystemPanelHelper.expandNotificationsPanel(context)
-                                    } else {
-                                        com.freelauncher.app.ui.util.SystemPanelHelper.expandQuickSettingsPanel(context)
-                                    }
-                                } else if (state.enableSwipeDownSearch) {
+                                if (state.enableSwipeDownSearch) {
                                     onOpenSearch()
                                 } else {
                                     onSwipeTopPage()
@@ -405,9 +455,12 @@ fun HomeScreen(
                         .wrapContentSize()
                         .padding(horizontal = 12.dp)
                 ) {
-                    // Interactive Clock Card
+                    // Interactive Clock Card (also serves as Spatial Navigation Anchor)
                     Box(
                         modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                clockAnchorBounds = coords.boundsInRoot()
+                            }
                             .scale(clockAnimScale)
                             .clip(RoundedCornerShape(28.dp))
                             .then(
@@ -900,19 +953,31 @@ fun HomeScreen(
             )
         }
 
-        // Home Screen Pinned Widgets (rendered cleanly above the Finder pill)
+        // Home Screen 4x4 Resizable Grid Widgets (with user-adjustable Glass Frost)
         val homeWidgets = remember(state.boundWidgets, state.homeWidgetIds) {
             state.boundWidgets.filter { it.appWidgetId in state.homeWidgetIds }
         }
         if (homeWidgets.isNotEmpty() && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+            val frostAlpha = if (state.frostedSectionBackgrounds) {
+                (0.28f + 0.60f * state.frostIntensity).coerceIn(0.12f, 0.92f)
+            } else {
+                0.18f
+            }
+            val gridAvailableWidthDp = (configuration.screenWidthDp - 36).coerceAtLeast(240)
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, bottom = 78.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(start = 18.dp, end = 18.dp, bottom = 78.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                homeWidgets.take(2).forEach { widgetItem ->
+                homeWidgets.take(3).forEach { widgetItem ->
+                    val (colSpan, rowSpan) = state.homeWidgetGridSizes[widgetItem.appWidgetId] ?: (4 to 2)
+                    val widthFraction = (colSpan / 4f).coerceIn(0.25f, 1f)
+                    val targetWidthDp = (gridAvailableWidthDp * widthFraction).toInt()
+                    val targetHeightDp = (rowSpan * 68).coerceIn(68, 280)
+
                     val providerInfo = remember(widgetItem.appWidgetId, appWidgetManager) {
                         try {
                             appWidgetManager?.getAppWidgetInfo(widgetItem.appWidgetId)
@@ -920,12 +985,17 @@ fun HomeScreen(
                             null
                         }
                     }
-                    com.freelauncher.app.ui.components.LiquidGlassCard(
+
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xFF0E1118).copy(alpha = frostAlpha),
+                        border = androidx.compose.foundation.BorderStroke(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = (0.14f + 0.14f * state.frostIntensity).coerceAtMost(0.32f))
+                        ),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(widgetItem.heightDp.coerceIn(110, 220).dp),
-                        cornerRadius = 22.dp,
-                        forceGlass = state.forceLiquidGlassWidgets
+                            .fillMaxWidth(widthFraction)
+                            .height(targetHeightDp.dp)
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (providerInfo != null && appWidgetHost != null) {
@@ -934,6 +1004,8 @@ fun HomeScreen(
                                         try {
                                             appWidgetHost.createView(ctx, widgetItem.appWidgetId, providerInfo).apply {
                                                 setAppWidget(widgetItem.appWidgetId, providerInfo)
+                                                @Suppress("DEPRECATION")
+                                                updateAppWidgetSize(null, targetWidthDp, targetHeightDp, targetWidthDp, targetHeightDp)
                                             }
                                         } catch (_: Exception) {
                                             android.widget.TextView(ctx).apply {
@@ -941,6 +1013,14 @@ fun HomeScreen(
                                                 setTextColor(android.graphics.Color.WHITE)
                                                 setPadding(24, 24, 24, 24)
                                             }
+                                        }
+                                    },
+                                    update = { view ->
+                                        if (view is android.appwidget.AppWidgetHostView) {
+                                            try {
+                                                @Suppress("DEPRECATION")
+                                                view.updateAppWidgetSize(null, targetWidthDp, targetHeightDp, targetWidthDp, targetHeightDp)
+                                            } catch (_: Exception) {}
                                         }
                                     },
                                     modifier = Modifier
@@ -952,27 +1032,196 @@ fun HomeScreen(
                                     Text(
                                         text = widgetItem.label,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = Color.White.copy(alpha = 0.9f)
                                     )
                                 }
                             }
+
                             if (isEditMode) {
-                                IconButton(
-                                    onClick = { onRemoveHomeWidget(widgetItem.appWidgetId) },
+                                // Grid Resize Controls Overlay (Columns 1..4, Rows 1..4, Remove)
+                                Row(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(28.dp)
-                                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    Text(
+                                        text = "${colSpan}×${rowSpan}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        color = Color(0xFF8AB4F8)
+                                    )
+                                    Text(
+                                        text = "W-",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .clickable { onResizeHomeWidgetGrid(widgetItem.appWidgetId, colSpan - 1, rowSpan) }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                    Text(
+                                        text = "W+",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .clickable { onResizeHomeWidgetGrid(widgetItem.appWidgetId, colSpan + 1, rowSpan) }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                    Text(
+                                        text = "H-",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .clickable { onResizeHomeWidgetGrid(widgetItem.appWidgetId, colSpan, rowSpan - 1) }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                    Text(
+                                        text = "H+",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .clickable { onResizeHomeWidgetGrid(widgetItem.appWidgetId, colSpan, rowSpan + 1) }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Remove from Home",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = Color(0xFFFF8A80),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable { onRemoveHomeWidget(widgetItem.appWidgetId) }
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Smooth Glass-UI Real-Time Pulldown Indicator (ColorOS / glass-ui style)
+        val animatedPulldown by animateFloatAsState(
+            targetValue = pulldownProgress,
+            animationSpec = spring(
+                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+            ),
+            label = "glass_pulldown"
+        )
+        if (animatedPulldown > 0.02f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = (8 + animatedPulldown * 24).dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF10141E).copy(alpha = (0.55f + 0.30f * animatedPulldown).coerceAtMost(0.88f)),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        Color.White.copy(alpha = 0.24f * animatedPulldown)
+                    )
+                ) {
+                    Text(
+                        text = pulldownLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = (0.6f + 0.4f * animatedPulldown).coerceAtMost(1f)),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+
+        // Home Screen Long-Press Action Menu (Add Widgets, Change Theming, Settings)
+        if (showHomeLongPressMenu) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { showHomeLongPressMenu = false },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = Color(0xFF141822).copy(alpha = 0.92f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 28.dp)
+                        .clickable(enabled = false, onClick = {})
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showHomeLongPressMenu = false
+                                    LauncherHaptics.playClick(context)
+                                    onAddHomeWidget()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add Widgets",
+                                tint = Color(0xFF8AB4F8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text("Add Widgets", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showHomeLongPressMenu = false
+                                    LauncherHaptics.playClick(context)
+                                    onOpenTheming()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CenterFocusStrong,
+                                contentDescription = "Change Theming",
+                                tint = Color(0xFF8AB4F8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text("Theming", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showHomeLongPressMenu = false
+                                    LauncherHaptics.playClick(context)
+                                    onOpenSettings()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenWith,
+                                contentDescription = "Settings",
+                                tint = Color(0xFF8AB4F8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text("Settings", style = MaterialTheme.typography.labelMedium, color = Color.White)
                         }
                     }
                 }

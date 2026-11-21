@@ -119,7 +119,11 @@ fun SixAppsView(
             .fillMaxSize()
             .then(
                 if (state.frostedSectionBackgrounds) {
-                    Modifier.background(Color.Black.copy(alpha = 0.48f))
+                    Modifier.background(
+                        Color(0xFF0E1118).copy(
+                            alpha = (0.28f + 0.58f * state.frostIntensity).coerceIn(0.15f, 0.92f)
+                        )
+                    )
                 } else Modifier
             )
             .navigationBarsPadding()

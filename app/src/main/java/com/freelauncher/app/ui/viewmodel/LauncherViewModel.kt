@@ -165,6 +165,9 @@ data class LauncherUiState(
     val autoLaunchSingleScribbleMatch: Boolean = true,
     val frostedSectionBackgrounds: Boolean = true,
     val homeWidgetIds: Set<Int> = emptySet(),
+    val homeWidgetGridSizes: Map<Int, Pair<Int, Int>> = emptyMap(),
+    val frostIntensity: Float = 0.65f,
+    val scribbleZoneTopRatio: Float = 0.38f,
     val enableSplitNotificationSwipe: Boolean = true,
     val notificationSplitRatio: Float = 0.5f
 ) {
@@ -319,6 +322,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     ?.mapNotNull { it.trim().toIntOrNull() }
                     ?.toSet()
                     ?: emptySet()
+                val homeWidgetGridSizes = settingsMap["home_widget_grid_sizes"]
+                    ?.split(",")
+                    ?.mapNotNull { token ->
+                        val parts = token.trim().split(":")
+                        if (parts.size == 3) {
+                            val id = parts[0].toIntOrNull()
+                            val c = parts[1].toIntOrNull()?.coerceIn(1, 4)
+                            val r = parts[2].toIntOrNull()?.coerceIn(1, 4)
+                            if (id != null && c != null && r != null) id to (c to r) else null
+                        } else null
+                    }
+                    ?.toMap()
+                    ?: emptyMap()
+                val frostIntensity = settingsMap["frost_intensity"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.65f
+                val scribbleZoneTopRatio = settingsMap["scribble_zone_top_ratio"]?.toFloatOrNull()?.coerceIn(0.15f, 0.75f) ?: 0.38f
                 val enableSplitNotificationSwipe = settingsMap["enable_split_notification_swipe"] != "false"
                 val notificationSplitRatio = settingsMap["notification_split_ratio"]?.toFloatOrNull()?.coerceIn(0.2f, 0.8f) ?: 0.5f
 
@@ -384,6 +402,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         autoLaunchSingleScribbleMatch = autoLaunchSingleScribbleMatch,
                         frostedSectionBackgrounds = frostedSectionBackgrounds,
                         homeWidgetIds = homeWidgetIds,
+                        homeWidgetGridSizes = homeWidgetGridSizes,
+                        frostIntensity = frostIntensity,
+                        scribbleZoneTopRatio = scribbleZoneTopRatio,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
                         notificationSplitRatio = notificationSplitRatio
                     )
@@ -2115,6 +2136,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clamped = ratio.coerceIn(0.2f, 0.8f)
         _uiState.update { it.copy(notificationSplitRatio = clamped) }
         viewModelScope.launch { repository.updateSetting("notification_split_ratio", clamped.toString()) }
+    }
+
+    fun setFrostIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1f)
+        _uiState.update { it.copy(frostIntensity = clamped) }
+        viewModelScope.launch { repository.updateSetting("frost_intensity", clamped.toString()) }
+    }
+
+    fun setScribbleZoneTopRatio(ratio: Float) {
+        val clamped = ratio.coerceIn(0.15f, 0.75f)
+        _uiState.update { it.copy(scribbleZoneTopRatio = clamped) }
+        viewModelScope.launch { repository.updateSetting("scribble_zone_top_ratio", clamped.toString()) }
+    }
+
+    fun updateHomeWidgetGridSize(appWidgetId: Int, colSpan: Int, rowSpan: Int) {
+        val c = colSpan.coerceIn(1, 4)
+        val r = rowSpan.coerceIn(1, 4)
+        val updated = _uiState.value.homeWidgetGridSizes + (appWidgetId to (c to r))
+        _uiState.update { it.copy(homeWidgetGridSizes = updated) }
+        val serialized = updated.entries.joinToString(",") { (id, span) -> "$id:${span.first}:${span.second}" }
+        viewModelScope.launch { repository.updateSetting("home_widget_grid_sizes", serialized) }
     }
 
     override fun onCleared() {
