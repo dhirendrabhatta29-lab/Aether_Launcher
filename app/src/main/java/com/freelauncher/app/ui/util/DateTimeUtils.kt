@@ -4,12 +4,17 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 /**
- * Central utility for date and time formatting to avoid redundant SimpleDateFormat creation.
+ * Central thread-safe utility for date and time formatting.
  */
 object DateTimeUtils {
 
+    @Synchronized
     fun format(date: Date, pattern: String, locale: Locale = Locale.getDefault()): String {
-        return getFormatter(pattern, locale).format(date)
+        return try {
+            SimpleDateFormat(pattern, locale).format(date)
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     /**
@@ -31,14 +36,5 @@ object DateTimeUtils {
         const val DATE_MMM_D_HM_A = "MMM d, h:mm a"
         const val DAY_LETTER = "EEEEE"
         const val DAY_NAME = "EEEE"
-    }
-
-    private val formatters = mutableMapOf<String, SimpleDateFormat>()
-
-    private fun getFormatter(pattern: String, locale: Locale): SimpleDateFormat {
-        val key = "$pattern-$locale"
-        return formatters.getOrPut(key) {
-            SimpleDateFormat(pattern, locale)
-        }
     }
 }

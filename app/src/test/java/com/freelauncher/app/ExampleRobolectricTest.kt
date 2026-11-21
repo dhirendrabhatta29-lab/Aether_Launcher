@@ -23,6 +23,20 @@ class ExampleRobolectricTest {
   fun `launch MainActivity without crashing`() {
     org.robolectric.Robolectric.buildActivity(MainActivity::class.java).use { controller ->
       controller.setup()
+      val activity = controller.get()
+      val vm = androidx.lifecycle.ViewModelProvider(activity)[com.freelauncher.app.ui.viewmodel.LauncherViewModel::class.java]
+      for (screen in com.freelauncher.app.ui.viewmodel.LauncherScreen.entries) {
+        vm.navigateTo(screen)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+      }
+      vm.setSettingsSheetVisible(true)
+      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+      vm.setWallpaperPickerVisible(true)
+      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+      vm.setScribbleTunerSheetVisible(true)
+      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+      vm.setPageManagerSheetVisible(true)
+      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
   }
 }

@@ -168,6 +168,64 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val lastCrash = LauncherApplication.getLastCrashTrace(applicationContext)
+        if (!lastCrash.isNullOrBlank()) {
+            setContent {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = Color(0xFF0A0D12)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .padding(20.dp)
+                        ) {
+                            Text(
+                                text = "Crash Diagnostic Report",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color(0xFFFF6B6B)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Crash Trace", lastCrash))
+                                        android.widget.Toast.makeText(this@MainActivity, "Copied crash trace", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                ) {
+                                    Text("Copy Trace")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        LauncherApplication.clearLastCrashTrace(applicationContext)
+                                        recreate()
+                                    }
+                                ) {
+                                    Text("Clear & Launch Normal")
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                item {
+                                    Text(
+                                        text = lastCrash,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+
         enableEdgeToEdge()
 
         try {

@@ -176,7 +176,6 @@ private fun BubblyPillDigit(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .shadow(6.dp, RoundedCornerShape(26.dp), spotColor = borderColor)
             .clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.verticalGradient(
