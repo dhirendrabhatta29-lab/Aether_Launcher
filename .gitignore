@@ -19,3 +19,6 @@ debug.keystore
 *.jks
 /signin/
 google-services.json
+
+built-apks/
+*.apk

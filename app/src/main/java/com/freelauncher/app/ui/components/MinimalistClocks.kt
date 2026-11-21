@@ -38,7 +38,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import com.freelauncher.app.ui.util.DateTimeUtils
 import java.util.*
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -118,7 +117,7 @@ fun MinimalistClock(
 
 @Composable
 fun Bubbly3DClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val h = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HOUR, locale)
     val m = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_MINUTE, locale)
 
@@ -205,7 +204,7 @@ private fun BubblyPillDigit(
 
 @Composable
 fun HandwrittenClock(time: Date) {
-    val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, LocalLocale.current.platformLocale)
+    val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, Locale.getDefault())
     Text(
         text = t,
         style = MaterialTheme.typography.displayLarge.copy(
@@ -220,7 +219,7 @@ fun HandwrittenClock(time: Date) {
 
 @Composable
 fun OutlineClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, locale)
     val strokeColor = MaterialTheme.colorScheme.onBackground
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -250,7 +249,7 @@ fun OutlineClock(time: Date) {
 
 @Composable
 fun FlipClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val h = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HOUR, locale)
     val m = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_MINUTE, locale)
 
@@ -362,7 +361,7 @@ private fun SingleFlipDigitCard(
 
 @Composable
 fun TimelineClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM_A, locale)
     val d = DateTimeUtils.format(time, DateTimeUtils.Patterns.DATE_EEE_MMM_D, locale)
 
@@ -471,7 +470,7 @@ private fun TimelineProgressBarRow(label: String, progress: Float) {
 
 @Composable
 fun RotatingWheelsClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val cal = remember(time) { Calendar.getInstance().apply { this.time = time } }
     val hourStr = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HOUR_24, locale)
     val minute = cal.get(Calendar.MINUTE)
@@ -620,7 +619,7 @@ fun RotatingWheelsClock(time: Date) {
 
 @Composable
 fun BoldBlockClock(time: Date) {
-    val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, LocalLocale.current.platformLocale)
+    val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, Locale.getDefault())
     Text(
         text = t,
         style = MaterialTheme.typography.displayLarge.copy(
@@ -635,7 +634,7 @@ fun BoldBlockClock(time: Date) {
 
 @Composable
 fun MinimalSecondsClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val hm = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, locale)
     val s = DateTimeUtils.format(time, "ss", locale)
 
@@ -662,7 +661,7 @@ fun MinimalSecondsClock(time: Date) {
 
 @Composable
 fun LargeDigitalClock(time: Date) {
-    val formatted = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, LocalLocale.current.platformLocale)
+    val formatted = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, Locale.getDefault())
     Text(
         text = formatted,
         style = MaterialTheme.typography.displayLarge.copy(
@@ -677,7 +676,7 @@ fun LargeDigitalClock(time: Date) {
 
 @Composable
 fun ThinDigitalClock(time: Date) {
-    val formatted = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, LocalLocale.current.platformLocale)
+    val formatted = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, Locale.getDefault())
     Text(
         text = formatted,
         style = MaterialTheme.typography.displayLarge.copy(
@@ -692,7 +691,7 @@ fun ThinDigitalClock(time: Date) {
 
 @Composable
 fun MonospacedClock(time: Date) {
-    val formatted = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HMS, LocalLocale.current.platformLocale)
+    val formatted = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HMS, Locale.getDefault())
     Text(
         text = "[ $formatted ]",
         style = MaterialTheme.typography.headlineLarge.copy(
@@ -708,7 +707,7 @@ fun MonospacedClock(time: Date) {
 
 @Composable
 fun MinimalStackedClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val h = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HOUR, locale)
     val m = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_MINUTE, locale)
 
@@ -775,7 +774,7 @@ fun WordBasedClock(time: Date) {
 
 @Composable
 fun CompactClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM_A, locale)
     val d = DateTimeUtils.format(time, DateTimeUtils.Patterns.DATE_EEE_MMM_D, locale)
 
@@ -808,7 +807,7 @@ fun CompactClock(time: Date) {
 
 @Composable
 fun ElegantSerifClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HH_SPACE_MM, locale)
     val a = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_AM_PM, locale)
 
@@ -838,7 +837,7 @@ fun ElegantSerifClock(time: Date) {
 
 @Composable
 fun MinimalDotBasedClock(time: Date) {
-    val locale = LocalLocale.current.platformLocale
+    val locale = Locale.getDefault()
     val h = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HOUR, locale)
     val m = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_MINUTE, locale)
 
