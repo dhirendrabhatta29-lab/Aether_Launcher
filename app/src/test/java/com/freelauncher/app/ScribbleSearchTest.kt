@@ -164,4 +164,36 @@ class ScribbleSearchTest {
         val resolvedI = com.freelauncher.app.data.service.ScribbleRecognizer.resolveCandidate(iCandidates, isMultiStroke = false)
         assertEquals("I", resolvedI)
     }
+
+    @Test
+    fun testMagicSwipeFilter_SuppressesFastLinearSwipeInk() {
+        val fastHorizontalSwipe = listOf(
+            ScribblePoint(x = 50f, y = 400f, timestamp = 1000L),
+            ScribblePoint(x = 180f, y = 404f, timestamp = 1040L),
+            ScribblePoint(x = 320f, y = 408f, timestamp = 1080L)
+        )
+        val shouldSuppress = com.freelauncher.app.ui.util.ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
+            points = fastHorizontalSwipe,
+            smartFilterEnabled = true
+        )
+        assertTrue(shouldSuppress)
+
+        val curvedLetterC = listOf(
+            ScribblePoint(x = 300f, y = 200f, timestamp = 1000L),
+            ScribblePoint(x = 200f, y = 250f, timestamp = 1080L),
+            ScribblePoint(x = 180f, y = 350f, timestamp = 1170L),
+            ScribblePoint(x = 290f, y = 420f, timestamp = 1280L)
+        )
+        val shouldSuppressCurve = com.freelauncher.app.ui.util.ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
+            points = curvedLetterC,
+            smartFilterEnabled = true
+        )
+        assertFalse(shouldSuppressCurve)
+    }
+
+    @Test
+    fun testFinderMathExpressionEvaluation() {
+        val ans = com.freelauncher.app.data.service.UniversalSearchManager.evaluateMathExpression("12 * 8 + 4")
+        assertEquals("100", ans)
+    }
 }

@@ -44,10 +44,13 @@ fun TransparentWallpaperSheet(
     customWallpaperUri: String?,
     userWallpapers: List<LauncherWallpaper>,
     wallpaperDim: Float,
+    wallpaperTintColorLong: Long = 0L,
+    wallpaperTintAlpha: Float = 0f,
     onSelectWallpaper: (String) -> Unit,
     onSelectCustomWallpaperUri: (Uri) -> Unit,
     onRemoveCustomWallpaper: () -> Unit,
     onWallpaperDimChange: (Float) -> Unit,
+    onWallpaperTintChange: (Long, Float) -> Unit = { _, _ -> },
     onOpenCreator: () -> Unit,
     onDeleteTheme: (String) -> Unit,
     onDismiss: () -> Unit
@@ -55,6 +58,8 @@ fun TransparentWallpaperSheet(
     val context = LocalContext.current
     var previewWallpaperId by remember { mutableStateOf(currentWallpaperId) }
     var previewDim by remember { mutableFloatStateOf(wallpaperDim) }
+    var previewTintColorLong by remember { mutableLongStateOf(wallpaperTintColorLong) }
+    var previewTintAlpha by remember { mutableFloatStateOf(wallpaperTintAlpha) }
 
     // Image Picker from Phone Gallery
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -78,6 +83,7 @@ fun TransparentWallpaperSheet(
         onDismissRequest = {
             onSelectWallpaper(previewWallpaperId)
             onWallpaperDimChange(previewDim)
+            onWallpaperTintChange(previewTintColorLong, previewTintAlpha)
             onDismiss()
         },
         properties = DialogProperties(
@@ -127,6 +133,15 @@ fun TransparentWallpaperSheet(
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = previewDim))
             )
+
+            // Live Tint overlay (applicable over System Wallpaper & all wallpapers)
+            if (previewTintColorLong != 0L && previewTintAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(previewTintColorLong.toInt()).copy(alpha = previewTintAlpha))
+                )
+            }
 
             // Transparent Frosted UI Window Container
             Surface(
@@ -236,6 +251,84 @@ fun TransparentWallpaperSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
+                        // Section 0: Direct System Phone Wallpaper Card
+                        item(key = "system_wallpaper_card") {
+                            val isSysSelected = previewWallpaperId == "system_wallpaper"
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .border(
+                                        width = if (isSysSelected) 2.dp else 1.dp,
+                                        color = if (isSysSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                        shape = RoundedCornerShape(20.dp)
+                                    )
+                                    .clickable {
+                                        previewWallpaperId = "system_wallpaper"
+                                        onSelectWallpaper("system_wallpaper")
+                                    }
+                                    .testTag("use_system_wallpaper_button"),
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isSysSelected)
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PhoneAndroid,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "Use System Phone Wallpaper",
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            if (isSysSelected) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                ) {
+                                                    Text(
+                                                        text = "ACTIVE",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontSize = 9.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = "Mirrors your live or static device system wallpaper with full color tinting & dim support",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Section 1: Create Your Own Atmosphere
                         item(key = "theme_creator_card") {
                             Surface(
@@ -699,6 +792,145 @@ fun TransparentWallpaperSheet(
                                         valueRange = 0.0f..0.85f,
                                         modifier = Modifier.testTag("wallpaper_dim_slider")
                                     )
+                                }
+                            }
+                        }
+
+                        // Section 5: Wallpaper Color Tinting (applicable over System Wallpaper & all backgrounds)
+                        item(key = "wallpaper_tint_section") {
+                            val tintSwatches = remember {
+                                listOf(
+                                    0L to "None",
+                                    0xFF1E3A8AL to "Cobalt",
+                                    0xFF065F46L to "Emerald",
+                                    0xFF581C87L to "Cosmic Violet",
+                                    0xFF7C2D12L to "Amber Sunset",
+                                    0xFF831843L to "Crimson Rose",
+                                    0xFF0F766EL to "Aqua Glass",
+                                    0xFF111827L to "Slate Noir"
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .border(
+                                        0.75.dp,
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                        RoundedCornerShape(18.dp)
+                                    ),
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Palette,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = "System & Wallpaper Color Tint",
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 15.sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Text(
+                                            text = "${(previewTintAlpha * 100).toInt()}%",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Applies a color glaze directly over your system wallpaper or custom background",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(tintSwatches, key = { it.first }) { (colorVal, label) ->
+                                            val isSelected = previewTintColorLong == colorVal
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier.clickable {
+                                                    previewTintColorLong = colorVal
+                                                    if (colorVal == 0L) {
+                                                        previewTintAlpha = 0f
+                                                    } else if (previewTintAlpha < 0.08f) {
+                                                        previewTintAlpha = 0.28f
+                                                    }
+                                                    onWallpaperTintChange(previewTintColorLong, previewTintAlpha)
+                                                }
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(38.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (colorVal == 0L) Color.Transparent else Color(colorVal.toInt())
+                                                        )
+                                                        .border(
+                                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                                            shape = CircleShape
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (colorVal == 0L) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Close,
+                                                            contentDescription = "No Tint",
+                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    } else if (isSelected) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = "Selected",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (previewTintColorLong != 0L) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Slider(
+                                            value = previewTintAlpha,
+                                            onValueChange = {
+                                                previewTintAlpha = it
+                                                onWallpaperTintChange(previewTintColorLong, it)
+                                            },
+                                            valueRange = 0.0f..0.75f,
+                                            modifier = Modifier.testTag("wallpaper_tint_slider")
+                                        )
+                                    }
                                 }
                             }
                         }

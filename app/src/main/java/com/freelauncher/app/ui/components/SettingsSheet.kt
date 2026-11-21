@@ -52,8 +52,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import coil.compose.AsyncImage
 import com.freelauncher.app.BuildConfig
+import com.freelauncher.app.ui.theme.DesignElementStyle
 import com.freelauncher.app.ui.theme.LauncherFont
 import com.freelauncher.app.ui.theme.LauncherThemeMode
+import com.freelauncher.app.ui.theme.LiquidGlassPreset
 import com.freelauncher.app.ui.util.LauncherHaptics
 import java.io.File
 import java.util.Date
@@ -124,6 +126,20 @@ fun SettingsSheet(
     installedApps: List<com.freelauncher.app.data.models.AppItem> = emptyList(),
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
     onHomeCustomShortcutChanged: (String) -> Unit = {},
+    designElementStyle: DesignElementStyle = DesignElementStyle.GLASSMORPHISM,
+    liquidGlassPreset: LiquidGlassPreset = LiquidGlassPreset.LIQUID,
+    onDesignElementStyleChanged: (DesignElementStyle) -> Unit = {},
+    onLiquidGlassPresetChanged: (LiquidGlassPreset) -> Unit = {},
+    autoShowKeyboardInAllApps: Boolean = false,
+    onAutoShowKeyboardInAllAppsToggled: (Boolean) -> Unit = {},
+    smartSwipeFilterEnabled: Boolean = true,
+    onSmartSwipeFilterToggled: (Boolean) -> Unit = {},
+    onOpenScribbleTuner: () -> Unit = {},
+    onOpenPageManager: () -> Unit = {},
+    onOpenWidgetsSection: () -> Unit = {},
+    onRequestFinderPermissions: () -> Unit = {},
+    onRequestRootAccess: () -> Unit = {},
+    isRootSearchEnabled: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -412,6 +428,8 @@ fun SettingsSheet(
                                                                 when (mode) {
                                                                     LauncherThemeMode.OLED_BLACK -> Color(0xFF000000)
                                                                     LauncherThemeMode.MATERIAL_YOU -> MaterialTheme.colorScheme.primary
+                                                                    LauncherThemeMode.MATERIAL_3_EXPRESSIVE -> Color(0xFF1B3A6B)
+                                                                    LauncherThemeMode.GLASSMORPHISM -> Color(0xFF005662)
                                                                     LauncherThemeMode.CHARCOAL -> Color(0xFF1E1E24)
                                                                 }
                                                             )
@@ -430,7 +448,12 @@ fun SettingsSheet(
                                                             color = textColor
                                                         )
                                                         Text(
-                                                            text = if (mode == LauncherThemeMode.MATERIAL_YOU) "Dynamic palette extracted from wallpaper" else if (mode.isDark) "Dark Surface • High Contrast" else "Light Surface • Soft Tone",
+                                                            text = when (mode) {
+                                                                LauncherThemeMode.MATERIAL_YOU -> "Dynamic palette extracted from wallpaper"
+                                                                LauncherThemeMode.MATERIAL_3_EXPRESSIVE -> "Material 3 Expressive tonal palette"
+                                                                LauncherThemeMode.GLASSMORPHISM -> "Liquid Glass translucent cyan & frosted surfaces"
+                                                                else -> if (mode.isDark) "Dark Surface • High Contrast" else "Light Surface • Soft Tone"
+                                                            },
                                                             style = MaterialTheme.typography.bodySmall,
                                                             color = textColor.copy(alpha = 0.75f),
                                                             fontSize = 11.sp
@@ -445,6 +468,86 @@ fun SettingsSheet(
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Section: Material 3 & Glassmorphism Design Element Style
+                            MetroSectionHeader(title = "DESIGN ELEMENTS (MATERIAL 3 & LIQUID GLASS)")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    DesignElementStyle.entries.forEach { styleOption ->
+                                        val isStyleSelected = designElementStyle == styleOption
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    LauncherHaptics.playClick(context)
+                                                    onDesignElementStyleChanged(styleOption)
+                                                },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isStyleSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = styleOption.displayName,
+                                                        style = MaterialTheme.typography.titleMedium.copy(
+                                                            fontWeight = if (isStyleSelected) FontWeight.Bold else FontWeight.Medium
+                                                        ),
+                                                        color = if (isStyleSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        text = styleOption.subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = (if (isStyleSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.78f),
+                                                        fontSize = 11.sp
+                                                    )
+                                                }
+                                                if (isStyleSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (designElementStyle == DesignElementStyle.GLASSMORPHISM) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "GLASS-UI SHADER PRESET",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 1.1.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            LiquidGlassPreset.entries.forEach { preset ->
+                                                FilterChip(
+                                                    selected = liquidGlassPreset == preset,
+                                                    onClick = { onLiquidGlassPresetChanged(preset) },
+                                                    label = { Text(preset.displayName, fontSize = 12.sp) },
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -776,6 +879,59 @@ fun SettingsSheet(
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Pages Style Editor (Arrange Home, All Apps, Feed, Time Away, Widgets)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onOpenPageManager()
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Pages & Section Arrangement", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                            Text("Reorder or toggle Home, Liquid Widgets, All Apps, News Feed & Time Away pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Outlined.ViewCarousel,
+                                            contentDescription = "Arrange Pages",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Open Liquid Glass Widgets Section
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onDismiss()
+                                                onOpenWidgetsSection()
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Liquid Glass Widgets Deck", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                            Text("Add any widget with automatic glass-ui liquid glass styling", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Outlined.Widgets,
+                                            contentDescription = "Open Widgets Section",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -790,22 +946,104 @@ fun SettingsSheet(
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             MetroSectionHeader(title = "APP ICONS & THIRD-PARTY PACKS")
                             MaterialYouCard {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            LauncherHaptics.playClick(context)
-                                            showIconPackSheet = true
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                showIconPackSheet = true
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("App Icons & Icon Packs", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                            Text(iconDisplayMode.label + " • " + iconDisplayMode.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("App Icons & Icon Packs", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                                        Text(iconDisplayMode.label + " • " + iconDisplayMode.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Open Icon Pack Settings", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                     }
-                                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Open Icon Pack Settings", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Auto Keyboard Popup in All Apps
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoShowKeyboardInAllAppsToggled(!autoShowKeyboardInAllApps)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Auto Keyboard Popup in All Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Automatically focus search & pop up the keyboard when opening the App Drawer", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = autoShowKeyboardInAllApps,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoShowKeyboardInAllAppsToggled(it)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            MetroSectionHeader(title = "ONEUI FINDER • GLOBAL SEARCH & ROOT ACCESS")
+                            MaterialYouCard {
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onRequestFinderPermissions()
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Grant OneUI Finder Global Permissions", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                            Text("Allow contacts, calendar, all files & usage stats for deep global search", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Icon(Icons.Outlined.Security, contentDescription = "Grant Permissions", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onRequestRootAccess()
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Root Shell Global Search (su)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text(
+                                                text = if (isRootSearchEnabled) "Root access granted • Deep package & system search active" else "Tap to request Superuser (su) permission for system-wide root search",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        Switch(
+                                            checked = isRootSearchEnabled,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onRequestRootAccess()
+                                            }
+                                        )
+                                    }
                                 }
                             }
 
@@ -942,6 +1180,54 @@ fun SettingsSheet(
                                                 steps = 36,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
+                                        }
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                        // Magic Swipe Filter (Item 4: No ugly lines when just swiping)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    LauncherHaptics.playClick(context)
+                                                    onSmartSwipeFilterToggled(!smartSwipeFilterEnabled)
+                                                }
+                                                .padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Magic Swipe Filter (No Ugly Swipe Lines)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                Text("Suppresses ink trails during fast navigation swipes so swiping never leaves stray lines", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            Switch(
+                                                checked = smartSwipeFilterEnabled,
+                                                onCheckedChange = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onSmartSwipeFilterToggled(it)
+                                                }
+                                            )
+                                        }
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                        // Apple Pencil Scribble Animation Tuner (Item 2)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    LauncherHaptics.playClick(context)
+                                                    onOpenScribbleTuner()
+                                                }
+                                                .padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Apple Pencil Scribble Animation Tuner", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                                Text("Customize brush stroke types, tip sizes, pressure taper, streamline & liquid glow", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            Icon(Icons.Outlined.Draw, contentDescription = "Open Scribble Tuner", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                                         }
                                     }
                                 }
@@ -1697,17 +1983,10 @@ private fun ClockStyleCard(
 fun MaterialYouCard(
     content: @Composable () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(
-                0.5.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                RoundedCornerShape(18.dp)
-            ),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        content = content
-    )
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp
+    ) {
+        content()
+    }
 }

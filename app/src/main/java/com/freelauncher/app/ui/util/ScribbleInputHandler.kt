@@ -14,12 +14,14 @@ import kotlin.math.hypot
  * Custom Compose pointer input modifier to handle handwriting strokes and gestures anywhere on the screen.
  * Consumes drag events during stroke drawing to prevent scroll interference, while allowing
  * clean vertical scrolling on the result list when intended.
+ * Includes Smart Swipe Filter ("Magic Swipe") to suppress ugly ink trails when the user is just swiping.
  */
 @Composable
 fun Modifier.scribbleInputHandler(
     enabled: Boolean,
     screenWidthPx: Float,
     isResultViewActive: Boolean = false,
+    smartSwipeFilter: Boolean = true,
     onStrokeStarted: (ScribblePoint) -> Unit,
     onStrokeUpdated: (ScribblePoint) -> Unit,
     onStrokeCompleted: (List<ScribblePoint>, GesturalAction) -> Unit
@@ -27,6 +29,7 @@ fun Modifier.scribbleInputHandler(
     if (!enabled) return this
 
     val currentIsResultViewActive by rememberUpdatedState(isResultViewActive)
+    val currentSmartSwipeFilter by rememberUpdatedState(smartSwipeFilter)
     val currentOnStrokeStarted by rememberUpdatedState(onStrokeStarted)
     val currentOnStrokeUpdated by rememberUpdatedState(onStrokeUpdated)
     val currentOnStrokeCompleted by rememberUpdatedState(onStrokeCompleted)
@@ -36,7 +39,11 @@ fun Modifier.scribbleInputHandler(
             while (true) {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val strokePoints = mutableListOf<ScribblePoint>()
-                val startPt = ScribblePoint(down.position.x, down.position.y)
+                val startPt = ScribblePoint(
+                    x = down.position.x,
+                    y = down.position.y,
+                    pressure = down.pressure.coerceIn(0.15f, 1.5f)
+                )
                 strokePoints.add(startPt)
 
                 val pointerId = down.id
@@ -44,6 +51,7 @@ fun Modifier.scribbleInputHandler(
                 var lastY = down.position.y
                 var isStrokeActive = false
                 var isScrollActive = false
+                var hasEmittedInkToUi = false
 
                 while (true) {
                     val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -65,16 +73,33 @@ fun Modifier.scribbleInputHandler(
                         }
 
                         val dist = hypot(currentX - lastX, currentY - lastY)
-                        if (totalDist > 28f || isStrokeActive) {
-                            if (dist > 6f) {
-                                if (!isStrokeActive) {
-                                    isStrokeActive = true
-                                    currentOnStrokeStarted(startPt)
-                                }
+                        if (totalDist > 24f || isStrokeActive) {
+                            if (dist > 4f) {
+                                isStrokeActive = true
                                 dragChange.consume()
-                                val pt = ScribblePoint(currentX, currentY)
+                                val pt = ScribblePoint(
+                                    x = currentX,
+                                    y = currentY,
+                                    pressure = dragChange.pressure.coerceIn(0.15f, 1.5f)
+                                )
                                 strokePoints.add(pt)
-                                currentOnStrokeUpdated(pt)
+
+                                val suppressInkForSwipe = ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
+                                    points = strokePoints,
+                                    smartFilterEnabled = currentSmartSwipeFilter
+                                )
+
+                                if (!suppressInkForSwipe) {
+                                    if (!hasEmittedInkToUi) {
+                                        hasEmittedInkToUi = true
+                                        currentOnStrokeStarted(strokePoints.first())
+                                        for (i in 1 until strokePoints.size) {
+                                            currentOnStrokeUpdated(strokePoints[i])
+                                        }
+                                    } else {
+                                        currentOnStrokeUpdated(pt)
+                                    }
+                                }
                                 lastX = currentX
                                 lastY = currentY
                             }
@@ -88,8 +113,10 @@ fun Modifier.scribbleInputHandler(
                     val completedPoints = strokePoints.toList()
                     val action = ScribbleGestureCoordinator.analyzeStroke(
                         points = completedPoints,
-                        screenWidthPx = screenWidthPx
+                        screenWidthPx = screenWidthPx,
+                        smartSwipeFilter = currentSmartSwipeFilter
                     )
+                    // If a stroke was short, never emitted ink, and wasn't a deliberate handwriting curve, ignore it
                     currentOnStrokeCompleted(completedPoints, action)
                 } else if (!isScrollActive) {
                     currentOnStrokeCompleted(emptyList(), GesturalAction.NONE)

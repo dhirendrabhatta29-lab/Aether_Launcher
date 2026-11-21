@@ -92,6 +92,8 @@ fun HomeScreen(
     onSkipNext: () -> Unit = {},
     onSkipPrevious: () -> Unit = {},
     onDismissMusicPlayer: () -> Unit = {},
+    onSwipeLeftPage: () -> Unit = { if (state.showNewsFeed) onNavigate(LauncherScreen.RSS_FEED) },
+    onSwipeRightPage: () -> Unit = { if (state.showTimeAway) onNavigate(LauncherScreen.TIME_AWAY) },
     iconPackManager: IconPackManager? = null
 ) {
     BackHandler(enabled = true) {
@@ -198,6 +200,7 @@ fun HomeScreen(
                 enabled = !isEditMode,
                 screenWidthPx = screenWidthPx,
                 isResultViewActive = scribbleState.isActive,
+                smartSwipeFilter = state.scribbleTunerConfig.smartSwipeFilter,
                 onStrokeStarted = { pt ->
                     if (state.enableScribbleSearch) {
                         lastScribbleTime = System.currentTimeMillis()
@@ -227,12 +230,12 @@ fun HomeScreen(
                                     onBackspaceScribble()
                                 } else {
                                     onClearScribble()
-                                    if (state.showNewsFeed) onNavigate(LauncherScreen.RSS_FEED)
+                                    onSwipeLeftPage()
                                 }
                             }
                             GesturalAction.SWIPE_RIGHT -> {
                                 onClearScribble()
-                                if (!scribbleState.isActive && state.showTimeAway) onNavigate(LauncherScreen.TIME_AWAY)
+                                if (!scribbleState.isActive) onSwipeRightPage()
                             }
                             GesturalAction.HANDWRITING_STROKE -> {
                                 if (state.enableScribbleSearch) {
@@ -856,7 +859,8 @@ fun HomeScreen(
                 selectedIconPackPackage = state.selectedIconPackPackage,
                 minimalConfig = state.minimalIconPackConfig,
                 allAppsAlignment = state.allAppsAlignment,
-                sixAppsScale = state.sixAppsScale
+                sixAppsScale = state.sixAppsScale,
+                scribbleTunerConfig = state.scribbleTunerConfig
             )
         }
 

@@ -42,6 +42,8 @@ fun RssFeedScreen(
     onManualRefresh: () -> Unit,
     onOpenAddFeedDialog: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onSwipeLeftPage: () -> Unit = {},
+    onSwipeRightPage: () -> Unit = { onNavigate(LauncherScreen.HOME) },
     modifier: Modifier = Modifier
 ) {
     BackHandler {
@@ -65,9 +67,10 @@ fun RssFeedScreen(
                 detectDragGestures(
                     onDragStart = { totalDragX = 0f },
                     onDragEnd = {
-                        // Swiping right (dragging left-to-right) returns to Home
                         if (totalDragX > 70f) {
-                            onNavigate(LauncherScreen.HOME)
+                            onSwipeRightPage()
+                        } else if (totalDragX < -70f) {
+                            onSwipeLeftPage()
                         }
                     },
                     onDrag = { change, dragAmount ->

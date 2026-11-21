@@ -1,0 +1,701 @@
+package com.freelauncher.app.ui.screens
+
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import com.freelauncher.app.data.models.BoundWidgetItem
+import com.freelauncher.app.ui.components.LiquidGlassCard
+import com.freelauncher.app.ui.components.LiquidGlassWidgetTransformer
+import com.freelauncher.app.ui.theme.LiquidGlassPreset
+import com.freelauncher.app.ui.viewmodel.LauncherScreen
+import com.freelauncher.app.ui.viewmodel.LauncherUiState
+import kotlin.math.abs
+
+@Composable
+fun WidgetsScreen(
+    state: LauncherUiState,
+    appWidgetHost: AppWidgetHost?,
+    appWidgetManager: AppWidgetManager?,
+    onNavigate: (LauncherScreen) -> Unit,
+    onNavigatePrevPage: () -> Unit,
+    onNavigateNextPage: () -> Unit,
+    onRequestBindSystemWidget: (AppWidgetProviderInfo) -> Unit,
+    onRemoveBoundWidget: (Int) -> Unit,
+    onUpdateWidgetHeight: (Int, Int) -> Unit,
+    onLiquidGlassPresetChanged: (LiquidGlassPreset) -> Unit,
+    onToggleForceLiquidGlassAllWidgets: (Boolean) -> Unit,
+    onAddNote: (String) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onOpenPageManager: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler {
+        onNavigate(LauncherScreen.HOME)
+    }
+
+    val context = LocalContext.current
+    var showWidgetCatalogDialog by remember { mutableStateOf(false) }
+    var quickNoteInput by remember { mutableStateOf("") }
+    var totalDragX by remember { mutableFloatStateOf(0f) }
+    var totalDragY by remember { mutableFloatStateOf(0f) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDragEnd = {
+                        val threshold = 70f
+                        if (abs(totalDragX) > abs(totalDragY)) {
+                            if (totalDragX > threshold) {
+                                onNavigatePrevPage()
+                            } else if (totalDragX < -threshold) {
+                                onNavigateNextPage()
+                            }
+                        }
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        totalDragX += dragAmount.x
+                        totalDragY += dragAmount.y
+                    }
+                )
+            }
+            .testTag("widgets_screen_root")
+    ) {
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { onNavigate(LauncherScreen.HOME) }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to Home",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+
+            Text(
+                text = "liquid widgets",
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-0.5).sp,
+                    fontSize = 30.sp
+                ),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenPageManager) {
+                    Icon(
+                        imageVector = Icons.Outlined.ViewCarousel,
+                        contentDescription = "Arrange Pages",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(onClick = { showWidgetCatalogDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add System Widget",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 44.dp)
+        ) {
+            // 1. Liquid Glass Shader & Widget Style Bar (inspired by AurelioMo/glass-ui)
+            item(key = "liquid_glass_control_strip") {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 24.dp,
+                    forceGlass = true
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "GLASS-UI WIDGET ENGINE",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Force Glass on All",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Switch(
+                                    checked = state.forceLiquidGlassWidgets,
+                                    onCheckedChange = onToggleForceLiquidGlassAllWidgets,
+                                    modifier = Modifier.height(24.dp)
+                                )
+                            }
+                        }
+
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(LiquidGlassPreset.entries, key = { it.id }) { preset ->
+                                val selected = state.liquidGlassPreset == preset
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onLiquidGlassPresetChanged(preset) },
+                                    label = {
+                                        Text(
+                                            text = preset.displayName,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Built-in Liquid Glass Dashboard Row: Weather & Battery + Media Controller
+            item(key = "builtin_glass_dashboard") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Weather & Power Glass Tile
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(145.dp),
+                        cornerRadius = 26.dp,
+                        forceGlass = true
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WbSunny,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = if (state.isBatteryCharging) "⚡ ${state.batteryLevel}%" else "${state.batteryLevel}%",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Column {
+                                Text(
+                                    text = state.weatherText ?: if (state.temperatureUnit == "C") "22°C Clear" else "72°F Clear",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 20.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Atmosphere & Power",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+
+                    // Active Media Glass Tile
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .height(145.dp),
+                        cornerRadius = 26.dp,
+                        forceGlass = true
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text(
+                                    text = state.mediaPlaybackInfo.title.ifBlank { "No Active Media" },
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = state.mediaPlaybackInfo.artist.ifBlank { "Play music to control here" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = onSkipPrevious, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onSurface)
+                                }
+                                IconButton(
+                                    onClick = onTogglePlayPause,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                                ) {
+                                    Icon(
+                                        imageVector = if (state.mediaPlaybackInfo.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = "Play/Pause",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(onClick = onSkipNext, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Mindful Glass Note Card
+            item(key = "glass_mindful_note") {
+                val topNote = state.notes.firstOrNull()
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 24.dp,
+                    forceGlass = true
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.EditNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "LIQUID GLASS QUICK NOTE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        if (topNote != null) {
+                            Text(
+                                text = topNote.content,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = quickNoteInput,
+                                onValueChange = { quickNoteInput = it },
+                                placeholder = { Text("Write a mindful note...", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    if (quickNoteInput.isNotBlank()) {
+                                        onAddNote(quickNoteInput.trim())
+                                        quickNoteInput = ""
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Save")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Bound System AppWidgets wrapped in universal Liquid Glass container
+            items(state.boundWidgets, key = { it.appWidgetId }) { widgetItem ->
+                LiquidGlassAppWidgetCard(
+                    item = widgetItem,
+                    forceLiquidGlass = state.forceLiquidGlassWidgets || widgetItem.forceLiquidGlass,
+                    appWidgetHost = appWidgetHost,
+                    appWidgetManager = appWidgetManager,
+                    onRemove = { onRemoveBoundWidget(widgetItem.appWidgetId) },
+                    onResizeHeight = { delta ->
+                        val nextHeight = (widgetItem.heightDp + delta).coerceIn(110, 460)
+                        onUpdateWidgetHeight(widgetItem.appWidgetId, nextHeight)
+                    }
+                )
+            }
+
+            // 5. Add System AppWidget Button
+            item(key = "add_widget_footer") {
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showWidgetCatalogDialog = true },
+                    cornerRadius = 22.dp,
+                    forceGlass = true
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Add Any Installed App Widget (Auto Liquid Glass)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showWidgetCatalogDialog) {
+        InstalledWidgetPickerDialog(
+            appWidgetManager = appWidgetManager,
+            onSelectProvider = { providerInfo ->
+                showWidgetCatalogDialog = false
+                onRequestBindSystemWidget(providerInfo)
+            },
+            onDismiss = { showWidgetCatalogDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun LiquidGlassAppWidgetCard(
+    item: BoundWidgetItem,
+    forceLiquidGlass: Boolean,
+    appWidgetHost: AppWidgetHost?,
+    appWidgetManager: AppWidgetManager?,
+    onRemove: () -> Unit,
+    onResizeHeight: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val providerInfo = remember(item.appWidgetId, appWidgetManager) {
+        try {
+            appWidgetManager?.getAppWidgetInfo(item.appWidgetId)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(item.heightDp.dp),
+        cornerRadius = 26.dp,
+        forceGlass = true
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Subtle Liquid Glass Widget Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Widgets,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = item.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            fontSize = 10.sp
+                        ),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { onResizeHeight(-40) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        modifier = Modifier.height(24.dp)
+                    ) {
+                        Text("-", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(
+                        onClick = { onResizeHeight(40) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        modifier = Modifier.height(24.dp)
+                    ) {
+                        Text("+", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Remove Widget",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+
+            // Hosted AppWidget View with automatic Liquid Glass override
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (appWidgetHost != null && providerInfo != null) {
+                    AndroidView(
+                        factory = { ctx ->
+                            appWidgetHost.createView(ctx.applicationContext, item.appWidgetId, providerInfo).apply {
+                                setAppWidget(item.appWidgetId, providerInfo)
+                                LiquidGlassWidgetTransformer.applyLiquidGlassTransform(this, forceLiquidGlass)
+                            }
+                        },
+                        update = { hostView ->
+                            LiquidGlassWidgetTransformer.applyLiquidGlassTransform(hostView, forceLiquidGlass)
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = "${item.label} (Widget Ready)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstalledWidgetPickerDialog(
+    appWidgetManager: AppWidgetManager?,
+    onSelectProvider: (AppWidgetProviderInfo) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val pm = context.packageManager
+    val providers = remember(appWidgetManager) {
+        try {
+            appWidgetManager?.installedProviders?.sortedBy { info ->
+                info.loadLabel(pm) ?: info.provider.packageName
+            } ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        LiquidGlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.82f),
+            cornerRadius = 26.dp,
+            forceGlass = true
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Select System Widget",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Every widget is automatically styled with Liquid Glass",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(providers, key = { "${it.provider.packageName}/${it.provider.className}" }) { info ->
+                        val label = remember(info) {
+                            info.loadLabel(pm)?.toString() ?: info.provider.shortClassName
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectProvider(info) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = info.provider.packageName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Add",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

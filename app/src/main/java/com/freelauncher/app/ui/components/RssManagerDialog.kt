@@ -195,7 +195,46 @@ fun RssManagerDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("+ Add News Feed URL", style = MaterialTheme.typography.labelLarge)
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    val presetNepaliFeeds = remember {
+                        listOf(
+                            "OnlineKhabar" to "https://www.onlinekhabar.com/feed",
+                            "eKantipur" to "https://ekantipur.com/rss",
+                            "Kathmandu Post" to "https://kathmandupost.com/rss",
+                            "NY Times" to "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml",
+                            "Setopati" to "https://en.setopati.com/feed",
+                            "Ratopati" to "https://www.ratopati.com/feed",
+                            "Nepali Times" to "https://nepalitimes.com/feed",
+                            "Himalayan Times" to "https://thehimalayantimes.com/feed",
+                            "TechPana" to "https://www.techpana.com/feed"
+                        )
+                    }
+                    val existingUrls = remember(feeds) { feeds.map { it.url.trim().lowercase() }.toSet() }
+                    val missingPresets = remember(existingUrls) {
+                        presetNepaliFeeds.filter { it.second.lowercase() !in existingUrls }
+                    }
+                    if (missingPresets.isNotEmpty()) {
+                        Text(
+                            text = "QUICK ADD NEPALI & GLOBAL FEEDS",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(missingPresets, key = { it.second }) { (presetTitle, presetUrl) ->
+                                AssistChip(
+                                    onClick = { onAddFeed(presetTitle, presetUrl) },
+                                    label = { Text("+ $presetTitle", fontSize = 11.sp) },
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
                 }
 
                 // List of feeds

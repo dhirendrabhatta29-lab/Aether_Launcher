@@ -84,3 +84,21 @@ enum class AllAppsAlignment(val id: String, val displayName: String) {
         }
     }
 }
+
+data class LauncherPageConfig(
+    val screenName: String,
+    val title: String,
+    val subtitle: String,
+    val isEnabled: Boolean = true,
+    val order: Int = 0
+)
+
+data class BoundWidgetItem(
+    val appWidgetId: Int,
+    val providerPackage: String,
+    val providerClass: String,
+    val label: String,
+    val heightDp: Int = 180,
+    val glassPresetId: String = "liquid",
+    val forceLiquidGlass: Boolean = true
+)

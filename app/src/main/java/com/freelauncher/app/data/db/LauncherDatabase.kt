@@ -35,7 +35,18 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
 
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        // Safe migration step for version 3
+        // Replace legacy default feeds with Nepali & NY Times feeds on upgrade
+        db.execSQL("DELETE FROM `rss_articles` WHERE `feedId` IN (SELECT `id` FROM `rss_feeds` WHERE `url` IN ('https://www.androidauthority.com/feed/', 'https://feeds.arstechnica.com/arstechnica/index', 'https://news.ycombinator.com/rss', 'https://www.theverge.com/rss/index.xml', 'https://9to5google.com/feed/'))")
+        db.execSQL("DELETE FROM `rss_feeds` WHERE `url` IN ('https://www.androidauthority.com/feed/', 'https://feeds.arstechnica.com/arstechnica/index', 'https://news.ycombinator.com/rss', 'https://www.theverge.com/rss/index.xml', 'https://9to5google.com/feed/')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('OnlineKhabar', 'https://www.onlinekhabar.com/feed', 1, 'Nepal')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('OnlineKhabar English', 'https://english.onlinekhabar.com/feed', 1, 'Nepal')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('eKantipur', 'https://ekantipur.com/rss', 1, 'Nepal')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('The Kathmandu Post', 'https://kathmandupost.com/rss', 1, 'Nepal')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('New York Times', 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', 1, 'World')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('Setopati', 'https://en.setopati.com/feed', 1, 'Nepal')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('Ratopati', 'https://www.ratopati.com/feed', 1, 'Nepal')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('Nepali Times', 'https://nepalitimes.com/feed', 1, 'Nepal')")
+        db.execSQL("INSERT INTO `rss_feeds` (`title`, `url`, `isEnabled`, `category`) VALUES ('The Himalayan Times', 'https://thehimalayantimes.com/feed', 1, 'Nepal')")
     }
 }
 
@@ -49,7 +60,7 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         LauncherSettingEntity::class,
         CustomWallpaperEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(ColorListConverter::class)
@@ -81,42 +92,74 @@ abstract class LauncherDatabase : RoomDatabase() {
                                 val database = getDatabase(context)
                                 database.rssDao().insertFeed(
                                     RssFeedEntity(
-                                        title = "Android Authority",
-                                        url = "https://www.androidauthority.com/feed/",
+                                        title = "OnlineKhabar",
+                                        url = "https://www.onlinekhabar.com/feed",
                                         isEnabled = true,
-                                        category = "News"
+                                        category = "Nepal"
                                     )
                                 )
                                 database.rssDao().insertFeed(
                                     RssFeedEntity(
-                                        title = "Ars Technica",
-                                        url = "https://feeds.arstechnica.com/arstechnica/index",
+                                        title = "OnlineKhabar English",
+                                        url = "https://english.onlinekhabar.com/feed",
                                         isEnabled = true,
-                                        category = "News"
+                                        category = "Nepal"
                                     )
                                 )
                                 database.rssDao().insertFeed(
                                     RssFeedEntity(
-                                        title = "Hacker News",
-                                        url = "https://news.ycombinator.com/rss",
+                                        title = "eKantipur",
+                                        url = "https://ekantipur.com/rss",
                                         isEnabled = true,
-                                        category = "News"
+                                        category = "Nepal"
                                     )
                                 )
                                 database.rssDao().insertFeed(
                                     RssFeedEntity(
-                                        title = "The Verge",
-                                        url = "https://www.theverge.com/rss/index.xml",
+                                        title = "The Kathmandu Post",
+                                        url = "https://kathmandupost.com/rss",
                                         isEnabled = true,
-                                        category = "News"
+                                        category = "Nepal"
                                     )
                                 )
                                 database.rssDao().insertFeed(
                                     RssFeedEntity(
-                                        title = "9to5Google",
-                                        url = "https://9to5google.com/feed/",
+                                        title = "New York Times",
+                                        url = "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml",
                                         isEnabled = true,
-                                        category = "News"
+                                        category = "World"
+                                    )
+                                )
+                                database.rssDao().insertFeed(
+                                    RssFeedEntity(
+                                        title = "Setopati",
+                                        url = "https://en.setopati.com/feed",
+                                        isEnabled = true,
+                                        category = "Nepal"
+                                    )
+                                )
+                                database.rssDao().insertFeed(
+                                    RssFeedEntity(
+                                        title = "Ratopati",
+                                        url = "https://www.ratopati.com/feed",
+                                        isEnabled = true,
+                                        category = "Nepal"
+                                    )
+                                )
+                                database.rssDao().insertFeed(
+                                    RssFeedEntity(
+                                        title = "Nepali Times",
+                                        url = "https://nepalitimes.com/feed",
+                                        isEnabled = true,
+                                        category = "Nepal"
+                                    )
+                                )
+                                database.rssDao().insertFeed(
+                                    RssFeedEntity(
+                                        title = "The Himalayan Times",
+                                        url = "https://thehimalayantimes.com/feed",
+                                        isEnabled = true,
+                                        category = "Nepal"
                                     )
                                 )
 

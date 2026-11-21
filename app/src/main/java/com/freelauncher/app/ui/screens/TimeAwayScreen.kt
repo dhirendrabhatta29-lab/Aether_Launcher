@@ -41,6 +41,8 @@ fun TimeAwayScreen(
     state: LauncherUiState,
     onNavigate: (LauncherScreen) -> Unit,
     onOpenUsageSettings: () -> Unit,
+    onSwipeLeftPage: () -> Unit = { onNavigate(LauncherScreen.HOME) },
+    onSwipeRightPage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     BackHandler {
@@ -71,8 +73,9 @@ fun TimeAwayScreen(
                         val threshold = 70f
                         if (abs(totalDragX) > abs(totalDragY)) {
                             if (totalDragX < -threshold) {
-                                // Dragged left -> Return to Home
-                                onNavigate(LauncherScreen.HOME)
+                                onSwipeLeftPage()
+                            } else if (totalDragX > threshold) {
+                                onSwipeRightPage()
                             }
                         }
                     }

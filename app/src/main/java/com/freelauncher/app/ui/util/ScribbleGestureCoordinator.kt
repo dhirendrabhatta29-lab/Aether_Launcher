@@ -7,12 +7,39 @@ import kotlin.math.hypot
 data class ScribblePoint(
     val x: Float,
     val y: Float,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val pressure: Float = 0.5f,
+    val tilt: Float = 0f
 )
 
 data class ScribbleStroke(
     val points: List<ScribblePoint>,
     val id: String = java.util.UUID.randomUUID().toString()
+)
+
+enum class ScribbleBrushType(val id: String, val displayName: String, val description: String) {
+    FOUNTAIN_PEN("fountain_pen", "Fountain Pen", "Velocity-sensitive dynamic taper & calligraphic tip"),
+    GRAPHITE_PENCIL("graphite_pencil", "Apple Pencil Graphite", "Textured organic graphite stroke with pressure shading"),
+    MONOLINE("monoline", "Monoline Technical", "Crisp uniform vector curve with streamlined stabilization"),
+    MARKER_CHISEL("marker_chisel", "Chisel Marker", "Angled broad-edge stroke with directional thickness"),
+    WATERCOLOR_GLOW("watercolor_glow", "Neon / Liquid Ink", "Luminous multi-layered core with soft outer bloom");
+
+    companion object {
+        fun fromId(id: String): ScribbleBrushType {
+            return entries.find { it.id == id || it.name.equals(id, ignoreCase = true) } ?: FOUNTAIN_PEN
+        }
+    }
+}
+
+data class ScribbleTunerConfig(
+    val brushType: ScribbleBrushType = ScribbleBrushType.FOUNTAIN_PEN,
+    val baseSizeDp: Float = 5.5f,
+    val streamlineSmoothing: Float = 0.65f, // 0f..1f Apple Pencil streamline stabilization
+    val taperStrength: Float = 0.70f,       // 0f..1f dynamic start/end & velocity taper
+    val opacity: Float = 0.95f,
+    val glowIntensity: Float = 0.35f,
+    val fadeOutTail: Boolean = true,        // Comet-tail fade while drawing
+    val smartSwipeFilter: Boolean = true    // Suppress ugly accidental lines when just swiping
 )
 
 enum class GesturalAction {
@@ -27,6 +54,60 @@ enum class GesturalAction {
 object ScribbleGestureCoordinator {
 
     /**
+     * Evaluates a live in-progress touch movement path to determine if it looks like a fast
+     * directional navigation swipe rather than an intentional letter stroke.
+     * Used by Smart Swipe Filter ("Magic Swipe") to avoid drawing ugly lines while swiping.
+     */
+    fun isLikelyNavigationSwipeInProgress(
+        points: List<ScribblePoint>,
+        smartFilterEnabled: Boolean = true
+    ): Boolean {
+        if (!smartFilterEnabled || points.size < 2) return false
+        val start = points.first()
+        val end = points.last()
+        val deltaX = end.x - start.x
+        val deltaY = end.y - start.y
+        val totalDistance = hypot(deltaX, deltaY)
+        val durationMs = (end.timestamp - start.timestamp).coerceAtLeast(1L)
+        val velocity = totalDistance / durationMs // px per ms
+
+        var pathLength = 0f
+        var sharpTurns = 0
+        var prevAngle: Float? = null
+
+        for (i in 1 until points.size) {
+            val p1 = points[i - 1]
+            val p2 = points[i]
+            val dx = p2.x - p1.x
+            val dy = p2.y - p1.y
+            val seg = hypot(dx, dy)
+            pathLength += seg
+            if (seg > 10f) {
+                val angle = atan2(dy, dx)
+                if (prevAngle != null) {
+                    var diff = abs(angle - prevAngle)
+                    if (diff > Math.PI) diff = (2 * Math.PI - diff).toFloat()
+                    if (diff > Math.PI / 3.5) {
+                        sharpTurns++
+                    }
+                }
+                prevAngle = angle
+            }
+        }
+
+        val straightness = if (pathLength > 0f) totalDistance / pathLength else 1f
+        val isStronglyAxisAligned = abs(deltaX) > abs(deltaY) * 1.35f || abs(deltaY) > abs(deltaX) * 1.35f
+
+        // During the first ~140ms or < 180px of a fast straight gesture, hold ink until the user
+        // either slows down or makes a curve/turn characteristic of handwriting.
+        if (sharpTurns == 0 && straightness > 0.88f) {
+            if (velocity > 0.85f && isStronglyAxisAligned) return true
+            if (durationMs < 115L && totalDistance < 160f && isStronglyAxisAligned) return true
+        }
+        return false
+    }
+
+    /**
      * Evaluates a completed touch movement path to distinguish between
      * a fast directional system swipe vs. an intentional handwriting stroke.
      */
@@ -34,7 +115,8 @@ object ScribbleGestureCoordinator {
         points: List<ScribblePoint>,
         screenWidthPx: Float,
         edgeMarginPx: Float = 64f,
-        swipeThresholdPx: Float = 100f
+        swipeThresholdPx: Float = 100f,
+        smartSwipeFilter: Boolean = true
     ): GesturalAction {
         if (points.size < 2) return GesturalAction.NONE
 
@@ -63,7 +145,8 @@ object ScribbleGestureCoordinator {
             if (hypot(dx, dy) > 10f) {
                 val currentAngle = atan2(dy, dx)
                 if (prevAngle != null) {
-                    val angleDiff = abs(currentAngle - prevAngle)
+                    var angleDiff = abs(currentAngle - prevAngle)
+                    if (angleDiff > Math.PI) angleDiff = (2 * Math.PI - angleDiff).toFloat()
                     if (angleDiff > Math.PI / 3) { // > 60 degree turn
                         directionChanges++
                     }
@@ -76,22 +159,25 @@ object ScribbleGestureCoordinator {
 
         // System Swipe Determination:
         val isLinearMovement = straightnessRatio > 0.80f && directionChanges <= 1
-        val isHorizontalSwipeZone = start.x < (screenWidthPx * 0.38f) || start.x > (screenWidthPx * 0.62f)
+        val isHorizontalSwipeZone = smartSwipeFilter || start.x < (screenWidthPx * 0.38f) || start.x > (screenWidthPx * 0.62f)
+        val effectiveVelocityMin = if (smartSwipeFilter) 0.42f else 0.5f
 
         if (isLinearMovement) {
             if (abs(deltaX) > abs(deltaY) * 1.2f) {
-                // Horizontal Swipes (RSS Feed / Time Away)
-                if (isHorizontalSwipeZone && totalDistance > swipeThresholdPx && velocity > 0.5f) {
+                // Horizontal Swipes (RSS Feed / Time Away / Page Navigation)
+                if (isHorizontalSwipeZone && totalDistance > swipeThresholdPx && velocity > effectiveVelocityMin) {
                     if (deltaX < -swipeThresholdPx) return GesturalAction.SWIPE_LEFT
                     if (deltaX > swipeThresholdPx) return GesturalAction.SWIPE_RIGHT
                 }
             } else if (abs(deltaY) > abs(deltaX) * 1.2f) {
                 // Vertical Swipes (Six Apps / Search)
-                if (deltaY < -swipeThresholdPx && velocity > 0.75f && start.y > 400f) {
+                val upVelocityMin = if (smartSwipeFilter) 0.55f else 0.75f
+                if (deltaY < -swipeThresholdPx && velocity > upVelocityMin && (smartSwipeFilter || start.y > 400f)) {
                     return GesturalAction.SWIPE_UP
                 }
-                // Swipe Down: Only if started near top of screen (start.y < 300px) and fast
-                if (deltaY > swipeThresholdPx && start.y < 300f && velocity > 0.75f) {
+                // Swipe Down: if smartSwipeFilter is on, allow fast swipe down from upper half without leaving an "I" line
+                val maxDownStartY = if (smartSwipeFilter) 900f else 300f
+                if (deltaY > swipeThresholdPx && start.y < maxDownStartY && velocity > upVelocityMin) {
                     return GesturalAction.SWIPE_DOWN
                 }
             }

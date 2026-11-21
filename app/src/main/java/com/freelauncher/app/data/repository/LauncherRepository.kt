@@ -480,4 +480,112 @@ class LauncherRepository(
     suspend fun deleteCustomWallpaper(id: Long) = withContext(Dispatchers.IO) {
         customWallpaperDao.deleteCustomWallpaperById(id)
     }
+
+    suspend fun insertQuickNote(content: String) = withContext(Dispatchers.IO) {
+        if (content.isNotBlank()) {
+            noteDao.insertNote(NoteEntity(content = content.trim(), isPinned = true))
+        }
+    }
+
+    fun getDefaultLauncherPages(): List<LauncherPageConfig> = listOf(
+        LauncherPageConfig("TIME_AWAY", "Time Away", "Phone-free stats & digital wellbeing", isEnabled = true, order = 0),
+        LauncherPageConfig("HOME", "Home", "Clock, greeting & scribble canvas", isEnabled = true, order = 1),
+        LauncherPageConfig("WIDGETS", "Liquid Widgets", "Glass-UI styled widgets & media dashboard", isEnabled = true, order = 2),
+        LauncherPageConfig("RSS_FEED", "News Feed", "Nepali & global RSS headlines", isEnabled = true, order = 3),
+        LauncherPageConfig("ALL_APPS", "All Apps & Finder", "App drawer & OneUI global search", isEnabled = true, order = 4)
+    )
+
+    suspend fun getLauncherPages(): List<LauncherPageConfig> = withContext(Dispatchers.IO) {
+        val raw = settingDao.getSettingValue("launcher_pages_config_v1")
+        if (raw.isNullOrBlank()) {
+            val defaults = getDefaultLauncherPages()
+            saveLauncherPages(defaults)
+            defaults
+        } else {
+            try {
+                val arr = JSONArray(raw)
+                val list = mutableListOf<LauncherPageConfig>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    list.add(
+                        LauncherPageConfig(
+                            screenName = obj.getString("screenName"),
+                            title = obj.getString("title"),
+                            subtitle = obj.optString("subtitle", ""),
+                            isEnabled = obj.optBoolean("isEnabled", true),
+                            order = obj.optInt("order", i)
+                        )
+                    )
+                }
+                val defaults = getDefaultLauncherPages()
+                val existingNames = list.map { it.screenName }.toSet()
+                for (def in defaults) {
+                    if (def.screenName !in existingNames) {
+                        list.add(def.copy(order = list.size))
+                    }
+                }
+                list.sortedBy { it.order }
+            } catch (_: Exception) {
+                getDefaultLauncherPages()
+            }
+        }
+    }
+
+    suspend fun saveLauncherPages(pages: List<LauncherPageConfig>) = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        pages.sortedBy { it.order }.forEachIndexed { idx, pg ->
+            val obj = JSONObject().apply {
+                put("screenName", pg.screenName)
+                put("title", pg.title)
+                put("subtitle", pg.subtitle)
+                put("isEnabled", if (pg.screenName == "HOME") true else pg.isEnabled)
+                put("order", idx)
+            }
+            arr.put(obj)
+        }
+        settingDao.setSetting(LauncherSettingEntity("launcher_pages_config_v1", arr.toString()))
+    }
+
+    suspend fun getBoundWidgets(): List<BoundWidgetItem> = withContext(Dispatchers.IO) {
+        val raw = settingDao.getSettingValue("bound_widgets_v1")
+        if (raw.isNullOrBlank()) return@withContext emptyList()
+        try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<BoundWidgetItem>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(
+                    BoundWidgetItem(
+                        appWidgetId = obj.getInt("appWidgetId"),
+                        providerPackage = obj.optString("providerPackage", ""),
+                        providerClass = obj.optString("providerClass", ""),
+                        label = obj.optString("label", "Widget"),
+                        heightDp = obj.optInt("heightDp", 180),
+                        glassPresetId = obj.optString("glassPresetId", "liquid"),
+                        forceLiquidGlass = obj.optBoolean("forceLiquidGlass", true)
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun saveBoundWidgets(widgets: List<BoundWidgetItem>) = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        widgets.forEach { w ->
+            val obj = JSONObject().apply {
+                put("appWidgetId", w.appWidgetId)
+                put("providerPackage", w.providerPackage)
+                put("providerClass", w.providerClass)
+                put("label", w.label)
+                put("heightDp", w.heightDp)
+                put("glassPresetId", w.glassPresetId)
+                put("forceLiquidGlass", w.forceLiquidGlass)
+            }
+            arr.put(obj)
+        }
+        settingDao.setSetting(LauncherSettingEntity("bound_widgets_v1", arr.toString()))
+    }
 }

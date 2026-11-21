@@ -41,6 +41,102 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
+    private var appWidgetHost: android.appwidget.AppWidgetHost? = null
+    private var appWidgetManager: android.appwidget.AppWidgetManager? = null
+    private var pendingWidgetId: Int = -1
+    private var pendingWidgetInfo: android.appwidget.AppWidgetProviderInfo? = null
+
+    private val bindWidgetLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            val info = pendingWidgetInfo
+            val widgetId = pendingWidgetId
+            if (result.resultCode == RESULT_OK && info != null && widgetId != -1) {
+                val label = info.loadLabel(packageManager)?.toString() ?: info.provider.shortClassName
+                viewModel.addBoundWidget(
+                    com.freelauncher.app.data.models.BoundWidgetItem(
+                        appWidgetId = widgetId,
+                        providerPackage = info.provider.packageName,
+                        providerClass = info.provider.className,
+                        label = label,
+                        heightDp = info.minHeight.coerceIn(130, 340)
+                    )
+                )
+            } else if (widgetId != -1) {
+                appWidgetHost?.deleteAppWidgetId(widgetId)
+            }
+            pendingWidgetId = -1
+            pendingWidgetInfo = null
+        }
+
+    private val finderPermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { _ ->
+            viewModel.refreshFinderPermissions()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && !android.os.Environment.isExternalStorageManager()) {
+                try {
+                    val intent = android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        android.net.Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {}
+            }
+            if (!com.freelauncher.app.data.service.DigitalWellbeingService.hasUsagePermission(applicationContext)) {
+                com.freelauncher.app.data.service.DigitalWellbeingService.openUsageSettings(this)
+            }
+        }
+
+    fun requestAllFinderPermissions() {
+        val perms = mutableListOf(
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.READ_CALENDAR,
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        )
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.READ_MEDIA_IMAGES)
+            perms.add(Manifest.permission.READ_MEDIA_VIDEO)
+            perms.add(Manifest.permission.READ_MEDIA_AUDIO)
+        } else {
+            perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        finderPermissionLauncher.launch(perms.toTypedArray())
+    }
+
+    fun requestBindSystemWidget(providerInfo: android.appwidget.AppWidgetProviderInfo) {
+        val host = appWidgetHost ?: return
+        val mgr = appWidgetManager ?: return
+        val widgetId = host.allocateAppWidgetId()
+        val bound = try {
+            mgr.bindAppWidgetIdIfAllowed(widgetId, providerInfo.provider)
+        } catch (_: Exception) {
+            false
+        }
+        if (bound) {
+            val label = providerInfo.loadLabel(packageManager)?.toString() ?: providerInfo.provider.shortClassName
+            viewModel.addBoundWidget(
+                com.freelauncher.app.data.models.BoundWidgetItem(
+                    appWidgetId = widgetId,
+                    providerPackage = providerInfo.provider.packageName,
+                    providerClass = providerInfo.provider.className,
+                    label = label,
+                    heightDp = providerInfo.minHeight.coerceIn(130, 340)
+                )
+            )
+        } else {
+            pendingWidgetId = widgetId
+            pendingWidgetInfo = providerInfo
+            val intent = android.content.Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
+            }
+            bindWidgetLauncher.launch(intent)
+        }
+    }
 
     private val locationPermissionLauncher =
         registerForActivityResult(
@@ -73,6 +169,13 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        try {
+            appWidgetManager = android.appwidget.AppWidgetManager.getInstance(applicationContext)
+            appWidgetHost = android.appwidget.AppWidgetHost(applicationContext, 2048).apply {
+                startListening()
+            }
+        } catch (_: Exception) {}
 
         // Configure for high refresh rate performance on supported devices
         window.attributes.preferredRefreshRate = 0f // Let the system choose the best rate, typically highest for foreground apps
@@ -194,6 +297,8 @@ class MainActivity : FragmentActivity() {
             FreeLauncherTheme(
                 themeMode = state.themeMode,
                 launcherFont = state.fontFamily,
+                designElementStyle = state.designElementStyle,
+                liquidGlassPreset = state.liquidGlassPreset
             ) {
                 // Outer Fullscreen Canvas with Dynamic Background Wallpaper & Dim Scrim
                 Box(
@@ -260,6 +365,15 @@ class MainActivity : FragmentActivity() {
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = state.wallpaperDim)),
                     )
+
+                    // Color Tint overlay (applicable over System Wallpaper & all backgrounds)
+                    if (state.wallpaperTintColorLong != 0L && state.wallpaperTintAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(state.wallpaperTintColorLong.toInt()).copy(alpha = state.wallpaperTintAlpha))
+                        )
+                    }
 
                     // Navigation and Screen switcher
                     AnimatedContent(
@@ -349,6 +463,8 @@ class MainActivity : FragmentActivity() {
                                     onSkipNext = { viewModel.skipMediaNext() },
                                     onSkipPrevious = { viewModel.skipMediaPrevious() },
                                     onDismissMusicPlayer = { viewModel.setShowMusicPlayerOverlay(false) },
+                                    onSwipeLeftPage = { viewModel.navigateAdjacentPage(1) },
+                                    onSwipeRightPage = { viewModel.navigateAdjacentPage(-1) },
                                     iconPackManager = viewModel.iconPackManager
                                 )
                             }
@@ -374,7 +490,14 @@ class MainActivity : FragmentActivity() {
                                     onLongPressApp = onLongPressApp,
                                     onNavigate = onNavigate,
                                     onSearchQueryChange = onSearchQueryChange,
-                                    iconPackManager = viewModel.iconPackManager
+                                    iconPackManager = viewModel.iconPackManager,
+                                    onRequestFinderPermissions = { requestAllFinderPermissions() },
+                                    onRequestRootAccess = {
+                                        viewModel.requestRootForFinder { granted ->
+                                            val msg = if (granted) "Root Access (su) Granted for OneUI Finder" else "Root Access Unavailable or Denied"
+                                            android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 )
                             }
                             LauncherScreen.RSS_FEED -> {
@@ -385,6 +508,8 @@ class MainActivity : FragmentActivity() {
                                     onManualRefresh = onManualRefresh,
                                     onOpenAddFeedDialog = onOpenRssManager,
                                     onOpenSettings = onOpenSettings,
+                                    onSwipeLeftPage = { viewModel.navigateAdjacentPage(1) },
+                                    onSwipeRightPage = { viewModel.navigateAdjacentPage(-1) }
                                 )
                             }
                             LauncherScreen.TIME_AWAY -> {
@@ -392,6 +517,31 @@ class MainActivity : FragmentActivity() {
                                     state = state,
                                     onNavigate = onNavigate,
                                     onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
+                                    onSwipeLeftPage = { viewModel.navigateAdjacentPage(1) },
+                                    onSwipeRightPage = { viewModel.navigateAdjacentPage(-1) }
+                                )
+                            }
+                            LauncherScreen.WIDGETS -> {
+                                WidgetsScreen(
+                                    state = state,
+                                    appWidgetHost = appWidgetHost,
+                                    appWidgetManager = appWidgetManager,
+                                    onNavigate = onNavigate,
+                                    onNavigatePrevPage = { viewModel.navigateAdjacentPage(-1) },
+                                    onNavigateNextPage = { viewModel.navigateAdjacentPage(1) },
+                                    onRequestBindSystemWidget = { info -> requestBindSystemWidget(info) },
+                                    onRemoveBoundWidget = { id ->
+                                        appWidgetHost?.deleteAppWidgetId(id)
+                                        viewModel.removeBoundWidget(id)
+                                    },
+                                    onUpdateWidgetHeight = { id, h -> viewModel.updateBoundWidgetHeight(id, h) },
+                                    onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
+                                    onToggleForceLiquidGlassAllWidgets = { viewModel.setForceLiquidGlassWidgets(it) },
+                                    onAddNote = { viewModel.addQuickNote(it) },
+                                    onTogglePlayPause = { viewModel.toggleMediaPlayPause() },
+                                    onSkipNext = { viewModel.skipMediaNext() },
+                                    onSkipPrevious = { viewModel.skipMediaPrevious() },
+                                    onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) }
                                 )
                             }
                         }
@@ -527,7 +677,51 @@ class MainActivity : FragmentActivity() {
                             installedApps = state.installedApps,
                             iconPackManager = viewModel.iconPackManager,
                             onHomeCustomShortcutChanged = { viewModel.setHomeCustomShortcut(it) },
+                            designElementStyle = state.designElementStyle,
+                            liquidGlassPreset = state.liquidGlassPreset,
+                            onDesignElementStyleChanged = { viewModel.setDesignElementStyle(it) },
+                            onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
+                            autoShowKeyboardInAllApps = state.autoShowKeyboardInAllApps,
+                            onAutoShowKeyboardInAllAppsToggled = { viewModel.setAutoShowKeyboardInAllApps(it) },
+                            smartSwipeFilterEnabled = state.scribbleTunerConfig.smartSwipeFilter,
+                            onSmartSwipeFilterToggled = {
+                                viewModel.updateScribbleTunerConfig(state.scribbleTunerConfig.copy(smartSwipeFilter = it))
+                            },
+                            onOpenScribbleTuner = { viewModel.setScribbleTunerSheetVisible(true) },
+                            onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) },
+                            onOpenWidgetsSection = { viewModel.navigateTo(LauncherScreen.WIDGETS) },
+                            onRequestFinderPermissions = { requestAllFinderPermissions() },
+                            onRequestRootAccess = {
+                                viewModel.requestRootForFinder { granted ->
+                                    val msg = if (granted) "Root Access (su) Granted for OneUI Finder" else "Root Access Unavailable or Denied"
+                                    android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            isRootSearchEnabled = state.isRootSearchEnabled,
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
+                    }
+
+                    // Apple Pencil Scribble Animation Tuner Sheet
+                    if (state.showScribbleTunerSheet) {
+                        ScribbleTunerSheet(
+                            config = state.scribbleTunerConfig,
+                            scribbleSpeedMs = state.scribbleSpeedMs,
+                            onConfigChanged = { viewModel.updateScribbleTunerConfig(it) },
+                            onScribbleSpeedChanged = { viewModel.setScribbleSpeedMs(it) },
+                            onDismiss = { viewModel.setScribbleTunerSheetVisible(false) }
+                        )
+                    }
+
+                    // Pages Arrangement & Sections Editor Sheet
+                    if (state.showPageManagerSheet) {
+                        PageManagerSheet(
+                            pages = state.launcherPages,
+                            onMovePageUp = { viewModel.movePageUp(it) },
+                            onMovePageDown = { viewModel.movePageDown(it) },
+                            onTogglePageEnabled = { viewModel.togglePageEnabled(it) },
+                            onResetDefaultPages = { viewModel.resetLauncherPagesToDefault() },
+                            onDismiss = { viewModel.setPageManagerSheetVisible(false) }
+                        )
                     }
 
                     // Minimal Icon Pack Creator Dialog
@@ -621,10 +815,13 @@ class MainActivity : FragmentActivity() {
                             customWallpaperUri = state.customWallpaperUri,
                             userWallpapers = state.customWallpapers,
                             wallpaperDim = state.wallpaperDim,
+                            wallpaperTintColorLong = state.wallpaperTintColorLong,
+                            wallpaperTintAlpha = state.wallpaperTintAlpha,
                             onSelectWallpaper = onSelectWallpaper,
                             onSelectCustomWallpaperUri = saveCustomWallpaper,
                             onRemoveCustomWallpaper = removeCustomWallpaper,
                             onWallpaperDimChange = setWallpaperDim,
+                            onWallpaperTintChange = { colorLong, alpha -> viewModel.setWallpaperTint(colorLong, alpha) },
                             onOpenCreator = onOpenCreator,
                             onDeleteTheme = onDeleteTheme,
                         ) { viewModel.setWallpaperPickerVisible(visible = false) }
@@ -681,5 +878,13 @@ class MainActivity : FragmentActivity() {
         insetsController.hide(WindowInsetsCompat.Type.statusBars())
         viewModel.refreshApps(forceRefresh = true)
         viewModel.refreshDigitalWellbeingStats()
+        viewModel.refreshFinderPermissions()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try {
+            appWidgetHost?.stopListening()
+        } catch (_: Exception) {}
     }
 }

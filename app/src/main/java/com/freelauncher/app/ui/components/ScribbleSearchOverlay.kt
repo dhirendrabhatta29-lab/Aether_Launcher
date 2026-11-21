@@ -42,6 +42,7 @@ import com.freelauncher.app.ui.screens.AllAppsRowItem
 import com.freelauncher.app.ui.util.AppMatchResult
 import com.freelauncher.app.ui.util.LauncherHaptics
 import com.freelauncher.app.ui.util.ScribbleStroke
+import com.freelauncher.app.ui.util.ScribbleTunerConfig
 import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -63,7 +64,8 @@ fun ScribbleSearchOverlay(
     selectedIconPackPackage: String = "",
     minimalConfig: MinimalIconPackConfig = MinimalIconPackConfig(),
     allAppsAlignment: AllAppsAlignment = AllAppsAlignment.LEFT,
-    sixAppsScale: Float = 0.9f
+    sixAppsScale: Float = 0.9f,
+    scribbleTunerConfig: ScribbleTunerConfig = ScribbleTunerConfig()
 ) {
     val context = LocalContext.current
     val strokeColor = MaterialTheme.colorScheme.primary
@@ -78,12 +80,13 @@ fun ScribbleSearchOverlay(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 1. Live Smooth Bezier Ink Canvas
+        // 1. Live Smooth Bezier Ink Canvas with Apple Pencil Tuner Config
         ScribbleCanvas(
             strokes = strokes,
             currentStroke = currentStroke,
             strokeColor = strokeColor,
-            strokeWidth = 5.dp
+            strokeWidth = scribbleTunerConfig.baseSizeDp.dp,
+            tunerConfig = scribbleTunerConfig
         )
 
         // 2. Full-Screen Minimal NOMA Scribble Result Hub Layout (Matching App & Settings Cards)

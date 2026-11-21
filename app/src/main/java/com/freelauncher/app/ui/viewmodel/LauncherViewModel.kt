@@ -18,9 +18,13 @@ import com.freelauncher.app.data.service.*
 import com.freelauncher.app.ui.components.ClockStyle
 import com.freelauncher.app.ui.components.TimeCardHorizontalAlign
 import com.freelauncher.app.ui.components.TimeCardVerticalAlign
+import com.freelauncher.app.ui.theme.DesignElementStyle
 import com.freelauncher.app.ui.theme.LauncherFont
 import com.freelauncher.app.ui.theme.LauncherThemeMode
 import com.freelauncher.app.ui.theme.LauncherWallpaper
+import com.freelauncher.app.ui.theme.LiquidGlassPreset
+import com.freelauncher.app.ui.util.ScribbleBrushType
+import com.freelauncher.app.ui.util.ScribbleTunerConfig
 import com.freelauncher.app.ui.util.SecurityHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,7 +42,8 @@ enum class LauncherScreen {
     SIX_APPS,
     ALL_APPS,
     RSS_FEED,
-    TIME_AWAY
+    TIME_AWAY,
+    WIDGETS
 }
 
 data class LauncherUiState(
@@ -128,7 +133,21 @@ data class LauncherUiState(
     val disableSixAppsView: Boolean = false,
     val homeCustomShortcut: String = "music",
     val showMusicPlayerOverlay: Boolean = false,
-    val mediaPlaybackInfo: MediaPlaybackInfo = MediaPlaybackInfo()
+    val mediaPlaybackInfo: MediaPlaybackInfo = MediaPlaybackInfo(),
+    val wallpaperTintColorLong: Long = 0L,
+    val wallpaperTintAlpha: Float = 0.0f,
+    val scribbleTunerConfig: ScribbleTunerConfig = ScribbleTunerConfig(),
+    val showScribbleTunerSheet: Boolean = false,
+    val launcherPages: List<LauncherPageConfig> = emptyList(),
+    val showPageManagerSheet: Boolean = false,
+    val boundWidgets: List<BoundWidgetItem> = emptyList(),
+    val forceLiquidGlassWidgets: Boolean = true,
+    val autoShowKeyboardInAllApps: Boolean = false,
+    val designElementStyle: DesignElementStyle = DesignElementStyle.GLASSMORPHISM,
+    val liquidGlassPreset: LiquidGlassPreset = LiquidGlassPreset.LIQUID,
+    val finderSearchBundle: FinderGlobalSearchBundle = FinderGlobalSearchBundle(),
+    val finderPermissions: FinderPermissionStatus = FinderPermissionStatus(),
+    val isRootSearchEnabled: Boolean = false
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -242,6 +261,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
                 val disableSixAppsView = repository.getDisableSixAppsView() || (settingsMap["disable_six_apps_view"] == "true")
                 val homeCustomShortcut = repository.getHomeCustomShortcut()
+                val wallpaperTintColorLong = settingsMap["wallpaper_tint_color"]?.toLongOrNull() ?: 0L
+                val wallpaperTintAlpha = settingsMap["wallpaper_tint_alpha"]?.toFloatOrNull() ?: 0.0f
+                val scribbleBrush = ScribbleBrushType.fromId(settingsMap["scribble_brush_type"] ?: "fountain_pen")
+                val scribbleSize = settingsMap["scribble_base_size_dp"]?.toFloatOrNull() ?: 5.5f
+                val scribbleStreamline = settingsMap["scribble_streamline"]?.toFloatOrNull() ?: 0.65f
+                val scribbleTaper = settingsMap["scribble_taper"]?.toFloatOrNull() ?: 0.70f
+                val scribbleGlow = settingsMap["scribble_glow"]?.toFloatOrNull() ?: 0.35f
+                val scribbleFadeTail = settingsMap["scribble_fade_tail"] != "false"
+                val scribbleSmartFilter = settingsMap["scribble_smart_swipe_filter"] != "false"
+                val scribbleTunerConfig = ScribbleTunerConfig(
+                    brushType = scribbleBrush,
+                    baseSizeDp = scribbleSize,
+                    streamlineSmoothing = scribbleStreamline,
+                    taperStrength = scribbleTaper,
+                    glowIntensity = scribbleGlow,
+                    fadeOutTail = scribbleFadeTail,
+                    smartSwipeFilter = scribbleSmartFilter
+                )
+                val launcherPages = repository.getLauncherPages()
+                val boundWidgets = repository.getBoundWidgets()
+                val forceLiquidGlassWidgets = settingsMap["force_liquid_glass_widgets"] != "false"
+                val autoShowKeyboardInAllApps = settingsMap["auto_show_keyboard_all_apps"] == "true"
+                val designElementStyle = DesignElementStyle.fromId(settingsMap["design_element_style"] ?: "glassmorphism")
+                val liquidGlassPreset = LiquidGlassPreset.fromId(settingsMap["liquid_glass_preset"] ?: "liquid")
+                val isRootSearchEnabled = settingsMap["root_search_enabled"] == "true"
+                val finderPermissions = UniversalSearchManager.checkFinderPermissions(getApplication())
 
                 _uiState.update { state ->
                     state.copy(
@@ -285,6 +330,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         disableSixAppsView = disableSixAppsView,
                         hideEverythingOnHome = hideEverythingOnHome,
                         homeCustomShortcut = homeCustomShortcut,
+                        wallpaperTintColorLong = wallpaperTintColorLong,
+                        wallpaperTintAlpha = wallpaperTintAlpha,
+                        scribbleTunerConfig = scribbleTunerConfig,
+                        launcherPages = launcherPages,
+                        boundWidgets = boundWidgets,
+                        forceLiquidGlassWidgets = forceLiquidGlassWidgets,
+                        autoShowKeyboardInAllApps = autoShowKeyboardInAllApps,
+                        designElementStyle = designElementStyle,
+                        liquidGlassPreset = liquidGlassPreset,
+                        isRootSearchEnabled = isRootSearchEnabled,
+                        finderPermissions = finderPermissions
                     )
                 }
             }
@@ -621,12 +677,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private var finderSearchJob: Job? = null
+
     fun setSearchQuery(query: String) {
         _uiState.update { 
             it.copy(
                 searchQuery = query,
-                isScribbleSearchMode = if (query.isBlank()) false else it.isScribbleSearchMode
+                isScribbleSearchMode = if (query.isBlank()) false else it.isScribbleSearchMode,
+                finderSearchBundle = if (query.isBlank()) FinderGlobalSearchBundle() else it.finderSearchBundle
             ) 
+        }
+        finderSearchJob?.cancel()
+        if (query.isNotBlank()) {
+            finderSearchJob = viewModelScope.launch {
+                delay(90.milliseconds)
+                val bundle = UniversalSearchManager.performOneUiFinderSearch(
+                    context = getApplication(),
+                    query = query,
+                    includeRoot = _uiState.value.isRootSearchEnabled
+                )
+                _uiState.update { it.copy(finderSearchBundle = bundle) }
+            }
         }
     }
 
@@ -1677,6 +1748,170 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun clearPinnedLockFeedback() {
         _uiState.update { it.copy(pinnedLockFeedbackMessage = null) }
+    }
+
+    fun setWallpaperTint(colorLong: Long, alpha: Float) {
+        val clampedAlpha = alpha.coerceIn(0f, 0.85f)
+        _uiState.update { it.copy(wallpaperTintColorLong = colorLong, wallpaperTintAlpha = clampedAlpha) }
+        viewModelScope.launch {
+            repository.updateSetting("wallpaper_tint_color", colorLong.toString())
+            repository.updateSetting("wallpaper_tint_alpha", clampedAlpha.toString())
+        }
+    }
+
+    fun setScribbleTunerSheetVisible(visible: Boolean) {
+        _uiState.update { it.copy(showScribbleTunerSheet = visible) }
+    }
+
+    fun updateScribbleTunerConfig(config: ScribbleTunerConfig) {
+        _uiState.update { it.copy(scribbleTunerConfig = config) }
+        viewModelScope.launch {
+            repository.updateSetting("scribble_brush_type", config.brushType.id)
+            repository.updateSetting("scribble_base_size_dp", config.baseSizeDp.toString())
+            repository.updateSetting("scribble_streamline", config.streamlineSmoothing.toString())
+            repository.updateSetting("scribble_taper", config.taperStrength.toString())
+            repository.updateSetting("scribble_glow", config.glowIntensity.toString())
+            repository.updateSetting("scribble_fade_tail", config.fadeOutTail.toString())
+            repository.updateSetting("scribble_smart_swipe_filter", config.smartSwipeFilter.toString())
+        }
+    }
+
+    fun setPageManagerSheetVisible(visible: Boolean) {
+        _uiState.update { it.copy(showPageManagerSheet = visible) }
+    }
+
+    fun movePageUp(screenName: String) {
+        val current = _uiState.value.launcherPages.sortedBy { it.order }.toMutableList()
+        val idx = current.indexOfFirst { it.screenName == screenName }
+        if (idx > 0) {
+            val item = current.removeAt(idx)
+            current.add(idx - 1, item)
+            val reindexed = current.mapIndexed { i, pg -> pg.copy(order = i) }
+            _uiState.update { it.copy(launcherPages = reindexed) }
+            viewModelScope.launch { repository.saveLauncherPages(reindexed) }
+        }
+    }
+
+    fun movePageDown(screenName: String) {
+        val current = _uiState.value.launcherPages.sortedBy { it.order }.toMutableList()
+        val idx = current.indexOfFirst { it.screenName == screenName }
+        if (idx in 0 until (current.size - 1)) {
+            val item = current.removeAt(idx)
+            current.add(idx + 1, item)
+            val reindexed = current.mapIndexed { i, pg -> pg.copy(order = i) }
+            _uiState.update { it.copy(launcherPages = reindexed) }
+            viewModelScope.launch { repository.saveLauncherPages(reindexed) }
+        }
+    }
+
+    fun togglePageEnabled(screenName: String) {
+        if (screenName == "HOME") return
+        val updated = _uiState.value.launcherPages.map {
+            if (it.screenName == screenName) it.copy(isEnabled = !it.isEnabled) else it
+        }
+        _uiState.update { it.copy(launcherPages = updated) }
+        viewModelScope.launch { repository.saveLauncherPages(updated) }
+    }
+
+    fun resetLauncherPagesToDefault() {
+        val defaults = repository.getDefaultLauncherPages()
+        _uiState.update { it.copy(launcherPages = defaults) }
+        viewModelScope.launch { repository.saveLauncherPages(defaults) }
+    }
+
+    fun navigateAdjacentPage(direction: Int) {
+        // direction: -1 for left page (swipe right), +1 for right page (swipe left)
+        val activePages = _uiState.value.launcherPages
+            .ifEmpty { repository.getDefaultLauncherPages() }
+            .filter { it.isEnabled }
+            .sortedBy { it.order }
+
+        val currentName = _uiState.value.currentScreen.name
+        val currentIdx = activePages.indexOfFirst { it.screenName == currentName }
+        if (currentIdx == -1) {
+            navigateTo(LauncherScreen.HOME)
+            return
+        }
+        val targetIdx = currentIdx + direction
+        if (targetIdx in activePages.indices) {
+            val targetName = activePages[targetIdx].screenName
+            val targetScreen = try {
+                LauncherScreen.valueOf(targetName)
+            } catch (_: Exception) {
+                LauncherScreen.HOME
+            }
+            if (targetScreen == LauncherScreen.ALL_APPS) {
+                requestAccessToAllApps()
+            } else {
+                navigateTo(targetScreen)
+            }
+        }
+    }
+
+    fun addBoundWidget(item: BoundWidgetItem) {
+        val updated = _uiState.value.boundWidgets.filter { it.appWidgetId != item.appWidgetId } + item
+        _uiState.update { it.copy(boundWidgets = updated) }
+        viewModelScope.launch { repository.saveBoundWidgets(updated) }
+    }
+
+    fun removeBoundWidget(appWidgetId: Int) {
+        val updated = _uiState.value.boundWidgets.filter { it.appWidgetId != appWidgetId }
+        _uiState.update { it.copy(boundWidgets = updated) }
+        viewModelScope.launch { repository.saveBoundWidgets(updated) }
+    }
+
+    fun updateBoundWidgetHeight(appWidgetId: Int, heightDp: Int) {
+        val updated = _uiState.value.boundWidgets.map {
+            if (it.appWidgetId == appWidgetId) it.copy(heightDp = heightDp) else it
+        }
+        _uiState.update { it.copy(boundWidgets = updated) }
+        viewModelScope.launch { repository.saveBoundWidgets(updated) }
+    }
+
+    fun setForceLiquidGlassWidgets(force: Boolean) {
+        _uiState.update { it.copy(forceLiquidGlassWidgets = force) }
+        viewModelScope.launch { repository.updateSetting("force_liquid_glass_widgets", force.toString()) }
+    }
+
+    fun addQuickNote(content: String) {
+        viewModelScope.launch {
+            repository.insertQuickNote(content)
+        }
+    }
+
+    fun setAutoShowKeyboardInAllApps(enabled: Boolean) {
+        _uiState.update { it.copy(autoShowKeyboardInAllApps = enabled) }
+        viewModelScope.launch { repository.updateSetting("auto_show_keyboard_all_apps", enabled.toString()) }
+    }
+
+    fun setDesignElementStyle(style: DesignElementStyle) {
+        _uiState.update { it.copy(designElementStyle = style) }
+        viewModelScope.launch { repository.updateSetting("design_element_style", style.id) }
+    }
+
+    fun setLiquidGlassPreset(preset: LiquidGlassPreset) {
+        _uiState.update { it.copy(liquidGlassPreset = preset) }
+        viewModelScope.launch { repository.updateSetting("liquid_glass_preset", preset.id) }
+    }
+
+    fun refreshFinderPermissions() {
+        val status = UniversalSearchManager.checkFinderPermissions(getApplication())
+        _uiState.update { it.copy(finderPermissions = status) }
+    }
+
+    fun requestRootForFinder(onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val granted = UniversalSearchManager.requestRootAccess()
+            val status = UniversalSearchManager.checkFinderPermissions(getApplication())
+            _uiState.update {
+                it.copy(
+                    isRootSearchEnabled = granted,
+                    finderPermissions = status.copy(hasRootAccess = granted)
+                )
+            }
+            repository.updateSetting("root_search_enabled", granted.toString())
+            onResult(granted)
+        }
     }
 
     override fun onCleared() {

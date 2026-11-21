@@ -170,6 +170,7 @@ data class LauncherWallpaper(
         )
 
         val ALL_WALLPAPERS: List<LauncherWallpaper> = listOf(
+            SYSTEM_WALLPAPER,
             PAPER_CRAFT_SUNSET,
             OLED_VOID,
             MIDNIGHT_SLATE,
