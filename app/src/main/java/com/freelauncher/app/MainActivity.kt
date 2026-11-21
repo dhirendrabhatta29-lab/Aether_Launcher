@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -239,10 +240,9 @@ class MainActivity : FragmentActivity() {
         // Configure for high refresh rate performance on supported devices
         window.attributes.preferredRefreshRate = 0f // Let the system choose the best rate, typically highest for foreground apps
 
-        // Hide Status Bar for immersive minimal launcher experience
+        // Keep Status Bar persistently visible
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.hide(WindowInsetsCompat.Type.statusBars())
-        insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController.show(WindowInsetsCompat.Type.statusBars())
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -316,14 +316,37 @@ class MainActivity : FragmentActivity() {
                     ?: LauncherWallpaper.getById(state.wallpaperId)
             }
 
-            // Dynamic Window Flags for Live System Wallpaper from Settings / Gallery
-            LaunchedEffect(isSystemWallpaper) {
-                if (isSystemWallpaper) {
-                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-                } else {
-                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            var systemWallpaperRefreshTick by remember { mutableIntStateOf(0) }
+            val systemWallpaperBitmap by remember(isSystemWallpaper, systemWallpaperRefreshTick) {
+                derivedStateOf {
+                    if (!isSystemWallpaper) null
+                    else {
+                        try {
+                            val wm = android.app.WallpaperManager.getInstance(context)
+                            val drawable = try { wm.drawable } catch (_: SecurityException) { null } ?: wm.peekDrawable()
+                            drawable?.let { d ->
+                                if (d is android.graphics.drawable.BitmapDrawable && d.bitmap != null) {
+                                    d.bitmap.asImageBitmap()
+                                } else {
+                                    val w = d.intrinsicWidth.coerceAtLeast(1)
+                                    val h = d.intrinsicHeight.coerceAtLeast(1)
+                                    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                                    val canvas = android.graphics.Canvas(bmp)
+                                    d.setBounds(0, 0, canvas.width, canvas.height)
+                                    d.draw(canvas)
+                                    bmp.asImageBitmap()
+                                }
+                            }
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
                 }
+            }
+
+            // Ensure window is opaque (no FLAG_SHOW_WALLPAPER trailing/smearing)
+            LaunchedEffect(Unit) {
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             }
 
             // Listen for system wallpaper changes (from Gallery or Settings)
@@ -332,6 +355,7 @@ class MainActivity : FragmentActivity() {
                 val wallpaperReceiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
                         if (intent?.action == android.content.Intent.ACTION_WALLPAPER_CHANGED) {
+                            systemWallpaperRefreshTick++
                             viewModel.refreshApps()
                         }
                     }
@@ -360,11 +384,11 @@ class MainActivity : FragmentActivity() {
                 designElementStyle = state.designElementStyle,
                 liquidGlassPreset = state.liquidGlassPreset
             ) {
-                // Outer Fullscreen Canvas with Dynamic Background Wallpaper & Dim Scrim
+                // Outer Fullscreen Canvas with Opaque Background Wallpaper & Dim Scrim
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isSystemWallpaper) Color.Transparent else MaterialTheme.colorScheme.background),
+                        .background(Color.Black),
                 ) {
                     // Biometric Authentication Handler (Direct System Prompt)
                     LaunchedEffect(state.pendingBiometricUnlock, state.biometricAuthTrigger) {
@@ -388,11 +412,21 @@ class MainActivity : FragmentActivity() {
                     }
                     // Wallpaper Layer
                     if (isSystemWallpaper) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Transparent),
-                        )
+                        val bmp = systemWallpaperBitmap
+                        if (bmp != null) {
+                            androidx.compose.foundation.Image(
+                                bitmap = bmp,
+                                contentDescription = "System Wallpaper",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(currentWallpaper.brush),
+                            )
+                        }
                     } else if (isCustomActive) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
@@ -523,8 +557,10 @@ class MainActivity : FragmentActivity() {
                                     onSkipNext = { viewModel.skipMediaNext() },
                                     onSkipPrevious = { viewModel.skipMediaPrevious() },
                                     onDismissMusicPlayer = { viewModel.setShowMusicPlayerOverlay(false) },
-                                    onSwipeLeftPage = { viewModel.navigateAdjacentPage(1) },
-                                    onSwipeRightPage = { viewModel.navigateAdjacentPage(-1) },
+                                    onSwipeLeftPage = { viewModel.navigateToPageSlot(state.rightPage) },
+                                    onSwipeRightPage = { viewModel.navigateToPageSlot(state.leftPage) },
+                                    onSwipeTopPage = { viewModel.navigateToPageSlot(state.topPage) },
+                                    onSwipeBottomPage = { viewModel.navigateToPageSlot(state.bottomPage) },
                                     iconPackManager = viewModel.iconPackManager
                                 )
                             }
@@ -540,6 +576,7 @@ class MainActivity : FragmentActivity() {
                                     onOpenRearrangePinned = { viewModel.setRearrangePinnedDialogVisible(true) },
                                     onClearLockFeedback = onClearLockFeedback,
                                     onToggleUltraFocus = { onToggleLock() },
+                                    onAutoFillMostUsed = { viewModel.applyMostUsedToQuickAccess() },
                                     iconPackManager = viewModel.iconPackManager
                                 )
                             }
@@ -758,6 +795,13 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                             isRootSearchEnabled = state.isRootSearchEnabled,
+                            forceLiquidGlassWidgets = state.forceLiquidGlassWidgets,
+                            onForceLiquidGlassWidgetsToggled = { viewModel.setForceLiquidGlassWidgets(it) },
+                            finderButtonPlacement = state.finderButtonPlacement,
+                            onFinderButtonPlacementChanged = { viewModel.setFinderButtonPlacement(it) },
+                            autoRecommendQuickApps = state.autoRecommendQuickApps,
+                            onAutoRecommendQuickAppsToggled = { viewModel.setAutoRecommendQuickApps(it) },
+                            onApplyMostUsedToQuickAccess = { viewModel.applyMostUsedToQuickAccess() },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 
@@ -772,14 +816,16 @@ class MainActivity : FragmentActivity() {
                         )
                     }
 
-                    // Pages Arrangement & Sections Editor Sheet
+                    // Spatial 2D Page Manager Sheet
                     if (state.showPageManagerSheet) {
                         PageManagerSheet(
-                            pages = state.launcherPages,
-                            onMovePageUp = { viewModel.movePageUp(it) },
-                            onMovePageDown = { viewModel.movePageDown(it) },
-                            onTogglePageEnabled = { viewModel.togglePageEnabled(it) },
-                            onResetDefaultPages = { viewModel.resetLauncherPagesToDefault() },
+                            topPage = state.topPage,
+                            leftPage = state.leftPage,
+                            rightPage = state.rightPage,
+                            bottomPage = state.bottomPage,
+                            onApply = { top, left, right, bottom ->
+                                viewModel.saveDirectionalPages(top, left, right, bottom)
+                            },
                             onDismiss = { viewModel.setPageManagerSheetVisible(false) }
                         )
                     }
@@ -935,7 +981,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.hide(WindowInsetsCompat.Type.statusBars())
+        insetsController.show(WindowInsetsCompat.Type.statusBars())
         viewModel.refreshApps(forceRefresh = true)
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()

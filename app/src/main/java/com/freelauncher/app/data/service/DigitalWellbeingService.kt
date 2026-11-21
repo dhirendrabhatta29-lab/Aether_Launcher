@@ -519,4 +519,31 @@ object DigitalWellbeingService {
         return if (day.dateKey == yesterdayKey) "Yesterday"
         else DateTimeUtils.format(dayDate, DateTimeUtils.Patterns.DAY_NAME)
     }
+
+    /**
+     * Returns package names of the most-used apps over the past 7 days,
+     * sorted by foreground time descending. Requires PACKAGE_USAGE_STATS permission.
+     */
+    fun getMostUsedPackageNames(context: Context, limit: Int = 12): List<String> {
+        if (!hasUsagePermission(context)) return emptyList()
+        return try {
+            val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+                ?: return emptyList()
+            val end = System.currentTimeMillis()
+            val start = end - 7L * 24L * 60L * 60L * 1000L
+            val stats = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_WEEKLY, start, end)
+                ?: return emptyList()
+            val ignored = ignoredPackagesFor(context)
+            stats.asSequence()
+                .filter { it.packageName !in ignored && it.totalTimeInForeground > 0L }
+                .groupBy { it.packageName }
+                .mapValues { (_, entries) -> entries.sumOf { it.totalTimeInForeground } }
+                .entries
+                .sortedByDescending { it.value }
+                .take(limit)
+                .map { it.key }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 }

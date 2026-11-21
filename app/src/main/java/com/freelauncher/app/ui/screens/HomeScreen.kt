@@ -94,6 +94,8 @@ fun HomeScreen(
     onDismissMusicPlayer: () -> Unit = {},
     onSwipeLeftPage: () -> Unit = { if (state.showNewsFeed) onNavigate(LauncherScreen.RSS_FEED) },
     onSwipeRightPage: () -> Unit = { if (state.showTimeAway) onNavigate(LauncherScreen.TIME_AWAY) },
+    onSwipeTopPage: () -> Unit = {},
+    onSwipeBottomPage: () -> Unit = { onNavigate(LauncherScreen.SIX_APPS) },
     iconPackManager: IconPackManager? = null
 ) {
     BackHandler(enabled = true) {
@@ -219,11 +221,11 @@ fun HomeScreen(
                         when (action) {
                             GesturalAction.SWIPE_UP -> {
                                 onClearScribble()
-                                onNavigate(LauncherScreen.SIX_APPS)
+                                onSwipeBottomPage()
                             }
                             GesturalAction.SWIPE_DOWN -> {
                                 onClearScribble()
-                                if (state.enableSwipeDownSearch) onOpenSearch()
+                                if (state.enableSwipeDownSearch) onOpenSearch() else onSwipeTopPage()
                             }
                             GesturalAction.SWIPE_LEFT -> {
                                 if (scribbleState.isActive) {
@@ -862,6 +864,53 @@ fun HomeScreen(
                 sixAppsScale = state.sixAppsScale,
                 scribbleTunerConfig = state.scribbleTunerConfig
             )
+        }
+
+        // iOS-style Finder Pill Button (Home screen only, placement configurable)
+        if (!isEditMode && !scribbleState.isActive && !state.hideEverythingOnHome) {
+            val finderAlignment = when (state.finderButtonPlacement) {
+                "bottom_left" -> Alignment.BottomStart
+                "bottom_center" -> Alignment.BottomCenter
+                else -> Alignment.BottomEnd
+            }
+            Surface(
+                onClick = {
+                    LauncherHaptics.playClick(context)
+                    onOpenSearch()
+                },
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.14f),
+                border = androidx.compose.foundation.BorderStroke(
+                    width = 0.8.dp,
+                    color = Color.White.copy(alpha = 0.24f)
+                ),
+                modifier = Modifier
+                    .align(finderAlignment)
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .testTag("home_finder_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Finder Search",
+                        tint = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Search",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp,
+                            letterSpacing = 0.2.sp
+                        ),
+                        color = Color.White.copy(alpha = 0.92f)
+                    )
+                }
+            }
         }
 
         // Bottom gesture hint when not in edit mode or searching (Only shown if gesture hints setting is enabled)

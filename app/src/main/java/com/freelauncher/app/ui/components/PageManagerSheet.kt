@@ -1,42 +1,75 @@
 package com.freelauncher.app.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.freelauncher.app.data.models.LauncherPageConfig
+
+private enum class PageSlotPosition(val label: String) {
+    TOP("Top (Swipe Down)"),
+    LEFT("Left (Swipe Right)"),
+    RIGHT("Right (Swipe Left)"),
+    BOTTOM("Bottom (Swipe Up)")
+}
+
+private data class PageOption(
+    val key: String,
+    val title: String,
+    val icon: ImageVector
+)
+
+private val AVAILABLE_PAGE_OPTIONS = listOf(
+    PageOption("ALL_APPS", "App page", Icons.Outlined.Apps),
+    PageOption("SIX_APPS", "Quick Access", Icons.Outlined.Home),
+    PageOption("SEARCH", "Search page", Icons.Outlined.Pageview),
+    PageOption("RSS_FEED", "News Feed", Icons.Outlined.Newspaper),
+    PageOption("TIME_AWAY", "Time Away", Icons.Outlined.SelfImprovement),
+    PageOption("WIDGETS", "Liquid Widgets", Icons.Outlined.Widgets)
+)
 
 @Composable
 fun PageManagerSheet(
-    pages: List<LauncherPageConfig>,
-    onMovePageUp: (String) -> Unit,
-    onMovePageDown: (String) -> Unit,
-    onTogglePageEnabled: (String) -> Unit,
-    onResetDefaultPages: () -> Unit,
+    topPage: String?,
+    leftPage: String?,
+    rightPage: String?,
+    bottomPage: String?,
+    onApply: (top: String?, left: String?, right: String?, bottom: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var draftTop by remember(topPage) { mutableStateOf(topPage) }
+    var draftLeft by remember(leftPage) { mutableStateOf(leftPage) }
+    var draftRight by remember(rightPage) { mutableStateOf(rightPage) }
+    var draftBottom by remember(bottomPage) { mutableStateOf(bottomPage) }
+    var pickingSlot by remember { mutableStateOf<PageSlotPosition?>(null) }
+
+    val hasChanges = draftTop != topPage ||
+        draftLeft != leftPage ||
+        draftRight != rightPage ||
+        draftBottom != bottomPage
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -49,252 +82,341 @@ fun PageManagerSheet(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
-            color = MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+            color = Color(0xFF1F2124)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 // Header
+                Text(
+                    text = "Page manager",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 26.sp
+                    ),
+                    color = Color.White,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
+                )
+
+                // Spatial 2D Cross Grid (Top, Left-Home-Right, Bottom)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        // Top Slot
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            SpatialPageCard(
+                                pageKey = draftTop,
+                                onAddOrConfigure = { pickingSlot = PageSlotPosition.TOP },
+                                onRemove = { draftTop = null },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+
+                        // Middle Row: Left, Home (center), Right
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SpatialPageCard(
+                                pageKey = draftLeft,
+                                onAddOrConfigure = { pickingSlot = PageSlotPosition.LEFT },
+                                onRemove = { draftLeft = null },
+                                modifier = Modifier.weight(1f)
+                            )
+                            HomeCenterCard(modifier = Modifier.weight(1f))
+                            SpatialPageCard(
+                                pageKey = draftRight,
+                                onAddOrConfigure = { pickingSlot = PageSlotPosition.RIGHT },
+                                onRemove = { draftRight = null },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Bottom Slot
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            SpatialPageCard(
+                                pageKey = draftBottom,
+                                onAddOrConfigure = { pickingSlot = PageSlotPosition.BOTTOM },
+                                onRemove = { draftBottom = null },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // Bottom Bar: Reset + Apply
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Cancel",
+                                tint = Color.White.copy(alpha = 0.7f)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                draftTop = null
+                                draftLeft = "SIX_APPS"
+                                draftRight = "RSS_FEED"
+                                draftBottom = "ALL_APPS"
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Reset to defaults",
+                                tint = Color.White.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { onApply(draftTop, draftLeft, draftRight, draftBottom) },
+                        enabled = hasChanges,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4C8BF5),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF2D3036),
+                            disabledContentColor = Color.White.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier
+                            .widthIn(min = 160.dp)
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Apply",
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Slot Page Picker Dialog
+    val activeSlot = pickingSlot
+    if (activeSlot != null) {
+        AlertDialog(
+            onDismissRequest = { pickingSlot = null },
+            title = { Text("Assign ${activeSlot.label}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AVAILABLE_PAGE_OPTIONS.forEach { option ->
+                        Surface(
+                            onClick = {
+                                when (activeSlot) {
+                                    PageSlotPosition.TOP -> draftTop = option.key
+                                    PageSlotPosition.LEFT -> draftLeft = option.key
+                                    PageSlotPosition.RIGHT -> draftRight = option.key
+                                    PageSlotPosition.BOTTOM -> draftBottom = option.key
+                                }
+                                pickingSlot = null
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = option.icon,
+                                    contentDescription = null,
+                                    tint = Color(0xFF6BA5FF),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = option.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pickingSlot = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HomeCenterCard(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .height(176.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF25282C))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Home,
+                contentDescription = "Home page",
+                tint = Color.White.copy(alpha = 0.35f),
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = "Home page",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.45f),
+                textAlign = TextAlign.Center
+            )
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.28f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpatialPageCard(
+    pageKey: String?,
+    onAddOrConfigure: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val option = AVAILABLE_PAGE_OPTIONS.find { it.key == pageKey }
+    if (option == null) {
+        // Dashed Empty Slot with Blue '+'
+        Box(
+            modifier = modifier
+                .height(176.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onAddOrConfigure),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.16f),
+                    style = Stroke(
+                        width = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                    ),
+                    cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = "Add page",
+                tint = Color(0xFF4C8BF5),
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .height(176.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF282B30))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                .clickable(onClick = onAddOrConfigure)
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = option.icon,
+                    contentDescription = option.title,
+                    tint = Color(0xFF6BA5FF),
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = option.title,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = Color.White.copy(alpha = 0.9f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ViewCarousel,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "Launcher Pages & Sections",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 20.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = "Arrange Home, Widgets, All Apps, News Feed & Time Away in any order",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onResetDefaultPages) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Reset Default Order",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close Page Manager",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Page Carousel Order Preview Bar
-                LiquidGlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "ACTIVE HORIZONTAL SWIPE DECK (LEFT ⟷ RIGHT)",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.1.sp
-                            ),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val activePages = pages.filter { it.isEnabled }.sortedBy { it.order }
-                            activePages.forEachIndexed { idx, pg ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (pg.screenName == "HOME")
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    else
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = "${idx + 1}. ${pg.title}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp
-                                        ),
-                                        color = if (pg.screenName == "HOME")
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        else
-                                            MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("page_manager_list"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    val sortedPages = pages.sortedBy { it.order }
-                    itemsIndexed(sortedPages, key = { _, item -> item.screenName }) { index, page ->
-                        val isHome = page.screenName == "HOME"
-                        val icon: ImageVector = when (page.screenName) {
-                            "HOME" -> Icons.Outlined.Home
-                            "WIDGETS" -> Icons.Outlined.Widgets
-                            "ALL_APPS" -> Icons.Outlined.Apps
-                            "RSS_FEED" -> Icons.Outlined.Newspaper
-                            "TIME_AWAY" -> Icons.Outlined.SelfImprovement
-                            else -> Icons.Outlined.Layers
-                        }
-
-                        LiquidGlassCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 18.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(
-                                                if (page.isEnabled)
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                                                else
-                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                            tint = if (page.isEnabled)
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            else
-                                                MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = page.title,
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                            ) {
-                                                Text(
-                                                    text = "PAGE ${index + 1}",
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 9.sp,
-                                                        fontWeight = FontWeight.Bold
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = page.subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                }
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = { onMovePageUp(page.screenName) },
-                                        enabled = index > 0,
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowUp,
-                                            contentDescription = "Move Left/Up",
-                                            tint = if (index > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onMovePageDown(page.screenName) },
-                                        enabled = index < sortedPages.size - 1,
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowDown,
-                                            contentDescription = "Move Right/Down",
-                                            tint = if (index < sortedPages.size - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Switch(
-                                        checked = page.isEnabled,
-                                        enabled = !isHome, // Home is always enabled as the core anchor
-                                        onCheckedChange = { onTogglePageEnabled(page.screenName) }
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Remove page",
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onRemove)
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Configure page",
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onAddOrConfigure)
+                    )
                 }
             }
         }

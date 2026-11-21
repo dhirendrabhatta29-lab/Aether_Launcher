@@ -147,7 +147,14 @@ data class LauncherUiState(
     val liquidGlassPreset: LiquidGlassPreset = LiquidGlassPreset.LIQUID,
     val finderSearchBundle: FinderGlobalSearchBundle = FinderGlobalSearchBundle(),
     val finderPermissions: FinderPermissionStatus = FinderPermissionStatus(),
-    val isRootSearchEnabled: Boolean = false
+    val isRootSearchEnabled: Boolean = false,
+    val mostUsedApps: List<AppItem> = emptyList(),
+    val autoRecommendQuickApps: Boolean = false,
+    val finderButtonPlacement: String = "bottom_right",
+    val topPage: String? = null,
+    val leftPage: String? = "SIX_APPS",
+    val rightPage: String? = "RSS_FEED",
+    val bottomPage: String? = "ALL_APPS"
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -287,6 +294,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val liquidGlassPreset = LiquidGlassPreset.fromId(settingsMap["liquid_glass_preset"] ?: "liquid")
                 val isRootSearchEnabled = settingsMap["root_search_enabled"] == "true"
                 val finderPermissions = UniversalSearchManager.checkFinderPermissions(getApplication())
+                val autoRecommendQuickApps = settingsMap["auto_recommend_quick_apps"] == "true"
+                val finderButtonPlacement = settingsMap["finder_button_placement"] ?: "bottom_right"
+                val topPage = if (settingsMap.containsKey("page_slot_top")) settingsMap["page_slot_top"]?.takeIf { it.isNotBlank() } else null
+                val leftPage = if (settingsMap.containsKey("page_slot_left")) settingsMap["page_slot_left"]?.takeIf { it.isNotBlank() } else "SIX_APPS"
+                val rightPage = if (settingsMap.containsKey("page_slot_right")) settingsMap["page_slot_right"]?.takeIf { it.isNotBlank() } else "RSS_FEED"
+                val bottomPage = if (settingsMap.containsKey("page_slot_bottom")) settingsMap["page_slot_bottom"]?.takeIf { it.isNotBlank() } else "ALL_APPS"
 
                 _uiState.update { state ->
                     state.copy(
@@ -340,7 +353,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         designElementStyle = designElementStyle,
                         liquidGlassPreset = liquidGlassPreset,
                         isRootSearchEnabled = isRootSearchEnabled,
-                        finderPermissions = finderPermissions
+                        finderPermissions = finderPermissions,
+                        autoRecommendQuickApps = autoRecommendQuickApps,
+                        finderButtonPlacement = finderButtonPlacement,
+                        topPage = topPage,
+                        leftPage = leftPage,
+                        rightPage = rightPage,
+                        bottomPage = bottomPage
                     )
                 }
             }
@@ -1025,12 +1044,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val hasPerm = DigitalWellbeingService.hasUsagePermission(app)
             val stats = DigitalWellbeingService.getWeeklyStats(app, _uiState.value.focusSessions)
             val timeAway = DigitalWellbeingService.getTimeAwayStats(app, _uiState.value.focusSessions)
+            val mostUsedPkgs = DigitalWellbeingService.getMostUsedPackageNames(app, limit = 12)
+            val installed = _uiState.value.installedApps
+            val appByPkg = installed.associateBy { it.packageName }
+            val mostUsed = mostUsedPkgs.mapNotNull { appByPkg[it] }
+                .ifEmpty { installed.take(8) }
             _uiState.update {
                 it.copy(
                     hasUsagePermission = hasPerm,
                     weeklyFocusHistory = stats,
                     timeAwayStats = timeAway,
+                    mostUsedApps = mostUsed
                 )
+            }
+            if (_uiState.value.autoRecommendQuickApps && mostUsed.isNotEmpty()) {
+                val topSixIds = mostUsed.take(6).map { it.id }
+                withContext(Dispatchers.Main) {
+                    updatePinnedApps(topSixIds)
+                }
             }
         }
     }
@@ -1911,6 +1942,74 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             repository.updateSetting("root_search_enabled", granted.toString())
             onResult(granted)
+        }
+    }
+
+    fun setAutoRecommendQuickApps(enabled: Boolean) {
+        _uiState.update { it.copy(autoRecommendQuickApps = enabled) }
+        viewModelScope.launch {
+            repository.updateSetting("auto_recommend_quick_apps", enabled.toString())
+            if (enabled) {
+                applyMostUsedToQuickAccess()
+            }
+        }
+    }
+
+    fun applyMostUsedToQuickAccess() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val mostUsedPkgs = DigitalWellbeingService.getMostUsedPackageNames(app, limit = 12)
+            val installed = _uiState.value.installedApps
+            val appByPkg = installed.associateBy { it.packageName }
+            val recommended = mostUsedPkgs.mapNotNull { appByPkg[it] }
+                .ifEmpty { _uiState.value.mostUsedApps }
+                .ifEmpty { installed.take(6) }
+                .take(6)
+            if (recommended.isNotEmpty()) {
+                val ids = recommended.map { it.id }
+                withContext(Dispatchers.Main) {
+                    _uiState.update { it.copy(mostUsedApps = recommended) }
+                    updatePinnedApps(ids)
+                }
+            }
+        }
+    }
+
+    fun setFinderButtonPlacement(placement: String) {
+        _uiState.update { it.copy(finderButtonPlacement = placement) }
+        viewModelScope.launch {
+            repository.updateSetting("finder_button_placement", placement)
+        }
+    }
+
+    fun saveDirectionalPages(top: String?, left: String?, right: String?, bottom: String?) {
+        _uiState.update {
+            it.copy(
+                topPage = top,
+                leftPage = left,
+                rightPage = right,
+                bottomPage = bottom,
+                showPageManagerSheet = false
+            )
+        }
+        viewModelScope.launch {
+            repository.updateSetting("page_slot_top", top ?: "")
+            repository.updateSetting("page_slot_left", left ?: "")
+            repository.updateSetting("page_slot_right", right ?: "")
+            repository.updateSetting("page_slot_bottom", bottom ?: "")
+        }
+    }
+
+    fun navigateToPageSlot(slotKey: String?) {
+        when (slotKey) {
+            "SIX_APPS" -> navigateTo(LauncherScreen.SIX_APPS)
+            "ALL_APPS" -> requestAccessToAllApps()
+            "SEARCH" -> openSearchFromHome()
+            "RSS_FEED" -> navigateTo(LauncherScreen.RSS_FEED)
+            "TIME_AWAY" -> navigateTo(LauncherScreen.TIME_AWAY)
+            "WIDGETS" -> navigateTo(LauncherScreen.WIDGETS)
+            "HOME" -> navigateTo(LauncherScreen.HOME)
+            else -> {}
         }
     }
 

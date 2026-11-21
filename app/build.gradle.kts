@@ -22,7 +22,7 @@ android {
   compileSdk = 35
 
   defaultConfig {
-    applicationId = "com.freelauncher.app"
+    applicationId = "com.aether.launcher"
     minSdk = 24
     targetSdk = 35
     versionCode = 48

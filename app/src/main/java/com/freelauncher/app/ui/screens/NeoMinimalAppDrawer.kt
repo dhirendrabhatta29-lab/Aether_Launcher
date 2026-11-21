@@ -509,50 +509,58 @@ fun NeoMinimalAppDrawer(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (state.isSearchOnlyMode && state.searchQuery.isBlank()) {
-                        item(key = "finder_permissions_banner") {
-                            com.freelauncher.app.ui.components.LiquidGlassCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 20.dp
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        val suggestions = state.mostUsedApps
+                            .ifEmpty { state.installedApps.take(8) }
+                            .take(8)
+                        if (suggestions.isNotEmpty()) {
+                            item(key = "app_suggestions_section") {
+                                com.freelauncher.app.ui.components.LiquidGlassCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 20.dp
                                 ) {
-                                    Text(
-                                        text = "ONEUI FINDER • DEEP GLOBAL SEARCH ACCESS",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 1.1.sp
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "Search apps, contacts, files, calendar events, app shortcuts, settings & root system packages.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        if (!state.finderPermissions.allGranted) {
-                                            FilledTonalButton(
-                                                onClick = onRequestFinderPermissions,
-                                                shape = RoundedCornerShape(10.dp),
-                                                modifier = Modifier.weight(1f)
+                                        Text(
+                                            text = "APP SUGGESTIONS",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 1.1.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        suggestions.chunked(2).forEach { rowApps ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                Text("Grant All Finder Permissions", fontSize = 11.sp)
+                                                rowApps.forEach { suggestedApp ->
+                                                    Surface(
+                                                        onClick = { onLaunchApp(suggestedApp) },
+                                                        shape = RoundedCornerShape(14.dp),
+                                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = suggestedApp.label,
+                                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                if (rowApps.size == 1) {
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                }
                                             }
-                                        }
-                                        OutlinedButton(
-                                            onClick = onRequestRootAccess,
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = if (state.isRootSearchEnabled) "Root Access Active (su)" else "Enable Root Search (su)",
-                                                fontSize = 11.sp
-                                            )
                                         }
                                     }
                                 }

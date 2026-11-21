@@ -63,6 +63,7 @@ fun SixAppsView(
     onOpenRearrangePinned: () -> Unit = {},
     onClearLockFeedback: () -> Unit = {},
     onToggleUltraFocus: () -> Unit = {},
+    onAutoFillMostUsed: () -> Unit = {},
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
 ) {
     BackHandler {
@@ -481,6 +482,13 @@ fun SixAppsView(
                                             )
                                         )
                                     }
+                                }
+                                OutlinedButton(
+                                    onClick = onAutoFillMostUsed,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    Text("Auto-Fill Most Used Apps")
                                 }
                             }
                         }

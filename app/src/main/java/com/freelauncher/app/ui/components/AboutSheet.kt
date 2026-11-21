@@ -134,7 +134,7 @@ fun AboutSheet(
                             .clip(RoundedCornerShape(18.dp))
                     )
                     Text(
-                        text = "Version ${BuildConfig.VERSION_NAME}",
+                        text = "Aether Launcher • v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Medium,
                             fontSize = 15.sp
@@ -143,7 +143,7 @@ fun AboutSheet(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Minimal Android launcher focused on calm and intentional phone usage.",
+                        text = "A calm, glassmorphic Android launcher with spatial pages, Scribble Search, Nepali news feeds, and usage-aware Quick Access.",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             lineHeight = 22.sp,
                             letterSpacing = 0.2.sp
@@ -180,24 +180,24 @@ fun AboutSheet(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                         AboutActionItem(
-                            icon = Icons.Outlined.Star,
-                            title = "Rate .noma Launcher",
-                            subtitle = "Support the development with a review",
+                            icon = Icons.Outlined.Code,
+                            title = "Aether Launcher Repository",
+                            subtitle = "github.com/dhirendrabhatta29-lab/noma-Launcher-private",
                             onClick = {
                                 LauncherHaptics.playClick(context)
-                                onOpenUrl("market://details?id=com.freelauncher.app")
+                                onOpenUrl("https://github.com/dhirendrabhatta29-lab/noma-Launcher-private")
                             }
                         )
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                         AboutActionItem(
-                            icon = Icons.Outlined.Coffee,
-                            title = "Buy Me a Coffee / Donation",
-                            subtitle = "Support the project via Buy Me a Coffee",
+                            icon = Icons.Outlined.AutoAwesome,
+                            title = "Liquid Glass Inspiration",
+                            subtitle = "github.com/AurelioMo/glass-ui",
                             onClick = {
                                 LauncherHaptics.playClick(context)
-                                onOpenUrl("https://buymeacoffee.com/amalsnair535")
+                                onOpenUrl("https://github.com/AurelioMo/glass-ui")
                             }
                         )
 
@@ -205,11 +205,11 @@ fun AboutSheet(
 
                         AboutActionItem(
                             icon = Icons.Outlined.Groups,
-                            title = "Reddit Community (r/noma_launcher)",
-                            subtitle = "Join discussion, share setups & request features",
+                            title = "Upstream NOMA Launcher",
+                            subtitle = "github.com/amalsnair535/noma-Launcher",
                             onClick = {
                                 LauncherHaptics.playClick(context)
-                                onOpenUrl("https://www.reddit.com/r/noma_launcher")
+                                onOpenUrl("https://github.com/amalsnair535/noma-Launcher")
                             }
                         )
                     }

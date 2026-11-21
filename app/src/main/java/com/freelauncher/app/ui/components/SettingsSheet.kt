@@ -140,6 +140,13 @@ fun SettingsSheet(
     onRequestFinderPermissions: () -> Unit = {},
     onRequestRootAccess: () -> Unit = {},
     isRootSearchEnabled: Boolean = false,
+    forceLiquidGlassWidgets: Boolean = true,
+    onForceLiquidGlassWidgetsToggled: (Boolean) -> Unit = {},
+    finderButtonPlacement: String = "bottom_right",
+    onFinderButtonPlacementChanged: (String) -> Unit = {},
+    autoRecommendQuickApps: Boolean = false,
+    onAutoRecommendQuickAppsToggled: (Boolean) -> Unit = {},
+    onApplyMostUsedToQuickAccess: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -171,7 +178,7 @@ fun SettingsSheet(
         "focus" -> "Focus & Privacy"
         "feeds" -> "Feeds & Content"
         "backup" -> "Backup & Restore"
-        "about" -> "About NOMA"
+        "about" -> "About Aether"
         else -> "Settings"
     }
 
@@ -314,7 +321,7 @@ fun SettingsSheet(
                             Triple("feeds", "feeds & content", "RSS news feeds, feeds manager, & content settings"),
                             Triple("backup", "backup & restore", "Export or import launcher setup & layout JSON"),
                             Triple("onboarding", "onboarding & gesture guide", "Spatial navigation map & gesture control tips"),
-                            Triple("about", "about noma", "App version, credits, donation, & feedback")
+                            Triple("about", "about aether", "App version, repository & credits")
                         )
 
                         val filteredCategories = if (searchQuery.isNotBlank()) {
@@ -699,6 +706,84 @@ fun SettingsSheet(
                 if (selectedCategory == "layout") {
                     item(key = "page_home_screen") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            MetroSectionHeader(title = "GLASS-UI WIDGET ENGINE")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onForceLiquidGlassWidgetsToggled(!forceLiquidGlassWidgets)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Force Glass on All Widgets", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Wrap all installed app widgets in the liquid glass container", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = forceLiquidGlassWidgets,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onForceLiquidGlassWidgetsToggled(it)
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Text("Widget Glass Preset", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        LiquidGlassPreset.entries.forEach { preset ->
+                                            FilterChip(
+                                                selected = liquidGlassPreset == preset,
+                                                onClick = { onLiquidGlassPresetChanged(preset) },
+                                                label = { Text(preset.displayName) },
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            MetroSectionHeader(title = "HOME FINDER PILL PLACEMENT")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = "Choose where the iOS-style Search pill sits on your Home screen",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    val placements = listOf(
+                                        "bottom_right" to "Bottom Right",
+                                        "bottom_center" to "Bottom Middle",
+                                        "bottom_left" to "Bottom Left"
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        placements.forEach { (key, label) ->
+                                            FilterChip(
+                                                selected = finderButtonPlacement == key,
+                                                onClick = { onFinderButtonPlacementChanged(key) },
+                                                label = { Text(label) },
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             MetroSectionHeader(title = "HOME CLOCK STYLE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -991,6 +1076,45 @@ fun SettingsSheet(
                                             }
                                         )
                                     }
+                                }
+                            }
+
+                            MetroSectionHeader(title = "QUICK ACCESS RECOMMENDATIONS")
+                            MaterialYouCard {
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoRecommendQuickAppsToggled(!autoRecommendQuickApps)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Auto-Recommend Most Used Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Automatically populate Quick Access (6 Apps) with your most used apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = autoRecommendQuickApps,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoRecommendQuickAppsToggled(it)
+                                            }
+                                        )
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    MetroActionRowItem(
+                                        icon = Icons.Outlined.AutoAwesome,
+                                        title = "Fill Quick Access with Most Used Now",
+                                        subtitle = "Set the top 6 most-used apps right away",
+                                        onClick = {
+                                            onApplyMostUsedToQuickAccess()
+                                            android.widget.Toast.makeText(context, "Quick Access updated from most-used apps", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
                                 }
                             }
 
@@ -1474,7 +1598,7 @@ fun SettingsSheet(
                                         modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
                                     )
                                     Text(
-                                        text = "NOMA Launcher",
+                                        text = "Aether Launcher",
                                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.combinedClickable(
@@ -1489,13 +1613,13 @@ fun SettingsSheet(
                                         )
                                     )
                                     Text(
-                                        text = "Version ${BuildConfig.VERSION_NAME} • Minimalist, focused, intelligent",
+                                        text = "Version ${BuildConfig.VERSION_NAME} • com.aether.launcher",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.secondary,
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = "Minimal Android launcher focused on calm and intentional phone usage.",
+                                        text = "A calm, glassmorphic Android launcher with spatial pages, Scribble Search, Nepali news feeds, and usage-aware Quick Access.",
                                         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center,
@@ -1504,74 +1628,32 @@ fun SettingsSheet(
                                 }
                             }
 
-                            MetroSectionHeader(title = "SUPPORT & COMMUNITY")
+                            MetroSectionHeader(title = "REPOSITORY & CREDITS")
                             MaterialYouCard {
                                 Column {
                                     MetroActionRowItem(
-                                        icon = Icons.Outlined.Star,
-                                        title = "Rate NOMA Launcher",
-                                        subtitle = "Support the project with a Play Store review",
-                                        onClick = { openUrl("market://details?id=com.freelauncher.app") }
+                                        icon = Icons.Outlined.Code,
+                                        title = "Aether Launcher Repository",
+                                        subtitle = "github.com/dhirendrabhatta29-lab/noma-Launcher-private",
+                                        onClick = { openUrl("https://github.com/dhirendrabhatta29-lab/noma-Launcher-private") }
                                     )
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
 
                                     MetroActionRowItem(
-                                        icon = Icons.Outlined.Coffee,
-                                        title = "Buy Me a Coffee / Donation",
-                                        subtitle = "Support independent development via Buy Me a Coffee",
-                                        onClick = { openUrl("https://buymeacoffee.com/amalsnair535") }
+                                        icon = Icons.Outlined.AutoAwesome,
+                                        title = "Liquid Glass Inspiration",
+                                        subtitle = "github.com/AurelioMo/glass-ui",
+                                        onClick = { openUrl("https://github.com/AurelioMo/glass-ui") }
                                     )
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
 
                                     MetroActionRowItem(
                                         icon = Icons.Outlined.Groups,
-                                        title = "Reddit Community (r/noma_launcher)",
-                                        subtitle = "Join discussion, share setups & request features",
-                                        onClick = { openUrl("https://www.reddit.com/r/noma_launcher") }
-                                    )
-                                }
-                            }
-
-                            MetroSectionHeader(title = "LEGAL & OPEN SOURCE")
-                            MaterialYouCard {
-                                Column {
-                                    MetroActionRowItem(
-                                        icon = Icons.AutoMirrored.Outlined.Article,
-                                        title = "Privacy Policy",
-                                        subtitle = "Our commitment to your data",
-                                        onClick = { openUrl("https://raw.githubusercontent.com/amalsnair535/free-launcher/main/privacy_policy.md") }
-                                    )
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
-
-                                    MetroActionRowItem(
-                                        icon = Icons.Outlined.Code,
-                                        title = "Open Source Libraries",
-                                        subtitle = "Check out software licenses on GitHub",
-                                        onClick = { openUrl("https://github.com/amalsnair535/free-launcher") }
-                                    )
-                                }
-                            }
-
-                            MetroSectionHeader(title = "FEEDBACK & BUG REPORTS")
-                            MaterialYouCard {
-                                Column {
-                                    MetroActionRowItem(
-                                        icon = Icons.Outlined.BugReport,
-                                        title = "Report a Bug",
-                                        subtitle = "Tell us what's broken",
-                                        onClick = { openUrl("mailto:amalsnair535@gmail.com?subject=.noma%20Bug%20Report") }
-                                    )
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
-
-                                    MetroActionRowItem(
-                                        icon = Icons.Outlined.Lightbulb,
-                                        title = "Suggest a Feature",
-                                        subtitle = "What should we build next?",
-                                        onClick = { openUrl("mailto:amalsnair535@gmail.com?subject=.noma%20Feature%20Suggestion") }
+                                        title = "Upstream NOMA Launcher",
+                                        subtitle = "github.com/amalsnair535/noma-Launcher",
+                                        onClick = { openUrl("https://github.com/amalsnair535/noma-Launcher") }
                                     )
                                 }
                             }
@@ -1584,7 +1666,7 @@ fun SettingsSheet(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "Built with ❤️ in India",
+                                    text = "Aether Launcher • Crafted by Dhirendra Bhatta",
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontWeight = FontWeight.Medium,
                                         fontSize = 13.sp
