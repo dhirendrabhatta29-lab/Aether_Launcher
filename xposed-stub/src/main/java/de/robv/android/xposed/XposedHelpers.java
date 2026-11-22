@@ -5,7 +5,7 @@ public final class XposedHelpers {
         return null;
     }
 
-    public static Object findAndHookMethod(
+    public static XC_MethodHook.Unhook findAndHookMethod(
         Class<?> clazz,
         String methodName,
         Object... parameterTypesAndCallback
