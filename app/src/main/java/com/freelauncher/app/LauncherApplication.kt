@@ -8,7 +8,7 @@ class LauncherApplication : Application() {
 
     companion object {
         private const val TAG = "LauncherApplication"
-        private const val CRASH_PREFS = "noma_crash_diag"
+        private const val CRASH_PREFS = "aether_crash_diag"
         private const val KEY_LAST_CRASH = "last_crash_trace"
 
         fun getLastCrashTrace(context: Context): String? {

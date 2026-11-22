@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -115,6 +116,7 @@ fun NeoMinimalAppDrawer(
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit = {},
     onExitSearchOnlyMode: () -> Unit = {},
+    onOpenCategoryManager: () -> Unit = {},
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
     onRequestFinderPermissions: () -> Unit = {},
     onRequestRootAccess: () -> Unit = {}
@@ -237,6 +239,18 @@ fun NeoMinimalAppDrawer(
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val isImeVisible = imeBottomPx > 0
     var wasImeVisible by remember { mutableStateOf(false) }
+
+    // 60Hz while typing in search, 120Hz while browsing/scrolling apps
+    val drawerView = androidx.compose.ui.platform.LocalView.current
+    val drawerWindow = (context as? android.app.Activity)?.window
+    SideEffect {
+        val tier = if (isImeVisible) {
+            com.freelauncher.app.ui.util.RefreshTier.TYPING_SCRIBBLE_60
+        } else {
+            com.freelauncher.app.ui.util.RefreshTier.SCROLL_NAV_120
+        }
+        com.freelauncher.app.ui.util.DisplayRefreshController.applyTier(drawerWindow, drawerView, tier)
+    }
 
     // When keyboard is hidden while in search-only mode with blank query, reveal All Apps
     LaunchedEffect(isImeVisible) {
@@ -431,34 +445,58 @@ fun NeoMinimalAppDrawer(
                         )
                     }
 
-                    Surface(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            onOpenSettings()
-                        },
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.8.dp,
-                            Color.White.copy(alpha = 0.22f)
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Surface(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                onOpenCategoryManager()
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.8.dp,
+                                Color.White.copy(alpha = 0.22f)
+                            )
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Aether Settings",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(16.dp)
-                            )
                             Text(
-                                text = "Settings",
+                                text = "Categories",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                             )
+                        }
+                        Surface(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                onOpenSettings()
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.8.dp,
+                                Color.White.copy(alpha = 0.22f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = "Aether Settings",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Settings",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
                         }
                     }
                 }
@@ -483,6 +521,8 @@ fun NeoMinimalAppDrawer(
 
                     val listState = rememberLazyListState()
                     TrackScrollHaptics(listState)
+                    val sliderScope = rememberCoroutineScope()
+                    var activeAlphaBubble by remember { mutableStateOf<Char?>(null) }
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (pageApps.isEmpty()) {
@@ -502,7 +542,11 @@ fun NeoMinimalAppDrawer(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalFadingEdge(topFadeHeight = 44.dp, bottomFadeHeight = 70.dp),
-                                contentPadding = PaddingValues(top = 12.dp, bottom = 85.dp),
+                                contentPadding = PaddingValues(
+                                    top = 12.dp,
+                                    bottom = 85.dp,
+                                    end = if (state.enableNiagaraAlphabetSlider) 28.dp else 0.dp
+                                ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
@@ -569,6 +613,109 @@ fun NeoMinimalAppDrawer(
                                                 color = MaterialTheme.colorScheme.onBackground,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Niagara-Style Right-Side Alphabet Quick-Scroll Rail
+                            if (state.enableNiagaraAlphabetSlider && pageApps.size > 6) {
+                                val letters = remember(pageApps) {
+                                    pageApps.map { it.label.firstOrNull()?.uppercaseChar() ?: '#' }
+                                        .distinct()
+                                }
+                                var railHeightPx by remember { mutableFloatStateOf(1f) }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 4.dp, top = 24.dp, bottom = 92.dp)
+                                        .width(26.dp)
+                                        .fillMaxHeight()
+                                        .onSizeChanged { railHeightPx = it.height.toFloat().coerceAtLeast(1f) }
+                                        .pointerInput(letters, pageApps) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    val pointerId = down.id
+                                                    var lastLetter: Char? = null
+                                                    fun jumpToY(y: Float) {
+                                                        val fraction = (y / railHeightPx).coerceIn(0f, 0.999f)
+                                                        val idx = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                                                        val ch = letters[idx]
+                                                        if (ch != lastLetter) {
+                                                            lastLetter = ch
+                                                            activeAlphaBubble = ch
+                                                            LauncherHaptics.playTick(context)
+                                                            val appIndex = pageApps.indexOfFirst {
+                                                                (it.label.firstOrNull()?.uppercaseChar() ?: '#') == ch
+                                                            }
+                                                            if (appIndex >= 0) {
+                                                                sliderScope.launch {
+                                                                    listState.scrollToItem(appIndex)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    jumpToY(down.position.y)
+                                                    while (true) {
+                                                        val ev = awaitPointerEvent()
+                                                        val chg = ev.changes.find { it.id == pointerId } ?: break
+                                                        if (chg.pressed) {
+                                                            chg.consume()
+                                                            jumpToY(chg.position.y)
+                                                        } else {
+                                                            activeAlphaBubble = null
+                                                            break
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxHeight(),
+                                        verticalArrangement = Arrangement.SpaceEvenly,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        letters.forEach { ch ->
+                                            val isHighlighted = activeAlphaBubble == ch
+                                            Text(
+                                                text = ch.toString(),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = if (isHighlighted) 13.sp else 10.sp,
+                                                    fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (isHighlighted) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Floating Liquid Glass Letter Preview Bubble while dragging
+                                val bubbleChar = activeAlphaBubble
+                                if (bubbleChar != null) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                        ),
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(64.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = bubbleChar.toString(),
+                                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = Color.White
                                             )
                                         }
                                     }

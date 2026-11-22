@@ -74,7 +74,8 @@ fun AllAppsScreen(
     onRequestFinderPermissions: () -> Unit = {},
     onRequestRootAccess: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onExitSearchOnlyMode: () -> Unit = {}
+    onExitSearchOnlyMode: () -> Unit = {},
+    onOpenCategoryManager: () -> Unit = {}
 ) {
     NeoMinimalAppDrawer(
         state = state,
@@ -87,7 +88,8 @@ fun AllAppsScreen(
         onRequestFinderPermissions = onRequestFinderPermissions,
         onRequestRootAccess = onRequestRootAccess,
         onOpenSettings = onOpenSettings,
-        onExitSearchOnlyMode = onExitSearchOnlyMode
+        onExitSearchOnlyMode = onExitSearchOnlyMode,
+        onOpenCategoryManager = onOpenCategoryManager
     )
 }
 

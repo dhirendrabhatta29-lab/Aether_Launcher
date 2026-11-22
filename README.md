@@ -1,122 +1,73 @@
-                                                             noma launcher
+<div align="center">
 
+# Aether Launcher `v6.0`
 
+**Calm Glass. Spatial Speed. Zero Noise.**
 
-<img width="200" height="200" alt="1790754880178" src="https://github.com/user-attachments/assets/bea14944-77ec-4613-8547-17295175cd4f" />
+A modern, glassmorphic Android home launcher engineered with Jetpack Compose, Material 3 Expressive spring physics, hardware GPU Live Blur, Linux ricing themes, Nepali & global RSS native reader, Apple Pencil–inspired Scribble Search, and Gemini AI.
 
+[![Platform](https://img.shields.io/badge/Android-12%2B%20(API%2031--35)-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+[![Version](https://img.shields.io/badge/Release-v6.0-7CACF8)](https://github.com/dhirendrabhatta29-lab/noma-Launcher-private/releases)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 
-
-
-
-
-1. 🕒 Minimalist Home Screen & Interactive Clock Canvas
-•
-Draggable & Moveable Clock Card: Long-press the clock to enter Clock Edit Mode. Touch and drag the clock card anywhere on screen to place it freely.
-•
-Clock Resizing & Scaling: Adjust clock size seamlessly using an interactive slider (60% to 160%) or quick-preset chips.
-•
-Multiple Minimalist Clock Styles: Horizontal swipe carousel to choose between styles including Large Digital, Minimalist Sans, Monospace, Serene Analog, Word Clock, Atmospheric Glow, and Retro LED.
-•
-Contextual Greetings & Date: Displays time-of-day greetings (Good Morning, Good Afternoon, Good Evening, Night Focus) or your own custom greeting text.
-•
-Gesture Affordances: Minimal left and right edge hint bars indicating available swipe directions.
-
-<img width="1536" height="2752" alt="Gemini_Generated_Image_bsikpgbsikpgbsik" src="https://github.com/user-attachments/assets/81f4d157-ff46-47ee-87fb-d1f70bfcf3da" />
-
-
-2. ⚡ Distraction-Free Quick Access (Six Apps View)
-•
-1-to-6 Quick Access Slots: Add up to 6 essential apps for instant distraction-free access.
-•
-Custom Monograms: Minimalist 1–2 letter monograms with frosted glass borders for each app.
-•
-Triple-Tap UltraFocus Lock: Lock the launcher into UltraFocus Mode / Pinned-Only Mode. Triple-tap anywhere on the screen to toggle lock/unlock with haptic feedback and feedback toasts.
-•
-UltraFocus Pomodoro Sessions: Run timed focus sessions with active countdown timer badges.
-•
-Multi-App Pinning Selector: Dialog to pick and reorder quick-slot apps effortlessly.
-
-<img width="1536" height="2752" alt="Gemini_Generated_Image_s8q4oas8q4oas8q4" src="https://github.com/user-attachments/assets/7a39cec4-532d-458a-b673-595000cc0c25" />
-
-
-3. 📊 Time Away & Digital Wellbeing Dashboard (New)
-•
-Waking Hours Intelligence: Calculates phone-free time and break metrics specifically during active waking hours (7:00 AM – 11:00 PM), ignoring sleeping time.
-•
-Phone-Free Today: Real-time total offline focus time reclaimed today.
-•
-Current Break & Longest Break: Tracks continuous screen-off duration in real-time since your last screen lock and your longest daytime break.
-•
-Total Weekly Reclaimed Time: Total accumulated offline hours across the last 7 days.
-•
-Weekly Overview Chart: 7-day progress bars showing exact phone-free hours per day.
-•
-Recent Longest Breaks History: Historical record of top screen-off break intervals.
-•
-Privacy & Usage Access: Integrated with Android UsageStatsManager with an inline permission grant banner and settings shortcut.
-
-<img width="1536" height="2752" alt="Gemini_Generated_Image_f96nskf96nskf96n" src="https://github.com/user-attachments/assets/48634f9a-21d5-44d8-b31d-710e5097471a" />
-
-
-4. 🔍 Universal Search & All Apps Drawer
-•
-Universal Deep Search: Real-time search indexing installed apps, device contacts, system settings, SMS messages, YouTube, and Web search in one unified view.
-•
-Custom Categories: Categorize apps into Communication, Media, Work, Tools, or your own custom categories.
-•
-Category Manager: Create, rename, reorder, delete, and toggle visibility for app categories.
-•
-Biometric / Fingerprint Security: Lock the All Apps drawer behind Biometric/Fingerprint or device passcode authentication.
-
-<img width="1536" height="2752" alt="Gemini_Generated_Image_6krhh36krhh36krh" src="https://github.com/user-attachments/assets/919fa840-cec4-45df-b991-ac3711a58203" />
-
-
-5. 📰 Distraction-Free RSS News Feed
-•
-Integrated News Reader: Swipe left from Home or Six Apps to read clean, ad-free RSS news articles.
-•
-Feed Manager: Add custom RSS feeds, toggle sources, manual refresh, and open links directly in your default browser.
-
-<img width="1536" height="2752" alt="Gemini_Generated_Image_czbkcczbkcczbkcc" src="https://github.com/user-attachments/assets/237d80e4-6d42-45cd-a7a0-76efec57b41c" />
-
-
-6. 🎨 Atmospheric Themes & Custom Wallpapers
-•
-OLED Black & Material 3 Themes: True black OLED themes, frosted glass translucency, dark & light themes.
-•
-Atmospheric Gradient Creator: Design your own multi-color atmospheric gradient wallpapers.
-•
-Custom Gallery Wallpapers: Choose any custom image from your gallery with an adjustable wallpaper dimming/scrim slider for crisp text contrast.
-
-<img width="1536" height="2752" alt="Gemini_Generated_Image_vzzvhpvzzvhpvzzv" src="https://github.com/user-attachments/assets/12580151-0e10-4d12-b5e0-a752015dbfd3" />
-<img width="1536" height="2752" alt="Gemini_Generated_Image_ruai9bruai9bruai" src="https://github.com/user-attachments/assets/b770b2b7-7db3-493a-9169-c98542ed4bff" />
-
-
-7. 🚀 Performance & Smooth Gestures
-•
-Uniform Spatial Navigation: 300ms FastOutSlowInEasing slide transitions across all 4 directional axes (Left: Time Away, Right: RSS Feed, Down/Up: Six Apps & All Apps).
-•
-High Refresh Rate Optimized: Configured for 120Hz/144Hz high refresh rate display panels.
-•
-Google Play Compliant: Complies with Android 15/16 target SDK standards and Google Play Home Launcher policies.
+</div>
 
 ---
 
-## 🛠 Technical Architecture (For Developers)
+## Visual Atmospheres & Design Language
 
-### Data Architecture
-The app follows a modern MVVM architecture using Jetpack Compose for the UI layer.
+Aether pairs native static & live system wallpapers with hardware-accelerated GPU Live Blur and curated generated atmospheres:
 
-- **Storage**: Local-only persistence using **Room Database**. All user data (notes, feeds, focus sessions) is stored in `LauncherDatabase`.
-- **Repository Pattern**: `LauncherRepository` acts as the single source of truth, abstracting database operations and system-level queries (like fetching installed apps).
-- **State Management**: `LauncherViewModel` manages the UI state using Kotlin **StateFlow**. The `LauncherUiState` data class represents the entire state of the active screen.
-- **Logging**: Uses **Timber** for structured logging. Logs are automatically disabled in production builds.
+| **Deep Indigo** | **Aurora Emerald** | **Midnight Rose** | **Nord Frost** |
+| :---: | :---: | :---: | :---: |
+| ![Deep Indigo](https://placehold.co/320x180/1E1B4B/8AB4F8?text=Deep+Indigo+Atmosphere) | ![Aurora Emerald](https://placehold.co/320x180/064E3B/6EE7B7?text=Aurora+Emerald+Atmosphere) | ![Midnight Rose](https://placehold.co/320x180/4C0519/FDA4AF?text=Midnight+Rose+Atmosphere) | ![Nord Frost](https://placehold.co/320x180/2E3440/88C0D0?text=Nord+Frost+Theme) |
 
-### Key Services
-- **`DigitalWellbeingService`**: Interfaces with Android's `UsageStatsManager` to calculate focus scores and phone-free time. It uses a single-pass event processing model for performance.
-- **`UniversalSearchManager`**: Performs deep searches across apps, contacts, SMS, and system settings. All search operations are executed locally on-device.
-- **`DateTimeUtils`**: Centralized utility for thread-safe and consistent date/time formatting across the UI.
+---
 
-### Development Setup
-- **Environment Variables**: The app uses `secrets-gradle-plugin`. Copy `.env.example` to `.env` and provide your own API keys (e.g., Gemini).
-- **Dependencies**: Managed via Version Catalogs (`gradle/libs.versions.toml`).
+## Core Features
+
+### 1. Spatial 2D Page Manager & Material 3 Spring Navigation
+- Arrange **Home** at the center with customizable **Top, Left, Right, and Bottom** spatial slots (`All Apps`, `Quick Access`, `Search`, `News Feed`, `Time Away`, `Widgets`).
+- Balanced Pixel-style Material 3 spring physics (`dampingRatio = 0.78f`, `stiffness = 360f`) across all page transitions and overlays.
+- Swipe Home or press the system Home button from anywhere to return cleanly to Home.
+
+### 2. Hardware GPU Live Blur & Liquid Glass Engine
+- Native static and live system wallpaper compositing with zero frame trailing.
+- Hardware GPU RenderEffect + SurfaceFlinger Live Blur behind **News Feed**, **Widgets**, **Time Away**, **All Apps**, and the **Home Long-Press Action Menu**.
+- Real-time OneUI-inspired split pulldown gesture from the top zone: swipe down on the left for **Notifications** and on the right for **Control Centre**, with adjustable horizontal and vertical thresholds.
+
+### 3. Linux Ricing Themes & Atmosphere Creator
+- Built-in Linux ricing palettes: **Catppuccin Mocha**, **Catppuccin Macchiato**, **Nord Frost**, **Tokyo Night**, **Gruvbox Dark**, **Rosé Pine**, **Dracula**, **Everforest Dark**, **Material You**, **OLED Black**, and **Liquid Glassmorphism**.
+- **Atmosphere Creator**: Generates color theming/tint without overwriting your wallpaper (with an optional toggle to apply the generated gradient as wallpaper).
+
+### 4. Apple Pencil–Inspired Scribble Search
+- Draw directly on the Home Screen with smooth, dot-free Bezier strokes, brush presets, and smart swipe filtering.
+- **Auto-Launch Sole Match**: Instantly opens the app the moment only one match remains.
+
+### 5. Resizable Grid Home Widgets & Gemini AI Widget Creator
+- Place Android widgets directly on your Home Screen in a **4×4 resizable grid**; long-press any widget on Home or the Widgets page to resize, pin/unpin, or remove.
+- **Gemini AI Widget Creator & Literary Greetings**: Enter your Gemini API key (with live green/red verification) to generate lightweight native Liquid Glass widgets and daily literary words/quotes from classic writers.
+
+### 6. Battery-Efficient Native Feed Reader & Niagara Quick-Scroll
+- Curated Nepali & global RSS feeds (*OnlineKhabar*, *eKantipur*, *NY Times*, and more) with a distraction-free **Native Feed Reader** and lazy foreground caching (zero background wakelocks).
+- **Niagara-Style Right-Side A–Z Slider** (toggleable) + full **App Category Editor** right from the App Drawer.
+- **Adaptive LTPO Refresh Rate (Galaxy S23)**: Automatically scales to **24Hz** when idling on Home, **60Hz** while typing/scribbling, and **120Hz** while scrolling or navigating.
+
+---
+
+## Credits & Attribution
+
+- **Dhirendra Bhatta** ([@dhirendrabhatta29-lab](https://github.com/dhirendrabhatta29-lab)) — Project Creator, Design Direction & Product Maintainer of **Aether Launcher**.
+- **Antigravity (Google DeepMind)** — AI Engineering, Architecture, UI/UX Redesign, Live Blur Engine, Gemini AI Integration & Build Co-Creator.
+- **AurelioMo** ([AurelioMo/glass-ui](https://github.com/AurelioMo/glass-ui)) — Liquid Glass & Glassmorphism design inspiration.
+- **Amal S Nair** ([amalsnair535/noma-Launcher](https://github.com/amalsnair535/noma-Launcher)) — Original open-source minimalist launcher foundation.
+
+---
+
+## Building from Source
+
+```bash
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+```
+
+APK releases are published directly in [GitHub Releases](https://github.com/dhirendrabhatta29-lab/noma-Launcher-private/releases).

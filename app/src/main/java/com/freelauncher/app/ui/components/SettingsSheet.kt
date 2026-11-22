@@ -165,6 +165,8 @@ fun SettingsSheet(
     onGeminiApiKeyChanged: (String) -> Unit = {},
     onVerifyGeminiKey: () -> Unit = {},
     onOpenAiWidgetCreator: () -> Unit = {},
+    enableNiagaraAlphabetSlider: Boolean = true,
+    onEnableNiagaraAlphabetSliderToggled: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1275,6 +1277,45 @@ fun SettingsSheet(
                                             }
                                         )
                                     }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Niagara-Style Right-Side Alphabet Slider
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableNiagaraAlphabetSliderToggled(!enableNiagaraAlphabetSlider)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Niagara Alphabet Quick-Scroll Slider", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Show A–Z quick-scroll rail on the right edge of All Apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = enableNiagaraAlphabetSlider,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableNiagaraAlphabetSliderToggled(it)
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    MetroActionRowItem(
+                                        icon = Icons.Outlined.Category,
+                                        title = "Edit App Categories",
+                                        subtitle = "Create, rename, reorder & assign apps to categories",
+                                        onClick = {
+                                            onDismiss()
+                                            onOpenCategoryManager()
+                                        }
+                                    )
                                 }
                             }
 

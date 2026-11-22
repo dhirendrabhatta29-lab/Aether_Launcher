@@ -55,7 +55,7 @@ fun OnboardingSheet(
                 ) {
                     Column {
                         Text(
-                            text = "Welcome to .noma",
+                            text = "Welcome to Aether",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp
@@ -63,7 +63,7 @@ fun OnboardingSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Your phone, minus the noise",
+                            text = "Calm glass, zero noise",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -115,7 +115,7 @@ fun OnboardingSheet(
                         }
 
                         Text(
-                            text = "To replace your stock launcher and use .noma as your home screen, set it as default in Android settings.",
+                            text = "To replace your stock launcher and use Aether as your home screen, set it as default in Android settings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -139,7 +139,7 @@ fun OnboardingSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Set .noma as Default",
+                                text = "Set Aether as Default",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                             )
                         }

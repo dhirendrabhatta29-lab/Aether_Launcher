@@ -218,34 +218,55 @@ fun HomeScreen(
     var pulldownLabel by remember { mutableStateOf("") }
     var showHomeLongPressMenu by remember { mutableStateOf(false) }
 
-    LaunchedEffect(showHomeLongPressMenu) {
-        onHomeMenuBlurChanged(showHomeLongPressMenu)
+    val animatedPulldown by animateFloatAsState(
+        targetValue = pulldownProgress,
+        animationSpec = spring(
+            dampingRatio = 0.85f,
+            stiffness = 320f
+        ),
+        label = "home_pulldown_progress"
+    )
+
+    val homeMenuBlurDp by animateDpAsState(
+        targetValue = when {
+            showHomeLongPressMenu -> 22.dp
+            animatedPulldown > 0.01f -> (animatedPulldown * 24f).dp
+            else -> 0.dp
+        },
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 340f),
+        label = "home_menu_blur"
+    )
+
+    LaunchedEffect(showHomeLongPressMenu, animatedPulldown > 0.05f) {
+        onHomeMenuBlurChanged(showHomeLongPressMenu || animatedPulldown > 0.05f)
     }
     DisposableEffect(Unit) {
         onDispose { onHomeMenuBlurChanged(false) }
     }
 
-    val homeMenuBlurDp by animateDpAsState(
-        targetValue = if (showHomeLongPressMenu) 22.dp else 0.dp,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-        label = "home_menu_blur"
-    )
-
-    // Adaptive LTPO Refresh Rate for Samsung Galaxy S23 (ramps to 120Hz during active touch/scribble,
-    // yields to system LTPO 48Hz when idle to preserve battery)
-    val isInteracting = scribbleState.isDrawing || scribbleState.isActive || pulldownProgress > 0.01f || isEditMode
-    SideEffect {
-        if (android.os.Build.VERSION.SDK_INT >= 35) {
-            try {
-                currentView.requestedFrameRate = if (isInteracting) 120f else Float.NaN
-            } catch (_: Exception) {}
-        }
+    // Adaptive LTPO Refresh Rate for Samsung Galaxy S23:
+    // 24Hz when idling on Home clock, 60Hz when scribbling/typing, 120Hz when pulling shade or editing
+    val activityWindow = (context as? android.app.Activity)?.window
+    val desiredTier = when {
+        animatedPulldown > 0.01f || isEditMode || showHomeLongPressMenu ->
+            com.freelauncher.app.ui.util.RefreshTier.SCROLL_NAV_120
+        scribbleState.isDrawing || scribbleState.isActive ->
+            com.freelauncher.app.ui.util.RefreshTier.TYPING_SCRIBBLE_60
+        else ->
+            com.freelauncher.app.ui.util.RefreshTier.IDLE_24
     }
+    SideEffect {
+        com.freelauncher.app.ui.util.DisplayRefreshController.applyTier(activityWindow, currentView, desiredTier)
+    }
+
+    val homeContentScale = (1f - animatedPulldown * 0.045f).coerceIn(0.94f, 1f)
+    val homeContentAlpha = (1f - animatedPulldown * 0.42f).coerceIn(0.55f, 1f)
 
     Box(modifier = modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .scale(homeContentScale)
             .then(if (homeMenuBlurDp > 0.5.dp) Modifier.blur(homeMenuBlurDp) else Modifier)
             .displayCutoutPadding()
             .navigationBarsPadding()
@@ -1281,15 +1302,7 @@ fun HomeScreen(
             )
         }
 
-        // Smooth Glass-UI Real-Time Pulldown Indicator (ColorOS / glass-ui style)
-        val animatedPulldown by animateFloatAsState(
-            targetValue = pulldownProgress,
-            animationSpec = spring(
-                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
-            ),
-            label = "glass_pulldown"
-        )
+        // Smooth OneUI-Inspired Pulldown Indicator (rendered crisp inside outer root)
         if (animatedPulldown > 0.02f) {
             Box(
                 modifier = Modifier
@@ -1299,16 +1312,16 @@ fun HomeScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFF10141E).copy(alpha = (0.55f + 0.30f * animatedPulldown).coerceAtMost(0.88f)),
+                    color = Color(0xFF182030).copy(alpha = (0.45f + 0.35f * animatedPulldown).coerceAtMost(0.85f)),
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        Color.White.copy(alpha = 0.24f * animatedPulldown)
+                        Color.White.copy(alpha = 0.28f * animatedPulldown)
                     )
                 ) {
                     Text(
                         text = pulldownLabel,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White.copy(alpha = (0.6f + 0.4f * animatedPulldown).coerceAtMost(1f)),
+                        color = Color.White.copy(alpha = (0.65f + 0.35f * animatedPulldown).coerceAtMost(1f)),
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
                     )
                 }

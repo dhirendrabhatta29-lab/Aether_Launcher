@@ -192,7 +192,7 @@ abstract class LauncherDatabase : RoomDatabase() {
                                     LauncherSettingEntity("theme_style", "oled_black")
                                 )
                                 database.settingDao().setSetting(
-                                    LauncherSettingEntity("wallpaper_id", "paper_craft_sunset")
+                                    LauncherSettingEntity("wallpaper_id", "system_wallpaper")
                                 )
                                 database.settingDao().setSetting(
                                     LauncherSettingEntity("show_monograms", "true")

@@ -382,19 +382,73 @@ class MainActivity : FragmentActivity() {
             val shouldBlurBackground = isHomeMenuBlurActive ||
                 (state.frostedSectionBackgrounds && state.currentScreen != LauncherScreen.HOME)
             val targetBlurPx = when {
-                isHomeMenuBlurActive -> 64
-                shouldBlurBackground -> (22 + state.frostIntensity * 58).toInt().coerceIn(12, 90)
+                isHomeMenuBlurActive -> 72
+                shouldBlurBackground -> (28 + state.frostIntensity * 62).toInt().coerceIn(18, 96)
                 else -> 0
             }
             val composeWallpaperBlurDp by androidx.compose.animation.core.animateDpAsState(
-                targetValue = if (targetBlurPx > 0) (targetBlurPx / 3f).dp else 0.dp,
-                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                targetValue = if (targetBlurPx > 0) (targetBlurPx / 2.6f).dp else 0.dp,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = 0.85f,
+                    stiffness = 340f
+                ),
                 label = "wallpaper_live_blur"
             )
+            val blurredOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (shouldBlurBackground) 1f else 0f,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = 0.88f,
+                    stiffness = 320f
+                ),
+                label = "blurred_overlay_alpha"
+            )
 
-            // Completely Rewritten Hardware GPU Live Blur Engine (Android 12–15 SurfaceFlinger)
+            // Cached System Wallpaper bitmap for guaranteed GPU RenderEffect blur on OneUI/Android 12+
+            // (used ONLY as a blurred backdrop when opening News Feed, Widgets, All Apps, or Home Menu;
+            // on Home Screen the native live/static system wallpaper shines through untouched!)
+            val cachedSystemWallpaperBmp by remember(isSystemWallpaper) {
+                derivedStateOf {
+                    if (!isSystemWallpaper) null
+                    else {
+                        try {
+                            val wm = android.app.WallpaperManager.getInstance(context)
+                            val drawable = try { wm.drawable } catch (_: SecurityException) { null }
+                                ?: try { wm.peekDrawable() } catch (_: Throwable) { null }
+                            drawable?.let { d ->
+                                if (d is android.graphics.drawable.BitmapDrawable && d.bitmap != null) {
+                                    d.bitmap.asImageBitmap()
+                                } else {
+                                    val w = d.intrinsicWidth.coerceIn(64, 720)
+                                    val h = d.intrinsicHeight.coerceIn(64, 1280)
+                                    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                                    val canvas = android.graphics.Canvas(bmp)
+                                    d.setBounds(0, 0, canvas.width, canvas.height)
+                                    d.draw(canvas)
+                                    bmp.asImageBitmap()
+                                }
+                            }
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
+                }
+            }
+
+            // Hardware GPU Live Blur for Live Wallpapers + non-Home screens
             LaunchedEffect(targetBlurPx) {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, targetBlurPx)
+            }
+
+            // Adaptive 120Hz LTPO Refresh Rate on scrolling/navigating screens
+            val rootView = androidx.compose.ui.platform.LocalView.current
+            LaunchedEffect(state.currentScreen) {
+                if (state.currentScreen != LauncherScreen.HOME && state.currentScreen != LauncherScreen.ALL_APPS) {
+                    com.freelauncher.app.ui.util.DisplayRefreshController.applyTier(
+                        window,
+                        rootView,
+                        com.freelauncher.app.ui.util.RefreshTier.SCROLL_NAV_120
+                    )
+                }
             }
 
             // Refresh daily Gemini AI literary greeting if enabled
@@ -472,7 +526,35 @@ class MainActivity : FragmentActivity() {
                         Modifier.fillMaxSize()
                     }
                     if (isSystemWallpaper) {
-                        // Native live & static system wallpaper shines directly through the translucent window
+                        // Native live & static system wallpaper shines directly through on Home;
+                        // when blur is active on News Feed / Widgets / All Apps / Long-press Menu,
+                        // crossfade a real GPU RenderEffect-blurred backdrop + luminous OneUI frost!
+                        val sysBmp = cachedSystemWallpaperBmp
+                        if (sysBmp != null && blurredOverlayAlpha > 0.01f) {
+                            androidx.compose.foundation.Image(
+                                bitmap = sysBmp,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                alpha = blurredOverlayAlpha,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .blur(composeWallpaperBlurDp.coerceAtLeast(18.dp))
+                            )
+                        }
+                        if (blurredOverlayAlpha > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color(0xFF1A2233).copy(alpha = (0.18f + 0.24f * state.frostIntensity) * blurredOverlayAlpha),
+                                                Color(0xFF0E1420).copy(alpha = (0.28f + 0.28f * state.frostIntensity) * blurredOverlayAlpha)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
                     } else if (isCustomActive) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
@@ -653,7 +735,8 @@ class MainActivity : FragmentActivity() {
                                         }
                                     },
                                     onOpenSettings = onOpenSettings,
-                                    onExitSearchOnlyMode = { viewModel.exitSearchOnlyMode() }
+                                    onExitSearchOnlyMode = { viewModel.exitSearchOnlyMode() },
+                                    onOpenCategoryManager = { viewModel.setCategoryManagerSheetVisible(true) }
                                 )
                             }
                             LauncherScreen.RSS_FEED -> {
@@ -877,6 +960,8 @@ class MainActivity : FragmentActivity() {
                             onGeminiApiKeyChanged = { viewModel.setGeminiApiKey(it) },
                             onVerifyGeminiKey = { viewModel.verifyCurrentGeminiKey() },
                             onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
+                            enableNiagaraAlphabetSlider = state.enableNiagaraAlphabetSlider,
+                            onEnableNiagaraAlphabetSliderToggled = { viewModel.setEnableNiagaraAlphabetSlider(it) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 

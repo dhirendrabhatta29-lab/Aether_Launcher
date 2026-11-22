@@ -63,7 +63,7 @@ data class LauncherUiState(
     val timeCardScale: Float = 1.0f,
     val fontFamily: LauncherFont = LauncherFont.MONOSPACE,
     val themeMode: LauncherThemeMode = LauncherThemeMode.OLED_BLACK,
-    val wallpaperId: String = "paper_craft_sunset",
+    val wallpaperId: String = "system_wallpaper",
     val customWallpaperUri: String? = null,
     val wallpaperDim: Float = 0.25f,
     val showMonograms: Boolean = false,
@@ -167,7 +167,8 @@ data class LauncherUiState(
     val homeWidgetIds: Set<Int> = emptySet(),
     val homeWidgetGridSizes: Map<Int, Pair<Int, Int>> = emptyMap(),
     val frostIntensity: Float = 0.65f,
-    val scribbleZoneTopRatio: Float = 0.38f,
+    val scribbleZoneTopRatio: Float = 0.26f,
+    val enableNiagaraAlphabetSlider: Boolean = true,
     val enableSplitNotificationSwipe: Boolean = true,
     val notificationSplitRatio: Float = 0.5f,
     val geminiApiKey: String = "",
@@ -242,7 +243,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val fontId = settingsMap["font_family"] ?: "monospace"
                 val themeId = settingsMap["theme_style"] ?: "oled_black"
                 val rawWallpaperId = settingsMap["wallpaper_id"]
-                val wallpaperId = if (rawWallpaperId == null || rawWallpaperId == "cyber_noir") "paper_craft_sunset" else rawWallpaperId
+                val wallpaperId = if (rawWallpaperId == null || rawWallpaperId == "cyber_noir" || rawWallpaperId == "paper_craft_sunset") "system_wallpaper" else rawWallpaperId
                 val customWallpaperUri = settingsMap["custom_wallpaper_uri"]?.takeIf { it.isNotBlank() }
                 val wallpaperDim = settingsMap["wallpaper_dim"]?.toFloatOrNull() ?: 0.25f
                 val showMonograms = settingsMap["show_monograms"] == "true"
@@ -342,7 +343,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     ?.toMap()
                     ?: emptyMap()
                 val frostIntensity = settingsMap["frost_intensity"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.65f
-                val scribbleZoneTopRatio = settingsMap["scribble_zone_top_ratio"]?.toFloatOrNull()?.coerceIn(0.15f, 0.75f) ?: 0.38f
+                val scribbleZoneTopRatio = settingsMap["scribble_zone_top_ratio"]?.toFloatOrNull()?.coerceIn(0.15f, 0.75f) ?: 0.26f
+                val enableNiagaraAlphabetSlider = settingsMap["enable_niagara_alphabet_slider"] != "false"
                 val enableSplitNotificationSwipe = settingsMap["enable_split_notification_swipe"] != "false"
                 val notificationSplitRatio = settingsMap["notification_split_ratio"]?.toFloatOrNull()?.coerceIn(0.2f, 0.8f) ?: 0.5f
                 val geminiApiKey = settingsMap["gemini_api_key"] ?: ""
@@ -414,6 +416,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         homeWidgetGridSizes = homeWidgetGridSizes,
                         frostIntensity = frostIntensity,
                         scribbleZoneTopRatio = scribbleZoneTopRatio,
+                        enableNiagaraAlphabetSlider = enableNiagaraAlphabetSlider,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
                         notificationSplitRatio = notificationSplitRatio,
                         geminiApiKey = geminiApiKey,
@@ -1237,7 +1240,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             viewModelScope.launch {
                 repository.deleteCustomWallpaper(longId)
                 if (_uiState.value.wallpaperId == id) {
-                    setWallpaper("paper_craft_sunset")
+                    setWallpaper("system_wallpaper")
                 }
             }
         }
@@ -1287,12 +1290,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             withContext(Dispatchers.Main) {
                 _uiState.update {
                     it.copy(
-                        wallpaperId = "paper_craft_sunset",
+                        wallpaperId = "system_wallpaper",
                         customWallpaperUri = null,
                     )
                 }
             }
-            repository.updateSetting("wallpaper_id", "paper_craft_sunset")
+            repository.updateSetting("wallpaper_id", "system_wallpaper")
             repository.updateSetting("custom_wallpaper_uri", "")
         }
     }
@@ -2173,6 +2176,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clamped = ratio.coerceIn(0.15f, 0.75f)
         _uiState.update { it.copy(scribbleZoneTopRatio = clamped) }
         viewModelScope.launch { repository.updateSetting("scribble_zone_top_ratio", clamped.toString()) }
+    }
+
+    fun setEnableNiagaraAlphabetSlider(enabled: Boolean) {
+        _uiState.update { it.copy(enableNiagaraAlphabetSlider = enabled) }
+        viewModelScope.launch { repository.updateSetting("enable_niagara_alphabet_slider", enabled.toString()) }
     }
 
     fun updateHomeWidgetGridSize(appWidgetId: Int, colSpan: Int, rowSpan: Int) {

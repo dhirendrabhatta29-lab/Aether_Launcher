@@ -77,7 +77,10 @@ fun Modifier.scribbleInputHandler(
                 val startedAboveScribbleZone = !currentIsResultViewActive && startPt.y < currentScribbleZoneTopPx
                 val startedOnClockAnchor = !currentIsResultViewActive &&
                     (currentClockBounds?.contains(Offset(startPt.x, startPt.y)) == true)
-                val allowHandwriting = !startedAboveScribbleZone && !startedOnClockAnchor
+                // Always allow handwriting everywhere below the top notification/control zone!
+                // (Even if starting near the clock, curved strokes will still trigger scribble search,
+                // while straight linear swipes switch pages cleanly.)
+                val allowHandwriting = !startedAboveScribbleZone
 
                 while (true) {
                     val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -168,18 +171,20 @@ fun Modifier.scribbleInputHandler(
                     val dy = last.y - first.y
 
                     if (startedOnClockAnchor) {
-                        val threshold = 64f
-                        val swipeAction = when {
-                            abs(dx) > abs(dy) && dx < -threshold -> GesturalAction.SWIPE_LEFT
-                            abs(dx) > abs(dy) && dx > threshold -> GesturalAction.SWIPE_RIGHT
-                            abs(dy) >= abs(dx) && dy < -threshold -> GesturalAction.SWIPE_UP
-                            abs(dy) >= abs(dx) && dy > threshold -> GesturalAction.SWIPE_DOWN
-                            else -> GesturalAction.NONE
+                        val analyzed = ScribbleGestureCoordinator.analyzeStroke(
+                            points = completedPoints,
+                            screenWidthPx = screenWidthPx,
+                            smartSwipeFilter = currentSmartSwipeFilter
+                        )
+                        if (analyzed == GesturalAction.SWIPE_LEFT ||
+                            analyzed == GesturalAction.SWIPE_RIGHT ||
+                            analyzed == GesturalAction.SWIPE_UP ||
+                            analyzed == GesturalAction.SWIPE_DOWN
+                        ) {
+                            currentOnClockAnchorSwipe(analyzed)
+                            continue
                         }
-                        if (swipeAction != GesturalAction.NONE) {
-                            currentOnClockAnchorSwipe(swipeAction)
-                        }
-                        continue
+                        // Otherwise fall through to handwriting recognition!
                     }
 
                     if (startedAboveScribbleZone) {
