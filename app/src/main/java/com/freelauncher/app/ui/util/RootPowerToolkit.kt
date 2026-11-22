@@ -76,7 +76,18 @@ object RootPowerToolkit {
         }
     }
 
-    suspend fun sleepScreenBiometricSafe(): Boolean = runRootCommand("input keyevent 26")
+    suspend fun sleepScreenBiometricSafe(context: Context? = null): Boolean {
+        if (context != null && SystemPanelHelper.isLsposedBridgeActive) {
+            try {
+                val intent = Intent("com.aether.launcher.ACTION_SLEEP_SCREEN").apply {
+                    setPackage("com.android.systemui")
+                }
+                context.sendBroadcast(intent)
+                return true
+            } catch (_: Throwable) {}
+        }
+        return runRootCommand("input keyevent 26")
+    }
 
     suspend fun forceStopApp(packageName: String): Boolean =
         runRootCommand("am force-stop $packageName")

@@ -5,11 +5,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -18,9 +24,10 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * Vector / LSPosed hook for com.android.systemui.
- * Captures OneUI's live StatusBarWindowView / PhoneStatusBarView (and NotificationShadeWindowView)
- * and dispatches 1:1 finger-tracked MotionEvents streamed from Aether Launcher's Home Screen.
+ * Vector / LSPosed hook for com.android.systemui:
+ * 1. Live 1:1 finger-tracked Notification & Control Centre shade pull-down.
+ * 2. Hide duplicate OneUI status bar clock (QSClockIndicatorView / id/clock) on Aether Home only.
+ * 3. Instant biometric-safe PowerManager.goToSleep() for Home double-tap to sleep.
  */
 public class AetherShadeHook implements IXposedHookLoadPackage {
 
@@ -29,10 +36,10 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
     public static final String ACTION_SHADE_PING = "com.aether.launcher.ACTION_SHADE_PING";
     public static final String ACTION_SHADE_PONG = "com.aether.launcher.ACTION_SHADE_PONG";
     public static final String ACTION_HOME_STATUSBAR_CLOCK = "com.aether.launcher.ACTION_HOME_STATUSBAR_CLOCK";
+    public static final String ACTION_SLEEP_SCREEN = "com.aether.launcher.ACTION_SLEEP_SCREEN";
 
     private static volatile View sStatusBarView = null;
     private static volatile View sShadeView = null;
-    private static volatile View sStatusBarClockView = null;
     private static volatile boolean sReceiverRegistered = false;
     private static long sLocalDownTime = 0L;
 
@@ -57,28 +64,6 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
         };
         for (String clsName : shadeCandidates) {
             hookAttachedView(lpparam.classLoader, clsName, false);
-        }
-
-        // Hook Status Bar Clock so Aether can cleanly hide duplicate clock on Home Screen only
-        Class<?> clockClass = XposedHelpers.findClassIfExists(
-            "com.android.systemui.statusbar.policy.Clock",
-            lpparam.classLoader
-        );
-        if (clockClass != null) {
-            try {
-                XposedHelpers.findAndHookMethod(clockClass, "onAttachedToWindow", new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
-                        View v = (View) param.thisObject;
-                        // Prefer the status bar clock (typically small height in status bar)
-                        if (v.getId() != View.NO_ID) {
-                            sStatusBarClockView = v;
-                        }
-                    }
-                });
-            } catch (Throwable t) {
-                XposedBridge.log(t);
-            }
         }
     }
 
@@ -107,6 +92,20 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
         }
     }
 
+    private static void collectClockViews(View root, int clockId, List<View> out) {
+        if (root == null) return;
+        String simple = root.getClass().getSimpleName();
+        if ((clockId != 0 && root.getId() == clockId) || simple.contains("Clock")) {
+            out.add(root);
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                collectClockViews(vg.getChildAt(i), clockId, out);
+            }
+        }
+    }
+
     private static void registerBridgeReceiverIfNeeded(Context context) {
         if (sReceiverRegistered || context == null) return;
         sReceiverRegistered = true;
@@ -125,17 +124,38 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
                     return;
                 }
 
+                if (ACTION_SLEEP_SCREEN.equals(action)) {
+                    try {
+                        PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                        if (pm != null) {
+                            Method goToSleep = PowerManager.class.getMethod("goToSleep", long.class);
+                            goToSleep.invoke(pm, SystemClock.uptimeMillis());
+                            XposedBridge.log(TAG + ": Triggered PowerManager.goToSleep()");
+                        }
+                    } catch (Throwable t) {
+                        XposedBridge.log(t);
+                    }
+                    return;
+                }
+
                 if (ACTION_HOME_STATUSBAR_CLOCK.equals(action)) {
                     final boolean hide = intent.getBooleanExtra("hide_clock", false);
-                    final View clock = sStatusBarClockView;
-                    if (clock != null) {
-                        clock.post(() -> {
+                    final View sb = sStatusBarView;
+                    if (sb != null) {
+                        sb.post(() -> {
                             try {
-                                clock.animate()
-                                    .alpha(hide ? 0f : 1f)
-                                    .setDuration(180)
-                                    .start();
-                            } catch (Throwable ignored) {}
+                                int clockId = sb.getResources().getIdentifier("clock", "id", "com.android.systemui");
+                                List<View> clocks = new ArrayList<>();
+                                collectClockViews(sb, clockId, clocks);
+                                for (View clock : clocks) {
+                                    clock.animate()
+                                        .alpha(hide ? 0f : 1f)
+                                        .setDuration(180)
+                                        .start();
+                                }
+                            } catch (Throwable t) {
+                                XposedBridge.log(t);
+                            }
                         });
                     }
                     return;
@@ -148,7 +168,6 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
                     final int evAction = intent.getIntExtra("ev_action", MotionEvent.ACTION_CANCEL);
                     final float x = intent.getFloatExtra("ev_x", 0f);
                     final float rawY = intent.getFloatExtra("ev_y", 2f);
-                    // Start inside the 98px OneUI StatusBar so StatusBarWindowView accepts ACTION_DOWN
                     final float mappedY = rawY + 22f;
 
                     target.post(() -> {
@@ -186,6 +205,7 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
         filter.addAction(ACTION_SHADE_TOUCH);
         filter.addAction(ACTION_SHADE_PING);
         filter.addAction(ACTION_HOME_STATUSBAR_CLOCK);
+        filter.addAction(ACTION_SLEEP_SCREEN);
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

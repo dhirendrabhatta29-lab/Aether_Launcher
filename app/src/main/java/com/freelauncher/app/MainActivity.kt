@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -555,9 +556,10 @@ class MainActivity : FragmentActivity() {
                     if (isSystemWallpaper) {
                         // Native live & static system wallpaper shines directly through on Home;
                         // when blur is active on News Feed / Widgets / All Apps / Long-press Menu,
-                        // crossfade a real GPU RenderEffect-blurred backdrop + luminous OneUI frost!
+                        // crossfade a real GPU RenderEffect-blurred backdrop with visible OneUI zoom!
                         val sysBmp = cachedSystemWallpaperBmp
                         if (sysBmp != null && blurredOverlayAlpha > 0.01f) {
+                            val zoomScale = if (state.enableWallpaperZoom) (1f + animatedWallpaperZoom * 0.14f) else 1f
                             androidx.compose.foundation.Image(
                                 bitmap = sysBmp,
                                 contentDescription = null,
@@ -565,6 +567,10 @@ class MainActivity : FragmentActivity() {
                                 alpha = blurredOverlayAlpha,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = zoomScale
+                                        scaleY = zoomScale
+                                    }
                                     .blur(composeWallpaperBlurDp.coerceAtLeast(18.dp))
                             )
                         }
@@ -632,7 +638,14 @@ class MainActivity : FragmentActivity() {
                                 dampingRatio = 0.78f,
                                 stiffness = 360f
                             )
+                            val scaleSpec = androidx.compose.animation.core.spring<Float>(
+                                dampingRatio = 0.80f,
+                                stiffness = 360f
+                            )
                             val fadeSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
+
+                            val zoomIn = if (state.enableWallpaperZoom) scaleIn(scaleSpec, initialScale = 0.94f) else EnterTransition.None
+                            val zoomOut = if (state.enableWallpaperZoom) scaleOut(scaleSpec, targetScale = 0.94f) else ExitTransition.None
 
                             fun slotFor(screen: LauncherScreen): String? {
                                 val name = screen.name
@@ -650,31 +663,31 @@ class MainActivity : FragmentActivity() {
 
                             when {
                                 targetSlot == "LEFT" ->
-                                    (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec))
+                                    (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
                                 initialSlot == "LEFT" ->
-                                    (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec))
+                                    (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec) + zoomOut)
                                 targetSlot == "RIGHT" ->
-                                    (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec))
+                                    (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec) + zoomOut)
                                 initialSlot == "RIGHT" ->
-                                    (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec))
+                                    (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
                                 targetSlot == "TOP" ->
-                                    (slideInVertically(animSpec) { -it } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutVertically(animSpec) { it / 3 } + fadeOut(fadeSpec))
+                                    (slideInVertically(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutVertically(animSpec) { it / 3 } + fadeOut(fadeSpec) + zoomOut)
                                 initialSlot == "TOP" ->
-                                    (slideInVertically(animSpec) { it / 3 } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutVertically(animSpec) { -it } + fadeOut(fadeSpec))
+                                    (slideInVertically(animSpec) { it / 3 } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutVertically(animSpec) { -it } + fadeOut(fadeSpec) + zoomOut)
                                 targetSlot == "BOTTOM" ->
-                                    (slideInVertically(animSpec) { it } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutVertically(animSpec) { -it / 3 } + fadeOut(fadeSpec))
+                                    (slideInVertically(animSpec) { it } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutVertically(animSpec) { -it / 3 } + fadeOut(fadeSpec) + zoomOut)
                                 initialSlot == "BOTTOM" ->
-                                    (slideInVertically(animSpec) { -it / 3 } + fadeIn(fadeSpec))
-                                        .togetherWith(slideOutVertically(animSpec) { it } + fadeOut(fadeSpec))
+                                    (slideInVertically(animSpec) { -it / 3 } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutVertically(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
                                 else ->
-                                    (fadeIn(fadeSpec)).togetherWith(fadeOut(fadeSpec))
+                                    (fadeIn(fadeSpec) + zoomIn).togetherWith(fadeOut(fadeSpec) + zoomOut)
                             }
                         },
                         label = "screen_navigation_animation",

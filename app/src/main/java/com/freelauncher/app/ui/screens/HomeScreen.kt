@@ -226,6 +226,7 @@ fun HomeScreen(
     }
 
     val homeScope = rememberCoroutineScope()
+    var lastEmptyTapMs by remember { mutableLongStateOf(0L) }
 
     Box(modifier = modifier.fillMaxSize()) {
     Box(
@@ -237,19 +238,22 @@ fun HomeScreen(
             .pointerInput(isEditMode, scribbleState.isActive, state.enableRootDoubleTapSleep) {
                 detectTapGestures(
                     onTap = {
+                        val now = System.currentTimeMillis()
                         if (showHomeLongPressMenu) {
                             showHomeLongPressMenu = false
                         } else if (isEditMode) {
                             onClockEditModeToggled(false)
                         } else if (scribbleState.isActive) {
                             onClearScribble()
-                        }
-                    },
-                    onDoubleTap = {
-                        if (state.enableRootDoubleTapSleep && !isEditMode && !scribbleState.isActive && !showHomeLongPressMenu) {
-                            LauncherHaptics.playClick(context)
-                            homeScope.launch {
-                                com.freelauncher.app.ui.util.RootPowerToolkit.sleepScreenBiometricSafe()
+                        } else if (state.enableRootDoubleTapSleep) {
+                            if (now - lastEmptyTapMs in 40L..340L) {
+                                lastEmptyTapMs = 0L
+                                LauncherHaptics.playClick(context)
+                                homeScope.launch {
+                                    com.freelauncher.app.ui.util.RootPowerToolkit.sleepScreenBiometricSafe(context)
+                                }
+                            } else {
+                                lastEmptyTapMs = now
                             }
                         }
                     },
