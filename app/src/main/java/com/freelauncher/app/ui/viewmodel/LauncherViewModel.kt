@@ -169,6 +169,10 @@ data class LauncherUiState(
     val frostIntensity: Float = 0.65f,
     val scribbleZoneTopRatio: Float = 0.26f,
     val enableNiagaraAlphabetSlider: Boolean = true,
+    val enableRootDoubleTapSleep: Boolean = true,
+    val showTelemetryHomeWidget: Boolean = false,
+    val hideStatusBarClockOnHome: Boolean = false,
+    val enableWallpaperZoom: Boolean = true,
     val enableSplitNotificationSwipe: Boolean = true,
     val notificationSplitRatio: Float = 0.5f,
     val geminiApiKey: String = "",
@@ -345,6 +349,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val frostIntensity = settingsMap["frost_intensity"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.65f
                 val scribbleZoneTopRatio = settingsMap["scribble_zone_top_ratio"]?.toFloatOrNull()?.coerceIn(0.15f, 0.75f) ?: 0.26f
                 val enableNiagaraAlphabetSlider = settingsMap["enable_niagara_alphabet_slider"] != "false"
+                val enableRootDoubleTapSleep = settingsMap["enable_root_double_tap_sleep"] != "false"
+                val showTelemetryHomeWidget = settingsMap["show_telemetry_home_widget"] == "true"
+                val hideStatusBarClockOnHome = settingsMap["hide_status_bar_clock_on_home"] == "true"
+                val enableWallpaperZoom = settingsMap["enable_wallpaper_zoom"] != "false"
                 val enableSplitNotificationSwipe = settingsMap["enable_split_notification_swipe"] != "false"
                 val notificationSplitRatio = settingsMap["notification_split_ratio"]?.toFloatOrNull()?.coerceIn(0.2f, 0.8f) ?: 0.5f
                 val geminiApiKey = settingsMap["gemini_api_key"] ?: ""
@@ -417,6 +425,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         frostIntensity = frostIntensity,
                         scribbleZoneTopRatio = scribbleZoneTopRatio,
                         enableNiagaraAlphabetSlider = enableNiagaraAlphabetSlider,
+                        enableRootDoubleTapSleep = enableRootDoubleTapSleep,
+                        showTelemetryHomeWidget = showTelemetryHomeWidget,
+                        hideStatusBarClockOnHome = hideStatusBarClockOnHome,
+                        enableWallpaperZoom = enableWallpaperZoom,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
                         notificationSplitRatio = notificationSplitRatio,
                         geminiApiKey = geminiApiKey,
@@ -2181,6 +2193,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setEnableNiagaraAlphabetSlider(enabled: Boolean) {
         _uiState.update { it.copy(enableNiagaraAlphabetSlider = enabled) }
         viewModelScope.launch { repository.updateSetting("enable_niagara_alphabet_slider", enabled.toString()) }
+    }
+
+    fun setEnableRootDoubleTapSleep(enabled: Boolean) {
+        _uiState.update { it.copy(enableRootDoubleTapSleep = enabled) }
+        viewModelScope.launch { repository.updateSetting("enable_root_double_tap_sleep", enabled.toString()) }
+    }
+
+    fun setShowTelemetryHomeWidget(enabled: Boolean) {
+        _uiState.update { it.copy(showTelemetryHomeWidget = enabled) }
+        viewModelScope.launch { repository.updateSetting("show_telemetry_home_widget", enabled.toString()) }
+    }
+
+    fun setHideStatusBarClockOnHome(enabled: Boolean) {
+        _uiState.update { it.copy(hideStatusBarClockOnHome = enabled) }
+        viewModelScope.launch { repository.updateSetting("hide_status_bar_clock_on_home", enabled.toString()) }
+    }
+
+    fun setEnableWallpaperZoom(enabled: Boolean) {
+        _uiState.update { it.copy(enableWallpaperZoom = enabled) }
+        viewModelScope.launch { repository.updateSetting("enable_wallpaper_zoom", enabled.toString()) }
     }
 
     fun updateHomeWidgetGridSize(appWidgetId: Int, colSpan: Int, rowSpan: Int) {

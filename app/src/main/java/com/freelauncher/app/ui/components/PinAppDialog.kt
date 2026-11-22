@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -303,7 +304,106 @@ fun PinAppDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                // Root Power Actions (Force Stop, Clear Cache, Freeze, App Info)
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(
+                    modifier = Modifier.fillMaxWidth(0.9f),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                val rootScope = rememberCoroutineScope()
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "ROOT POWER ACTIONS",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        ),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                rootScope.launch {
+                                    val ok = com.freelauncher.app.ui.util.RootPowerToolkit.forceStopApp(app.packageName)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (ok) "Force stopped ${app.label}" else "Root permission needed",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Force Stop", fontSize = 11.sp, maxLines = 1) }
+
+                        FilledTonalButton(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                rootScope.launch {
+                                    val ok = com.freelauncher.app.ui.util.RootPowerToolkit.clearAppCache(app.packageName)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (ok) "Cleared cache for ${app.label}" else "Root permission needed",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Clear Cache", fontSize = 11.sp, maxLines = 1) }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                rootScope.launch {
+                                    val ok = com.freelauncher.app.ui.util.RootPowerToolkit.freezeApp(app.packageName)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (ok) "Frozen ${app.label}" else "Root permission needed",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                    if (ok) onDismiss()
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Freeze App", fontSize = 11.sp, maxLines = 1) }
+
+                        OutlinedButton(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                try {
+                                    val intent = android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:${app.packageName}")
+                                    ).apply { flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK }
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {}
+                                onDismiss()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("App Info", fontSize = 11.sp, maxLines = 1) }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Action Buttons
                 Row(

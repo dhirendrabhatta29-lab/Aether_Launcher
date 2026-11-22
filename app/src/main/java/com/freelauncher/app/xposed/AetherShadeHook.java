@@ -28,9 +28,11 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
     public static final String ACTION_SHADE_TOUCH = "com.aether.launcher.ACTION_SHADE_TOUCH";
     public static final String ACTION_SHADE_PING = "com.aether.launcher.ACTION_SHADE_PING";
     public static final String ACTION_SHADE_PONG = "com.aether.launcher.ACTION_SHADE_PONG";
+    public static final String ACTION_HOME_STATUSBAR_CLOCK = "com.aether.launcher.ACTION_HOME_STATUSBAR_CLOCK";
 
     private static volatile View sStatusBarView = null;
     private static volatile View sShadeView = null;
+    private static volatile View sStatusBarClockView = null;
     private static volatile boolean sReceiverRegistered = false;
     private static long sLocalDownTime = 0L;
 
@@ -55,6 +57,28 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
         };
         for (String clsName : shadeCandidates) {
             hookAttachedView(lpparam.classLoader, clsName, false);
+        }
+
+        // Hook Status Bar Clock so Aether can cleanly hide duplicate clock on Home Screen only
+        Class<?> clockClass = XposedHelpers.findClassIfExists(
+            "com.android.systemui.statusbar.policy.Clock",
+            lpparam.classLoader
+        );
+        if (clockClass != null) {
+            try {
+                XposedHelpers.findAndHookMethod(clockClass, "onAttachedToWindow", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        View v = (View) param.thisObject;
+                        // Prefer the status bar clock (typically small height in status bar)
+                        if (v.getId() != View.NO_ID) {
+                            sStatusBarClockView = v;
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                XposedBridge.log(t);
+            }
         }
     }
 
@@ -98,6 +122,22 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
                     try {
                         ctx.sendBroadcast(pong);
                     } catch (Throwable ignored) {}
+                    return;
+                }
+
+                if (ACTION_HOME_STATUSBAR_CLOCK.equals(action)) {
+                    final boolean hide = intent.getBooleanExtra("hide_clock", false);
+                    final View clock = sStatusBarClockView;
+                    if (clock != null) {
+                        clock.post(() -> {
+                            try {
+                                clock.animate()
+                                    .alpha(hide ? 0f : 1f)
+                                    .setDuration(180)
+                                    .start();
+                            } catch (Throwable ignored) {}
+                        });
+                    }
                     return;
                 }
 
@@ -145,6 +185,7 @@ public class AetherShadeHook implements IXposedHookLoadPackage {
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_SHADE_TOUCH);
         filter.addAction(ACTION_SHADE_PING);
+        filter.addAction(ACTION_HOME_STATUSBAR_CLOCK);
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -167,6 +167,14 @@ fun SettingsSheet(
     onOpenAiWidgetCreator: () -> Unit = {},
     enableNiagaraAlphabetSlider: Boolean = true,
     onEnableNiagaraAlphabetSliderToggled: (Boolean) -> Unit = {},
+    enableRootDoubleTapSleep: Boolean = true,
+    onEnableRootDoubleTapSleepToggled: (Boolean) -> Unit = {},
+    showTelemetryHomeWidget: Boolean = false,
+    onShowTelemetryHomeWidgetToggled: (Boolean) -> Unit = {},
+    hideStatusBarClockOnHome: Boolean = false,
+    onHideStatusBarClockOnHomeToggled: (Boolean) -> Unit = {},
+    enableWallpaperZoom: Boolean = true,
+    onEnableWallpaperZoomToggled: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -877,6 +885,83 @@ fun SettingsSheet(
                                             onOpenAiWidgetCreator()
                                         }
                                     )
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    // Root / Vector Power Toggles
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onShowTelemetryHomeWidgetToggled(!showTelemetryHomeWidget)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Live Telemetry Glass Widget", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Show live Battery W / °C, RAM, and Net speed on Home", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = showTelemetryHomeWidget, onCheckedChange = onShowTelemetryHomeWidgetToggled)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onHideStatusBarClockOnHomeToggled(!hideStatusBarClockOnHome)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Hide Status Bar Clock on Home (Vector)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Hide duplicate top-left clock on Home Screen via Vector hook", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = hideStatusBarClockOnHome, onCheckedChange = onHideStatusBarClockOnHomeToggled)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableWallpaperZoomToggled(!enableWallpaperZoom)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Live Wallpaper Zoom & OneUI Return Motion", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Smoothly zoom system wallpaper when navigating pages & closing apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = enableWallpaperZoom, onCheckedChange = onEnableWallpaperZoomToggled)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableRootDoubleTapSleepToggled(!enableRootDoubleTapSleep)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Root Double-Tap to Sleep", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Double-tap Home empty space for biometric-safe instant sleep", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = enableRootDoubleTapSleep, onCheckedChange = onEnableRootDoubleTapSleepToggled)
+                                    }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 

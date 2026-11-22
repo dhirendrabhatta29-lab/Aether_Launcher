@@ -1,0 +1,174 @@
+package com.freelauncher.app.ui.util
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.camera2.CameraManager
+import android.net.TrafficStats
+import android.os.BatteryManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.abs
+
+data class SystemTelemetrySnapshot(
+    val batteryTempC: Float = 0f,
+    val batteryWatts: Float = 0f,
+    val batteryCurrentMa: Int = 0,
+    val isCharging: Boolean = false,
+    val ramUsedGb: Float = 0f,
+    val ramTotalGb: Float = 8f,
+    val downloadKbps: Float = 0f,
+    val uploadKbps: Float = 0f
+)
+
+data class RootQuickCommand(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val keywords: List<String>,
+    val shellCommand: String? = null,
+    val isFlashlightToggle: Boolean = false
+)
+
+/**
+ * Root & Hardware Telemetry Toolkit for Aether v6.3 (KernelSU / Magisk / APatch).
+ * All shell commands execute asynchronously on Dispatchers.IO with safe fallbacks.
+ */
+object RootPowerToolkit {
+
+    private var flashlightOn = false
+    private var lastRxBytes = -1L
+    private var lastTxBytes = -1L
+    private var lastTrafficTimeMs = 0L
+
+    val QUICK_COMMANDS: List<RootQuickCommand> = listOf(
+        RootQuickCommand("wifi_on", "Wi-Fi: Turn On", "Root instant toggle (svc wifi enable)", listOf("wifi", "wi-fi", "internet", "on"), "svc wifi enable"),
+        RootQuickCommand("wifi_off", "Wi-Fi: Turn Off", "Root instant toggle (svc wifi disable)", listOf("wifi", "wi-fi", "internet", "off"), "svc wifi disable"),
+        RootQuickCommand("bt_on", "Bluetooth: Turn On", "Root instant toggle (svc bluetooth enable)", listOf("bt", "bluetooth", "on"), "svc bluetooth enable"),
+        RootQuickCommand("bt_off", "Bluetooth: Turn Off", "Root instant toggle (svc bluetooth disable)", listOf("bt", "bluetooth", "off"), "svc bluetooth disable"),
+        RootQuickCommand("dnd_on", "Do Not Disturb: On", "Silence notifications immediately", listOf("dnd", "silent", "mute", "focus"), "cmd notification set_dnd priority"),
+        RootQuickCommand("dnd_off", "Do Not Disturb: Off", "Restore notifications", listOf("dnd", "unmute", "normal"), "cmd notification set_dnd off"),
+        RootQuickCommand("torch", "Toggle Flashlight", "Instant camera LED torch toggle", listOf("torch", "flashlight", "flash", "light"), isFlashlightToggle = true),
+        RootQuickCommand("restart_sysui", "Restart SystemUI", "Reload OneUI & Vector/LSPosed hooks", listOf("systemui", "restart", "reload", "vector", "lsposed"), "killall com.android.systemui"),
+        RootQuickCommand("sleep_now", "Lock & Sleep Screen", "Biometric-safe hardware power sleep", listOf("sleep", "lock", "screen off"), "input keyevent 26"),
+        RootQuickCommand("reboot", "Reboot Device", "Standard system reboot (root)", listOf("reboot", "restart phone"), "svc power reboot"),
+        RootQuickCommand("reboot_rec", "Reboot to Recovery", "Boot into Android Recovery (root)", listOf("recovery", "reboot recovery"), "svc power reboot recovery")
+    )
+
+    fun searchQuickCommands(query: String): List<RootQuickCommand> {
+        val q = query.trim().lowercase()
+        if (q.length < 2) return emptyList()
+        return QUICK_COMMANDS.filter { cmd ->
+            cmd.title.lowercase().contains(q) ||
+                cmd.keywords.any { it.contains(q) || q.contains(it) }
+        }.take(4)
+    }
+
+    suspend fun runRootCommand(command: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", command))
+            val exitCode = process.waitFor()
+            exitCode == 0
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    suspend fun sleepScreenBiometricSafe(): Boolean = runRootCommand("input keyevent 26")
+
+    suspend fun forceStopApp(packageName: String): Boolean =
+        runRootCommand("am force-stop $packageName")
+
+    suspend fun freezeApp(packageName: String): Boolean =
+        runRootCommand("pm disable-user --user 0 $packageName")
+
+    suspend fun clearAppCache(packageName: String): Boolean =
+        runRootCommand("rm -rf /data/data/$packageName/cache/* /data/user/0/$packageName/cache/* /sdcard/Android/data/$packageName/cache/*")
+
+    suspend fun executeQuickCommand(context: Context, cmd: RootQuickCommand): String {
+        if (cmd.isFlashlightToggle) {
+            return try {
+                val cam = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+                val id = cam?.cameraIdList?.firstOrNull()
+                if (cam != null && id != null) {
+                    flashlightOn = !flashlightOn
+                    cam.setTorchMode(id, flashlightOn)
+                    if (flashlightOn) "Flashlight turned ON" else "Flashlight turned OFF"
+                } else {
+                    "Flashlight unavailable"
+                }
+            } catch (_: Throwable) {
+                "Could not toggle flashlight"
+            }
+        }
+        val shell = cmd.shellCommand ?: return "No command"
+        val ok = runRootCommand(shell)
+        return if (ok) "${cmd.title} executed" else "Root permission required"
+    }
+
+    fun readTelemetry(context: Context): SystemTelemetrySnapshot {
+        // 1. Battery temp, voltage & current (mA -> W)
+        val batteryIntent = try {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        } catch (_: Exception) { null }
+        val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+        val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3850) ?: 3850
+        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val rawCurrent = try {
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+        } catch (_: Exception) { 0 }
+        // Samsung S23 reports uA or mA depending on kernel; normalize to mA
+        val currentMa = if (abs(rawCurrent) > 15000) rawCurrent / 1000 else rawCurrent
+        val watts = (abs(currentMa) * (voltageMv / 1000f)) / 1000f
+
+        // 2. RAM usage
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memInfo)
+        val totalGb = (memInfo.totalMem / (1024f * 1024f * 1024f)).coerceAtLeast(1f)
+        val usedGb = ((memInfo.totalMem - memInfo.availMem) / (1024f * 1024f * 1024f)).coerceAtLeast(0f)
+
+        // 3. Live Network Speed (KB/s)
+        val now = System.currentTimeMillis()
+        val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+        val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+        var dlKbps = 0f
+        var ulKbps = 0f
+        if (lastTrafficTimeMs > 0L && now > lastTrafficTimeMs) {
+            val dtSec = (now - lastTrafficTimeMs) / 1000f
+            if (dtSec > 0.2f) {
+                dlKbps = ((rx - lastRxBytes).coerceAtLeast(0L) / 1024f) / dtSec
+                ulKbps = ((tx - lastTxBytes).coerceAtLeast(0L) / 1024f) / dtSec
+            }
+        }
+        lastRxBytes = rx
+        lastTxBytes = tx
+        lastTrafficTimeMs = now
+
+        return SystemTelemetrySnapshot(
+            batteryTempC = tempTenths / 10f,
+            batteryWatts = watts,
+            batteryCurrentMa = abs(currentMa),
+            isCharging = isCharging,
+            ramUsedGb = usedGb,
+            ramTotalGb = totalGb,
+            downloadKbps = dlKbps,
+            uploadKbps = ulKbps
+        )
+    }
+
+    fun sendHomeStatusBarClockVisibility(context: Context, hideOnHome: Boolean) {
+        try {
+            val intent = Intent("com.aether.launcher.ACTION_HOME_STATUSBAR_CLOCK").apply {
+                setPackage("com.android.systemui")
+                putExtra("hide_clock", hideOnHome)
+            }
+            context.sendBroadcast(intent)
+        } catch (_: Throwable) {}
+    }
+}

@@ -778,6 +778,11 @@ fun NeoMinimalAppDrawer(
                     }
                 }
 
+                val matchingRootCommands = remember(state.searchQuery) {
+                    com.freelauncher.app.ui.util.RootPowerToolkit.searchQuickCommands(state.searchQuery)
+                }
+                val rootCmdScope = rememberCoroutineScope()
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 100.dp),
@@ -860,6 +865,7 @@ fun NeoMinimalAppDrawer(
                     } else if (
                         matchingApps.isEmpty() &&
                         matchingSettings.isEmpty() &&
+                        matchingRootCommands.isEmpty() &&
                         state.finderSearchBundle.contacts.isEmpty() &&
                         state.finderSearchBundle.files.isEmpty() &&
                         state.finderSearchBundle.shortcuts.isEmpty() &&
@@ -877,6 +883,50 @@ fun NeoMinimalAppDrawer(
                             )
                         }
                     } else {
+                        // One-Tap Root Quick Toggles & System Commands
+                        if (matchingRootCommands.isNotEmpty()) {
+                            items(matchingRootCommands, key = { "root_cmd_${it.id}" }) { cmd ->
+                                com.freelauncher.app.ui.components.LiquidGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            LauncherHaptics.playClick(context)
+                                            rootCmdScope.launch {
+                                                val msg = com.freelauncher.app.ui.util.RootPowerToolkit.executeQuickCommand(context, cmd)
+                                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                    cornerRadius = 18.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = cmd.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = cmd.subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        Text(
+                                            text = "RUN",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Instant Calculator Result
                         val calcAnswer = state.finderSearchBundle.calculatorAnswer
                         if (calcAnswer != null) {

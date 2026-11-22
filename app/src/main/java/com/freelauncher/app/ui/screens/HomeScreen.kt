@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -224,6 +225,8 @@ fun HomeScreen(
         onDispose { onHomeMenuBlurChanged(false) }
     }
 
+    val homeScope = rememberCoroutineScope()
+
     Box(modifier = modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
@@ -231,7 +234,7 @@ fun HomeScreen(
             .then(if (homeMenuBlurDp > 0.5.dp) Modifier.blur(homeMenuBlurDp) else Modifier)
             .displayCutoutPadding()
             .navigationBarsPadding()
-            .pointerInput(isEditMode, scribbleState.isActive) {
+            .pointerInput(isEditMode, scribbleState.isActive, state.enableRootDoubleTapSleep) {
                 detectTapGestures(
                     onTap = {
                         if (showHomeLongPressMenu) {
@@ -240,6 +243,14 @@ fun HomeScreen(
                             onClockEditModeToggled(false)
                         } else if (scribbleState.isActive) {
                             onClearScribble()
+                        }
+                    },
+                    onDoubleTap = {
+                        if (state.enableRootDoubleTapSleep && !isEditMode && !scribbleState.isActive && !showHomeLongPressMenu) {
+                            LauncherHaptics.playClick(context)
+                            homeScope.launch {
+                                com.freelauncher.app.ui.util.RootPowerToolkit.sleepScreenBiometricSafe()
+                            }
                         }
                     },
                     onLongPress = {
@@ -990,7 +1001,7 @@ fun HomeScreen(
         val homeAiWidgets = remember(state.aiWidgets) {
             state.aiWidgets.filter { it.pinnedToHome }
         }
-        if ((homeWidgets.isNotEmpty() || homeAiWidgets.isNotEmpty()) && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+        if ((homeWidgets.isNotEmpty() || homeAiWidgets.isNotEmpty() || state.showTelemetryHomeWidget) && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
             val glassFillBrush = androidx.compose.ui.graphics.Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = (0.14f + 0.08f * state.frostIntensity).coerceAtMost(0.24f)),
@@ -1013,6 +1024,11 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                if (state.showTelemetryHomeWidget) {
+                    com.freelauncher.app.ui.components.SystemTelemetryGlassWidget(
+                        frostIntensity = state.frostIntensity
+                    )
+                }
                 homeAiWidgets.take(2).forEach { aiWidget ->
                     com.freelauncher.app.ui.components.LiquidGlassAiWidgetCard(
                         spec = aiWidget,

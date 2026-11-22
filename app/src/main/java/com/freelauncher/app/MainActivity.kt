@@ -439,6 +439,41 @@ class MainActivity : FragmentActivity() {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, targetBlurPx)
             }
 
+            // Live System Wallpaper Zoom-Out Sync (Android 11+ / Galaxy S23)
+            val targetWallpaperZoom = if (state.enableWallpaperZoom && (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME)) 0.55f else 0f
+            val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = targetWallpaperZoom,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = 0.82f,
+                    stiffness = 320f
+                ),
+                label = "live_wallpaper_zoom"
+            )
+            LaunchedEffect(animatedWallpaperZoom) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    try {
+                        val token = window.decorView.windowToken
+                        if (token != null) {
+                            val wm = android.app.WallpaperManager.getInstance(this@MainActivity)
+                            val zoomMethod = wm.javaClass.getMethod(
+                                "setWallpaperZoomOut",
+                                android.os.IBinder::class.java,
+                                Float::class.javaPrimitiveType
+                            )
+                            zoomMethod.invoke(wm, token, animatedWallpaperZoom.coerceIn(0f, 1f))
+                        }
+                    } catch (_: Throwable) {}
+                }
+            }
+
+            // Hide Duplicate Status Bar Clock on Home Only (via Vector/LSPosed SystemUI Bridge)
+            LaunchedEffect(state.hideStatusBarClockOnHome, state.currentScreen) {
+                com.freelauncher.app.ui.util.RootPowerToolkit.sendHomeStatusBarClockVisibility(
+                    this@MainActivity,
+                    state.hideStatusBarClockOnHome && state.currentScreen == LauncherScreen.HOME
+                )
+            }
+
             // Refresh daily Gemini AI literary greeting if enabled
             LaunchedEffect(state.customGreeting, state.geminiApiKey) {
                 if (state.customGreeting == "gemini_ai" && state.geminiApiKey.isNotBlank()) {
@@ -954,6 +989,14 @@ class MainActivity : FragmentActivity() {
                             onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
                             enableNiagaraAlphabetSlider = state.enableNiagaraAlphabetSlider,
                             onEnableNiagaraAlphabetSliderToggled = { viewModel.setEnableNiagaraAlphabetSlider(it) },
+                            enableRootDoubleTapSleep = state.enableRootDoubleTapSleep,
+                            onEnableRootDoubleTapSleepToggled = { viewModel.setEnableRootDoubleTapSleep(it) },
+                            showTelemetryHomeWidget = state.showTelemetryHomeWidget,
+                            onShowTelemetryHomeWidgetToggled = { viewModel.setShowTelemetryHomeWidget(it) },
+                            hideStatusBarClockOnHome = state.hideStatusBarClockOnHome,
+                            onHideStatusBarClockOnHomeToggled = { viewModel.setHideStatusBarClockOnHome(it) },
+                            enableWallpaperZoom = state.enableWallpaperZoom,
+                            onEnableWallpaperZoomToggled = { viewModel.setEnableWallpaperZoom(it) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 
@@ -1156,6 +1199,12 @@ class MainActivity : FragmentActivity() {
             viewModel.setAtmosphericCreatorVisible(false)
             viewModel.navigateTo(LauncherScreen.HOME)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Always restore status bar clock when leaving Aether to any other app
+        com.freelauncher.app.ui.util.RootPowerToolkit.sendHomeStatusBarClockVisibility(this, false)
     }
 
     override fun onResume() {
