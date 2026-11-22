@@ -259,7 +259,11 @@ fun HomeScreen(
                 smartSwipeFilter = state.scribbleTunerConfig.smartSwipeFilter,
                 scribbleZoneTopPx = screenHeightPx * state.scribbleZoneTopRatio,
                 enableSplitNotificationSwipe = state.enableSplitNotificationSwipe,
+                notificationSplitRatio = state.notificationSplitRatio,
                 clockAnchorBounds = clockAnchorBounds,
+                onLsposedShadeTouch = { evAction, x, y ->
+                    com.freelauncher.app.ui.util.SystemPanelHelper.sendShadeTouch(context, evAction, x, y)
+                },
                 onRealtimePulldownProgress = { startX, progress ->
                     pulldownProgress = progress
                     pulldownLabel = if (startX < screenWidthPx * state.notificationSplitRatio) {

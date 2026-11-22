@@ -29,10 +29,12 @@ fun Modifier.scribbleInputHandler(
     smartSwipeFilter: Boolean = true,
     scribbleZoneTopPx: Float = 0f,
     enableSplitNotificationSwipe: Boolean = true,
+    notificationSplitRatio: Float = 0.5f,
     clockAnchorBounds: Rect? = null,
     onRealtimePulldownProgress: (startX: Float, progress: Float) -> Unit = { _, _ -> },
     onRealtimePulldownTrigger: (startX: Float) -> Unit = {},
     onRealtimePulldownEnd: () -> Unit = {},
+    onLsposedShadeTouch: (action: Int, x: Float, y: Float) -> Unit = { _, _, _ -> },
     onClockAnchorSwipe: (GesturalAction) -> Unit = {},
     onStrokeStarted: (ScribblePoint) -> Unit,
     onStrokeUpdated: (ScribblePoint) -> Unit,
@@ -44,10 +46,12 @@ fun Modifier.scribbleInputHandler(
     val currentSmartSwipeFilter by rememberUpdatedState(smartSwipeFilter)
     val currentScribbleZoneTopPx by rememberUpdatedState(scribbleZoneTopPx)
     val currentEnableSplitSwipe by rememberUpdatedState(enableSplitNotificationSwipe)
+    val currentSplitRatio by rememberUpdatedState(notificationSplitRatio)
     val currentClockBounds by rememberUpdatedState(clockAnchorBounds)
     val currentOnPulldownProgress by rememberUpdatedState(onRealtimePulldownProgress)
     val currentOnPulldownTrigger by rememberUpdatedState(onRealtimePulldownTrigger)
     val currentOnPulldownEnd by rememberUpdatedState(onRealtimePulldownEnd)
+    val currentOnLsposedShadeTouch by rememberUpdatedState(onLsposedShadeTouch)
     val currentOnClockAnchorSwipe by rememberUpdatedState(onClockAnchorSwipe)
     val currentOnStrokeStarted by rememberUpdatedState(onStrokeStarted)
     val currentOnStrokeUpdated by rememberUpdatedState(onStrokeUpdated)
@@ -73,6 +77,9 @@ fun Modifier.scribbleInputHandler(
                 var hasEmittedInkToUi = false
                 var hasTriggeredPulldown = false
                 var isPulldownGesture = false
+                var isStreamingLsposedShade = false
+                var lsposedMappedX = startPt.x
+                var lsposedLastY = 2f
 
                 val startedAboveScribbleZone = !currentIsResultViewActive && startPt.y < currentScribbleZoneTopPx
                 val startedOnClockAnchor = !currentIsResultViewActive &&
@@ -101,12 +108,33 @@ fun Modifier.scribbleInputHandler(
                             }
                         }
 
-                        // Clean OneUI native Notification / Control Centre pulldown above scribble zone
-                        if (startedAboveScribbleZone && currentEnableSplitSwipe && !hasTriggeredPulldown) {
-                            if (deltaY > 14f && abs(deltaY) > abs(deltaX) * 1.25f) {
+                        // Clean OneUI Notification / Control Centre pulldown above scribble zone:
+                        // If Vector/LSPosed SystemUI bridge is active -> stream live 1:1 MotionEvents!
+                        // Otherwise -> trigger clean native StatusBarManager expand fallback.
+                        if (startedAboveScribbleZone && currentEnableSplitSwipe) {
+                            if (isStreamingLsposedShade) {
+                                dragChange.consume()
+                                lsposedLastY = (2f + deltaY.coerceAtLeast(0f))
+                                currentOnLsposedShadeTouch(android.view.MotionEvent.ACTION_MOVE, lsposedMappedX, lsposedLastY)
+                                lastX = currentX
+                                lastY = currentY
+                                continue
+                            } else if (!hasTriggeredPulldown && deltaY > 14f && abs(deltaY) > abs(deltaX) * 1.25f) {
                                 isPulldownGesture = true
                                 dragChange.consume()
-                                if (deltaY >= 36f) {
+                                if (SystemPanelHelper.isLsposedBridgeActive) {
+                                    isStreamingLsposedShade = true
+                                    // Map left/right of user's custom split ratio to clean left/right OneUI top edge
+                                    lsposedMappedX = if (startPt.x < screenWidthPx * currentSplitRatio) {
+                                        screenWidthPx * 0.22f
+                                    } else {
+                                        screenWidthPx * 0.82f
+                                    }
+                                    lsposedLastY = 2f
+                                    currentOnLsposedShadeTouch(android.view.MotionEvent.ACTION_DOWN, lsposedMappedX, 2f)
+                                    lsposedLastY = 2f + deltaY.coerceAtLeast(0f)
+                                    currentOnLsposedShadeTouch(android.view.MotionEvent.ACTION_MOVE, lsposedMappedX, lsposedLastY)
+                                } else if (deltaY >= 36f) {
                                     hasTriggeredPulldown = true
                                     currentOnPulldownTrigger(startPt.x)
                                 }
@@ -153,6 +181,12 @@ fun Modifier.scribbleInputHandler(
                     } else {
                         break
                     }
+                }
+
+                if (isStreamingLsposedShade) {
+                    currentOnLsposedShadeTouch(android.view.MotionEvent.ACTION_UP, lsposedMappedX, lsposedLastY)
+                    currentOnPulldownEnd()
+                    continue
                 }
 
                 if (isPulldownGesture) {

@@ -50,6 +50,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Optional Vector / LSPosed Module Metadata for 1:1 OneUI SystemUI Shade Pull-Down -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="Aether SystemUI Bridge: 1:1 finger-tracked Notification &amp; Control Centre pull-down from anywhere on Aether Home Screen" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="82" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposed_scope" />
+
         <!-- Notification Listener Service for Active Media Session Metadata -->
         <service
             android:name=".data.service.NomaNotificationListenerService"

@@ -446,8 +446,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Listen for system wallpaper changes (from Gallery or Settings)
+            // Listen for system wallpaper changes & Vector/LSPosed SystemUI Shade Bridge PONG
             DisposableEffect(Unit) {
+                val pongReceiver = com.freelauncher.app.ui.util.SystemPanelHelper.registerPongListener(this@MainActivity)
                 @Suppress("DEPRECATION")
                 val wallpaperReceiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
@@ -470,6 +471,9 @@ class MainActivity : FragmentActivity() {
                 onDispose {
                     try {
                         unregisterReceiver(wallpaperReceiver)
+                    } catch (_: Exception) {}
+                    try {
+                        unregisterReceiver(pongReceiver)
                     } catch (_: Exception) {}
                 }
             }
@@ -1158,6 +1162,7 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
+        com.freelauncher.app.ui.util.SystemPanelHelper.pingLsposedBridge(this)
         viewModel.refreshApps(forceRefresh = true)
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()
