@@ -80,25 +80,31 @@ fun WidgetsScreen(
     var totalDragX by remember { mutableFloatStateOf(0f) }
     var totalDragY by remember { mutableFloatStateOf(0f) }
 
-    // Removable & resizable state for built-in widgets (persisted in SharedPreferences)
+    // Removable, reorderable & free-move/free-resize state for built-in widgets (persisted in SharedPreferences)
     val prefs = remember(context) { context.getSharedPreferences("aether_widgets_prefs", android.content.Context.MODE_PRIVATE) }
     var showDashboardRow by remember { mutableStateOf(prefs.getBoolean("show_dashboard_row", true)) }
     var dashboardHeightDp by remember { mutableIntStateOf(prefs.getInt("dashboard_height_dp", 148)) }
     var showQuickNote by remember { mutableStateOf(prefs.getBoolean("show_quick_note", true)) }
     var quickNoteHeightDp by remember { mutableIntStateOf(prefs.getInt("quick_note_height_dp", 168)) }
+    var builtinOrder by remember {
+        val saved = prefs.getString("builtin_order", "dashboard,note,bound") ?: "dashboard,note,bound"
+        mutableStateOf(saved.split(",").filter { it.isNotBlank() })
+    }
+    fun moveSection(key: String, delta: Int) {
+        val list = builtinOrder.toMutableList()
+        val idx = list.indexOf(key)
+        if (idx == -1) return
+        val target = (idx + delta).coerceIn(0, list.lastIndex)
+        if (target == idx) return
+        val item = list.removeAt(idx)
+        list.add(target, item)
+        builtinOrder = list
+        prefs.edit().putString("builtin_order", list.joinToString(",")).apply()
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .then(
-                if (state.frostedSectionBackgrounds) {
-                    Modifier.background(
-                        Color(0xFF0E1118).copy(
-                            alpha = (0.14f + 0.34f * state.frostIntensity).coerceIn(0.08f, 0.52f)
-                        )
-                    )
-                } else Modifier
-            )
             .statusBarsPadding()
             .navigationBarsPadding()
             .pointerInput(Unit) {
@@ -194,60 +200,31 @@ fun WidgetsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(top = 6.dp, bottom = 44.dp)
         ) {
-            // Built-in Dashboard Row: Weather & Battery + Media Controller (removable & resizable when unlocked)
-            if (showDashboardRow) {
+            // Built-in Dashboard Row: Weather & Battery + Media Controller (reorderable, free-movable & free-resizable when unlocked)
+            builtinOrder.forEach { sectionKey ->
+            if (sectionKey == "dashboard" && showDashboardRow) {
                 item(key = "builtin_glass_dashboard") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!state.isWidgetsLayoutLocked) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "-",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier
-                                    .clickable {
-                                        dashboardHeightDp = (dashboardHeightDp - 24).coerceIn(115, 260)
-                                        prefs.edit().putInt("dashboard_height_dp", dashboardHeightDp).apply()
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                            Text(
-                                text = "+",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier
-                                    .clickable {
-                                        dashboardHeightDp = (dashboardHeightDp + 24).coerceIn(115, 260)
-                                        prefs.edit().putInt("dashboard_height_dp", dashboardHeightDp).apply()
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Remove Dashboard Widget",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clickable {
-                                        showDashboardRow = false
-                                        prefs.edit().putBoolean("show_dashboard_row", false).apply()
-                                    }
-                            )
+                    FreeTransformWidgetContainer(
+                        widgetKey = "builtin_dashboard",
+                        prefs = prefs,
+                        isLocked = state.isWidgetsLayoutLocked,
+                        defaultHeightDp = dashboardHeightDp,
+                        onMoveUp = { moveSection("dashboard", -1) },
+                        onMoveDown = { moveSection("dashboard", 1) },
+                        onRemove = {
+                            showDashboardRow = false
+                            prefs.edit().putBoolean("show_dashboard_row", false).apply()
                         }
-                        }
+                    ) { targetHeightDp ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(targetHeightDp.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             // Weather & Power Glass Tile
                             LiquidGlassCard(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(dashboardHeightDp.dp),
+                                    .fillMaxHeight(),
                                 cornerRadius = 26.dp,
                                 forceGlass = true
                             ) {
@@ -299,7 +276,7 @@ fun WidgetsScreen(
                     LiquidGlassCard(
                         modifier = Modifier
                             .weight(1.25f)
-                            .height(dashboardHeightDp.dp),
+                            .fillMaxHeight(),
                         cornerRadius = 26.dp,
                         forceGlass = true
                     ) {
@@ -352,20 +329,32 @@ fun WidgetsScreen(
                                 }
                             }
                         }
-                        }
+                    }
+                    }
                     }
                 }
             }
-            }
 
-            // 3. Mindful Note Card (removable & resizable)
-            if (showQuickNote) {
+            // 3. Mindful Note Card (reorderable, free-movable & free-resizable)
+            if (sectionKey == "note" && showQuickNote) {
                 item(key = "glass_mindful_note") {
                     val topNote = state.notes.firstOrNull()
+                    FreeTransformWidgetContainer(
+                        widgetKey = "builtin_note",
+                        prefs = prefs,
+                        isLocked = state.isWidgetsLayoutLocked,
+                        defaultHeightDp = quickNoteHeightDp,
+                        onMoveUp = { moveSection("note", -1) },
+                        onMoveDown = { moveSection("note", 1) },
+                        onRemove = {
+                            showQuickNote = false
+                            prefs.edit().putBoolean("show_quick_note", false).apply()
+                        }
+                    ) { targetHeightDp ->
                     LiquidGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = quickNoteHeightDp.dp),
+                            .heightIn(min = targetHeightDp.dp),
                         cornerRadius = 24.dp,
                         forceGlass = true
                     ) {
@@ -396,46 +385,6 @@ fun WidgetsScreen(
                                         ),
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                }
-                                if (!state.isWidgetsLayoutLocked) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "-",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier
-                                            .clickable {
-                                                quickNoteHeightDp = (quickNoteHeightDp - 24).coerceIn(130, 300)
-                                                prefs.edit().putInt("quick_note_height_dp", quickNoteHeightDp).apply()
-                                            }
-                                            .padding(horizontal = 6.dp)
-                                    )
-                                    Text(
-                                        text = "+",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier
-                                            .clickable {
-                                                quickNoteHeightDp = (quickNoteHeightDp + 24).coerceIn(130, 300)
-                                                prefs.edit().putInt("quick_note_height_dp", quickNoteHeightDp).apply()
-                                            }
-                                            .padding(horizontal = 6.dp)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Remove Note Widget",
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable {
-                                                showQuickNote = false
-                                                prefs.edit().putBoolean("show_quick_note", false).apply()
-                                            }
-                                    )
-                                }
                                 }
                             }
 
@@ -474,6 +423,45 @@ fun WidgetsScreen(
                         }
                     }
                 }
+                }
+            }
+            }
+
+            // 4. Bound System AppWidgets wrapped in universal Liquid Glass container (free-move + free-resize + reorder)
+            if (sectionKey == "bound") {
+            items(state.boundWidgets, key = { it.appWidgetId }) { widgetItem ->
+                FreeTransformWidgetContainer(
+                    widgetKey = "bound_${widgetItem.appWidgetId}",
+                    prefs = prefs,
+                    isLocked = state.isWidgetsLayoutLocked,
+                    defaultHeightDp = widgetItem.heightDp,
+                    onMoveUp = { onMoveWidget(widgetItem.appWidgetId, -1) },
+                    onMoveDown = { onMoveWidget(widgetItem.appWidgetId, 1) },
+                    onRemove = { onRemoveBoundWidget(widgetItem.appWidgetId) }
+                ) { targetHeightDp ->
+                LiquidGlassAppWidgetCard(
+                    item = widgetItem.copy(heightDp = targetHeightDp),
+                    forceLiquidGlass = state.forceLiquidGlassWidgets || widgetItem.forceLiquidGlass,
+                    appWidgetHost = appWidgetHost,
+                    appWidgetManager = appWidgetManager,
+                    isLayoutLocked = state.isWidgetsLayoutLocked,
+                    colSpan = 4,
+                    isPinnedToHome = widgetItem.appWidgetId in state.homeWidgetIds,
+                    onTogglePinToHome = { onTogglePinToHome(widgetItem.appWidgetId) },
+                    onMoveUp = { onMoveWidget(widgetItem.appWidgetId, -1) },
+                    onMoveDown = { onMoveWidget(widgetItem.appWidgetId, 1) },
+                    onResizeWidth = { deltaCols ->
+                        val cur = state.homeWidgetGridSizes[widgetItem.appWidgetId] ?: (4 to 2)
+                        onResizeWidgetGrid(widgetItem.appWidgetId, (cur.first + deltaCols).coerceIn(2, 4), cur.second)
+                    },
+                    onRemove = { onRemoveBoundWidget(widgetItem.appWidgetId) },
+                    onResizeHeight = { delta ->
+                        val nextHeight = (widgetItem.heightDp + delta).coerceIn(110, 460)
+                        onUpdateWidgetHeight(widgetItem.appWidgetId, nextHeight)
+                    }
+                )
+                }
+            }
             }
             }
 
@@ -495,32 +483,8 @@ fun WidgetsScreen(
                 }
             }
 
-            // 4. Bound System AppWidgets wrapped in universal Liquid Glass container
-            items(state.boundWidgets, key = { it.appWidgetId }) { widgetItem ->
-                LiquidGlassAppWidgetCard(
-                    item = widgetItem,
-                    forceLiquidGlass = state.forceLiquidGlassWidgets || widgetItem.forceLiquidGlass,
-                    appWidgetHost = appWidgetHost,
-                    appWidgetManager = appWidgetManager,
-                    isLayoutLocked = state.isWidgetsLayoutLocked,
-                    colSpan = (state.homeWidgetGridSizes[widgetItem.appWidgetId]?.first ?: 4).coerceIn(2, 4),
-                    isPinnedToHome = widgetItem.appWidgetId in state.homeWidgetIds,
-                    onTogglePinToHome = { onTogglePinToHome(widgetItem.appWidgetId) },
-                    onMoveUp = { onMoveWidget(widgetItem.appWidgetId, -1) },
-                    onMoveDown = { onMoveWidget(widgetItem.appWidgetId, 1) },
-                    onResizeWidth = { deltaCols ->
-                        val cur = state.homeWidgetGridSizes[widgetItem.appWidgetId] ?: (4 to 2)
-                        onResizeWidgetGrid(widgetItem.appWidgetId, (cur.first + deltaCols).coerceIn(2, 4), cur.second)
-                    },
-                    onRemove = { onRemoveBoundWidget(widgetItem.appWidgetId) },
-                    onResizeHeight = { delta ->
-                        val nextHeight = (widgetItem.heightDp + delta).coerceIn(110, 460)
-                        onUpdateWidgetHeight(widgetItem.appWidgetId, nextHeight)
-                    }
-                )
-            }
-
             // 5. Add System AppWidget Button
+            if (!state.isWidgetsLayoutLocked) {
             item(key = "add_widget_footer") {
                 LiquidGlassCard(
                     modifier = Modifier
@@ -550,6 +514,7 @@ fun WidgetsScreen(
                     }
                 }
             }
+            }
         }
     }
 
@@ -562,6 +527,191 @@ fun WidgetsScreen(
             },
             onDismiss = { showWidgetCatalogDialog = false }
         )
+    }
+}
+
+@Composable
+private fun FreeTransformWidgetContainer(
+    widgetKey: String,
+    prefs: android.content.SharedPreferences,
+    isLocked: Boolean,
+    defaultHeightDp: Int,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+    content: @Composable (targetHeightDp: Int) -> Unit
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var widthFraction by remember(widgetKey) {
+        mutableFloatStateOf(prefs.getFloat("${widgetKey}_w_frac", 1f).coerceIn(0.42f, 1f))
+    }
+    var heightDp by remember(widgetKey, defaultHeightDp) {
+        mutableIntStateOf(prefs.getInt("${widgetKey}_h_dp", defaultHeightDp).coerceIn(96, 560))
+    }
+    var offsetX by remember(widgetKey) {
+        mutableFloatStateOf(prefs.getFloat("${widgetKey}_off_x", 0f))
+    }
+    var offsetY by remember(widgetKey) {
+        mutableFloatStateOf(prefs.getFloat("${widgetKey}_off_y", 0f))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .offset {
+                androidx.compose.ui.unit.IntOffset(offsetX.toInt(), offsetY.toInt())
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(widthFraction),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (!isLocked) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Free-move drag handle
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        modifier = Modifier.pointerInput(widgetKey) {
+                            detectDragGestures(
+                                onDragEnd = {
+                                    prefs.edit()
+                                        .putFloat("${widgetKey}_off_x", offsetX)
+                                        .putFloat("${widgetKey}_off_y", offsetY)
+                                        .apply()
+                                }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                offsetX = (offsetX + dragAmount.x).coerceIn(-360f, 360f)
+                                offsetY = (offsetY + dragAmount.y).coerceIn(-480f, 480f)
+                            }
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.OpenWith,
+                                contentDescription = "Drag to Move",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Move",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "↑",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onMoveUp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                        Text(
+                            text = "↓",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onMoveDown)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                        if (offsetX != 0f || offsetY != 0f || widthFraction < 0.99f || heightDp != defaultHeightDp) {
+                            Text(
+                                text = "↺",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        offsetX = 0f
+                                        offsetY = 0f
+                                        widthFraction = 1f
+                                        heightDp = defaultHeightDp
+                                        prefs.edit()
+                                            .remove("${widgetKey}_off_x")
+                                            .remove("${widgetKey}_off_y")
+                                            .remove("${widgetKey}_w_frac")
+                                            .remove("${widgetKey}_h_dp")
+                                            .apply()
+                                    }
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Remove Widget",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable(onClick = onRemove)
+                        )
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                content(heightDp)
+
+                // Bottom-right corner free-resize handle (width + height simultaneously!)
+                if (!isLocked) {
+                    Surface(
+                        shape = RoundedCornerShape(topStart = 12.dp, bottomEnd = 22.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(26.dp)
+                            .pointerInput(widgetKey) {
+                                detectDragGestures(
+                                    onDragEnd = {
+                                        prefs.edit()
+                                            .putFloat("${widgetKey}_w_frac", widthFraction)
+                                            .putInt("${widgetKey}_h_dp", heightDp)
+                                            .apply()
+                                    }
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    val dxDp = with(density) { dragAmount.x.toDp().value }
+                                    val dyDp = with(density) { dragAmount.y.toDp().value }
+                                    widthFraction = (widthFraction + dxDp / 340f).coerceIn(0.42f, 1f)
+                                    heightDp = (heightDp + dyDp.toInt()).coerceIn(96, 560)
+                                }
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "↘",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

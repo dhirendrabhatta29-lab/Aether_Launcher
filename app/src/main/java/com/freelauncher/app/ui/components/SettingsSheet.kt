@@ -888,7 +888,7 @@ fun SettingsSheet(
                                             .horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        listOf("none" to "None", "solid" to "Solid", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
+                                        listOf("none" to "None", "solid" to "Solid", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
                                             FilterChip(
                                                 selected = clockBackgroundStyle == key,
                                                 onClick = {
@@ -909,7 +909,7 @@ fun SettingsSheet(
                                             .horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        listOf("none" to "None", "solid" to "Solid", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
+                                        listOf("none" to "None", "solid" to "Solid", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
                                             FilterChip(
                                                 selected = homeQuickIconsStyle == key,
                                                 onClick = {
@@ -1087,25 +1087,6 @@ fun SettingsSheet(
                                             Text("Show live Battery W / °C, RAM, and Net speed on Home", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(checked = showTelemetryHomeWidget, onCheckedChange = onShowTelemetryHomeWidgetToggled)
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onHideStatusBarClockOnHomeToggled(!hideStatusBarClockOnHome)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Hide Status Bar Clock on Home (Vector)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Hide duplicate top-left clock on Home Screen via Vector hook", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = hideStatusBarClockOnHome, onCheckedChange = onHideStatusBarClockOnHomeToggled)
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))

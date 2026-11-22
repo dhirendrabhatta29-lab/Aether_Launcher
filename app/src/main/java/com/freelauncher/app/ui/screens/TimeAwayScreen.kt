@@ -59,15 +59,6 @@ fun TimeAwayScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(
-                if (state.frostedSectionBackgrounds) {
-                    Modifier.background(
-                        androidx.compose.ui.graphics.Color(0xFF0E1118).copy(
-                            alpha = (0.14f + 0.34f * state.frostIntensity).coerceIn(0.08f, 0.52f)
-                        )
-                    )
-                } else Modifier
-            )
             .statusBarsPadding()
             .padding(top = if (isLandscape) 8.dp else 20.dp)
             .navigationBarsPadding()

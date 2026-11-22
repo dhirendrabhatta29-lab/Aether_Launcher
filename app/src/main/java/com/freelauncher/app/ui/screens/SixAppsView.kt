@@ -109,15 +109,6 @@ fun SixAppsView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(
-                if (state.frostedSectionBackgrounds) {
-                    Modifier.background(
-                        Color(0xFF0E1118).copy(
-                            alpha = (0.12f + 0.32f * state.frostIntensity).coerceIn(0.06f, 0.48f)
-                        )
-                    )
-                } else Modifier
-            )
             .navigationBarsPadding()
             .statusBarsPadding()
             .pointerInput(isLocked, screenWidthPx) {

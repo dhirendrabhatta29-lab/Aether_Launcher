@@ -538,6 +538,14 @@ fun HomeScreen(
                                                 RoundedCornerShape(28.dp)
                                             )
                                             .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        "blur" -> Modifier
+                                            .background(Color.White.copy(alpha = 0.14f))
+                                            .border(
+                                                0.9.dp,
+                                                Color.White.copy(alpha = 0.32f),
+                                                RoundedCornerShape(28.dp)
+                                            )
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
                                         "frosted" -> Modifier
                                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
                                             .border(
@@ -753,6 +761,9 @@ fun HomeScreen(
                                     "solid" -> Modifier
                                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape)
                                         .border(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape)
+                                    "blur" -> Modifier
+                                        .background(Color.White.copy(alpha = 0.16f), CircleShape)
+                                        .border(0.9.dp, Color.White.copy(alpha = 0.34f), CircleShape)
                                     "liquid" -> Modifier
                                         .background(
                                             Brush.linearGradient(

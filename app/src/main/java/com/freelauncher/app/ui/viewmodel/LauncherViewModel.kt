@@ -511,19 +511,70 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             repository.allArticles.collect { articles ->
+                val now = System.currentTimeMillis()
+                val threeHoursMs = 3L * 60L * 60L * 1000L
+                val stopWords = setOf(
+                    "this", "that", "with", "from", "have", "will", "been", "were", "their",
+                    "about", "after", "into", "over", "under", "says", "said", "amid", "more",
+                    "than", "what", "when", "where", "which", "while", "nepal", "news", "today"
+                )
+
                 val seenKeys = mutableSetOf<String>()
-                val distinctArticles = mutableListOf<RssArticleEntity>()
+                val recentArticles = mutableListOf<RssArticleEntity>()
                 for (article in articles) {
+                    // Only keep news published within the last 3 hours
+                    val ageMs = now - article.pubTimeMillis
+                    if (ageMs > threeHoursMs) continue
+
                     val cleanLink = article.link.trim().lowercase().removeSuffix("/")
                     val cleanTitle = article.title.lowercase().replace("[^a-z0-9]".toRegex(), "").take(35)
                     val key = cleanLink.ifBlank { cleanTitle }
                     if (key.isNotBlank() && !seenKeys.contains(key) && !seenKeys.contains(cleanTitle)) {
                         seenKeys.add(key)
                         seenKeys.add(cleanTitle)
-                        distinctArticles.add(article)
+                        recentArticles.add(article)
                     }
                 }
-                _uiState.update { it.copy(articles = distinctArticles) }
+
+                // Multi-source consensus ranking: cluster stories reported by multiple distinct sources
+                // and float multi-source stories to the top!
+                fun extractKeywords(title: String): Set<String> =
+                    title.lowercase()
+                        .replace("[^a-z0-9\\s]".toRegex(), " ")
+                        .split("\\s+".toRegex())
+                        .filter { it.length >= 4 && it !in stopWords }
+                        .toSet()
+
+                val keywordsByIdx = recentArticles.map { extractKeywords(it.title) }
+                val ranked = recentArticles.mapIndexed { idx, article ->
+                    val kw = keywordsByIdx[idx]
+                    val matchingSources = mutableSetOf(article.sourceName.lowercase().trim())
+                    if (kw.size >= 2) {
+                        for (otherIdx in recentArticles.indices) {
+                            if (otherIdx == idx) continue
+                            val other = recentArticles[otherIdx]
+                            val otherSrc = other.sourceName.lowercase().trim()
+                            if (otherSrc in matchingSources) continue
+                            val otherKw = keywordsByIdx[otherIdx]
+                            val overlap = kw.intersect(otherKw).size
+                            val minSize = minOf(kw.size, otherKw.size).coerceAtLeast(1)
+                            if (overlap >= 2 && (overlap.toFloat() / minSize.toFloat()) >= 0.35f) {
+                                matchingSources.add(otherSrc)
+                            }
+                        }
+                    }
+                    val sourceCount = matchingSources.size
+                    val labeledArticle = if (sourceCount >= 2 && !article.sourceName.contains("sources")) {
+                        article.copy(sourceName = "🔥 $sourceCount sources • ${article.sourceName}")
+                    } else {
+                        article
+                    }
+                    Triple(labeledArticle, sourceCount, article.pubTimeMillis)
+                }
+                    .sortedWith(compareByDescending<Triple<RssArticleEntity, Int, Long>> { it.second }.thenByDescending { it.third })
+                    .map { it.first }
+
+                _uiState.update { it.copy(articles = ranked) }
             }
         }
 

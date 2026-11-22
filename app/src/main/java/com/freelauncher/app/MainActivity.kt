@@ -383,8 +383,8 @@ class MainActivity : FragmentActivity() {
             val shouldBlurBackground = isHomeMenuBlurActive ||
                 (state.frostedSectionBackgrounds && state.currentScreen != LauncherScreen.HOME)
             val targetBlurPx = when {
-                isHomeMenuBlurActive -> 72
-                shouldBlurBackground -> (28 + state.frostIntensity * 62).toInt().coerceIn(18, 96)
+                isHomeMenuBlurActive -> 76
+                shouldBlurBackground -> (state.frostIntensity * 120f).toInt().coerceIn(0, 120)
                 else -> 0
             }
             val composeWallpaperBlurDp by androidx.compose.animation.core.animateDpAsState(
@@ -467,13 +467,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Hide Duplicate Status Bar Clock on Home Only (via Vector/LSPosed SystemUI Bridge)
-            LaunchedEffect(state.hideStatusBarClockOnHome, state.currentScreen) {
-                com.freelauncher.app.ui.util.RootPowerToolkit.sendHomeStatusBarClockVisibility(
-                    this@MainActivity,
-                    state.hideStatusBarClockOnHome && state.currentScreen == LauncherScreen.HOME
-                )
-            }
+            // Always keep status bar clock visible (hide-clock toggle removed)
 
             // Refresh daily Gemini AI literary greeting if enabled
             LaunchedEffect(state.customGreeting, state.geminiApiKey) {
@@ -554,37 +548,14 @@ class MainActivity : FragmentActivity() {
                         Modifier.fillMaxSize()
                     }
                     if (isSystemWallpaper) {
-                        // Native live & static system wallpaper shines directly through on Home;
-                        // when blur is active on News Feed / Widgets / All Apps / Long-press Menu,
-                        // crossfade a real GPU RenderEffect-blurred backdrop with visible OneUI zoom!
-                        val sysBmp = cachedSystemWallpaperBmp
-                        if (sysBmp != null && blurredOverlayAlpha > 0.01f) {
-                            val zoomScale = if (state.enableWallpaperZoom) (1f + animatedWallpaperZoom * 0.14f) else 1f
-                            androidx.compose.foundation.Image(
-                                bitmap = sysBmp,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                alpha = blurredOverlayAlpha,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = zoomScale
-                                        scaleY = zoomScale
-                                    }
-                                    .blur(composeWallpaperBlurDp.coerceAtLeast(18.dp))
-                            )
-                        }
-                        if (blurredOverlayAlpha > 0.01f) {
+                        // Native live & static system wallpaper shines directly through;
+                        // SurfaceFlinger hardware GPU blur (LiveBlurEngine) blurs it cleanly with zero dark wall!
+                        if (blurredOverlayAlpha > 0.01f && state.frostIntensity > 0.01f) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
-                                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color(0xFF1A2233).copy(alpha = (0.18f + 0.24f * state.frostIntensity) * blurredOverlayAlpha),
-                                                Color(0xFF0E1420).copy(alpha = (0.28f + 0.28f * state.frostIntensity) * blurredOverlayAlpha)
-                                            )
-                                        )
+                                        Color.Black.copy(alpha = (0.04f + 0.10f * state.frostIntensity) * blurredOverlayAlpha)
                                     )
                             )
                         }
@@ -629,9 +600,41 @@ class MainActivity : FragmentActivity() {
                         )
                     }
 
+                    // Predictive Back Gesture Physics (Android 14/15 smooth edge-swipe scale + translate back to Home)
+                    var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
+                    var predictiveBackEdge by remember { mutableIntStateOf(0) }
+                    androidx.activity.compose.PredictiveBackHandler(
+                        enabled = state.currentScreen != LauncherScreen.HOME && !state.showSettingsSheet
+                    ) { progressFlow ->
+                        try {
+                            progressFlow.collect { backEvent ->
+                                predictiveBackProgress = backEvent.progress.coerceIn(0f, 1f)
+                                predictiveBackEdge = backEvent.swipeEdge
+                            }
+                            predictiveBackProgress = 0f
+                            viewModel.navigateTo(LauncherScreen.HOME)
+                        } catch (_: kotlinx.coroutines.CancellationException) {
+                            predictiveBackProgress = 0f
+                        }
+                    }
+
                     // Navigation and Screen switcher (dynamically aligned with Spatial 2D Page Manager)
                     AnimatedContent(
                         targetState = state.currentScreen,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                            if (predictiveBackProgress > 0.001f) {
+                                val s = 1f - (predictiveBackProgress * 0.11f)
+                                scaleX = s
+                                scaleY = s
+                                val dir = if (predictiveBackEdge == 0) 1f else -1f
+                                translationX = dir * predictiveBackProgress * 56f
+                                alpha = 1f - (predictiveBackProgress * 0.18f)
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape((predictiveBackProgress * 28f).dp)
+                                clip = true
+                            }
+                        },
                         transitionSpec = {
                             // Balanced Material 3 Expressive / Pixel Spring Physics (springy & bouncy, not too slow or snappy)
                             val animSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
@@ -691,7 +694,6 @@ class MainActivity : FragmentActivity() {
                             }
                         },
                         label = "screen_navigation_animation",
-                        modifier = Modifier.fillMaxSize(),
                     ) { targetScreen ->
                         when (targetScreen) {
                             LauncherScreen.HOME -> {

@@ -256,22 +256,22 @@ fun NeoMinimalAppDrawer(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                if (state.frostedSectionBackgrounds) {
-                    Color(0xFF0E1118).copy(alpha = (0.14f + 0.34f * state.frostIntensity).coerceIn(0.08f, 0.52f))
-                } else Color.Transparent
-            )
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()
-            .pointerInput(isImeVisible, screenHeightPx, state.isSearchOnlyMode, state.searchQuery) {
+            .pointerInput(isImeVisible, screenHeightPx, screenWidthPx, state.isSearchOnlyMode, state.searchQuery, state.enableNiagaraAlphabetSlider) {
                 // Swipe down near top of keyboard -> hides keyboard & reveals All Apps;
                 // Swipe down from upper area above keyboard -> dismisses All Apps back to Home.
+                // Guard right-edge Niagara A-Z alphabet rail so scrubbing A->Z never triggers swipe-down-to-home!
+                val niagaraRailGuardPx = with(density) { 68.dp.toPx() }
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val startY = down.position.y
                         val startX = down.position.x
+                        if (state.enableNiagaraAlphabetSlider && startX >= screenWidthPx - niagaraRailGuardPx) {
+                            continue
+                        }
                         var totalDy = 0f
                         var totalDx = 0f
                         val pointerId = down.id
