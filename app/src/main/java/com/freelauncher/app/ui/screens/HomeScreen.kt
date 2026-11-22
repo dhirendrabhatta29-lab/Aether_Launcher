@@ -995,6 +995,9 @@ fun HomeScreen(
         }
 
         // Home Screen 4x4 Resizable Grid Widgets + Liquid Glass AI Widgets
+        var activeWidgetOptionsId by remember { mutableStateOf<Int?>(null) }
+        var activeAiWidgetOptionsId by remember { mutableStateOf<String?>(null) }
+
         val homeWidgets = remember(state.boundWidgets, state.homeWidgetIds) {
             state.boundWidgets.filter { it.appWidgetId in state.homeWidgetIds }
         }
@@ -1029,7 +1032,14 @@ fun HomeScreen(
                         spec = aiWidget,
                         frostIntensity = state.frostIntensity,
                         isEditMode = isEditMode,
-                        onRemove = { onRemoveAiWidget(aiWidget.id) }
+                        onRemove = { onRemoveAiWidget(aiWidget.id) },
+                        modifier = Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                LauncherHaptics.playClick(context)
+                                activeAiWidgetOptionsId = aiWidget.id
+                            }
+                        )
                     )
                 }
                 homeWidgets.take(3).forEach { widgetItem ->
@@ -1062,7 +1072,11 @@ fun HomeScreen(
                             if (providerInfo != null && appWidgetHost != null) {
                                 androidx.compose.ui.viewinterop.AndroidView(
                                     factory = { ctx ->
-                                        try {
+                                        val container = com.freelauncher.app.ui.components.LongPressWidgetContainer(ctx) {
+                                            LauncherHaptics.playClick(ctx)
+                                            activeWidgetOptionsId = widgetItem.appWidgetId
+                                        }
+                                        val hostView = try {
                                             appWidgetHost.createView(ctx, widgetItem.appWidgetId, providerInfo).apply {
                                                 setAppWidget(widgetItem.appWidgetId, providerInfo)
                                                 @Suppress("DEPRECATION")
@@ -1075,12 +1089,21 @@ fun HomeScreen(
                                                 setPadding(24, 24, 24, 24)
                                             }
                                         }
+                                        container.addView(
+                                            hostView,
+                                            android.widget.FrameLayout.LayoutParams(
+                                                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                                                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                                            )
+                                        )
+                                        container
                                     },
-                                    update = { view ->
-                                        if (view is android.appwidget.AppWidgetHostView) {
+                                    update = { container ->
+                                        val child = container.getChildAt(0)
+                                        if (child is android.appwidget.AppWidgetHostView) {
                                             try {
                                                 @Suppress("DEPRECATION")
-                                                view.updateAppWidgetSize(null, targetWidthDp, targetHeightDp, targetWidthDp, targetHeightDp)
+                                                child.updateAppWidgetSize(null, targetWidthDp, targetHeightDp, targetWidthDp, targetHeightDp)
                                             } catch (_: Exception) {}
                                         }
                                     },
@@ -1161,6 +1184,101 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // Widget Long-Press Remove & Resize Dialog
+        val widgetOptId = activeWidgetOptionsId
+        if (widgetOptId != null) {
+            val (cSpan, rSpan) = state.homeWidgetGridSizes[widgetOptId] ?: (4 to 2)
+            val widgetLabel = state.boundWidgets.find { it.appWidgetId == widgetOptId }?.label ?: "Widget"
+            AlertDialog(
+                onDismissRequest = { activeWidgetOptionsId = null },
+                title = { Text(widgetLabel) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Grid Size: $cSpan columns × $rSpan rows",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Width (1–4)", style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = { onResizeHomeWidgetGrid(widgetOptId, cSpan - 1, rSpan) },
+                                    enabled = cSpan > 1
+                                ) { Text("-") }
+                                FilledTonalButton(
+                                    onClick = { onResizeHomeWidgetGrid(widgetOptId, cSpan + 1, rSpan) },
+                                    enabled = cSpan < 4
+                                ) { Text("+") }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Height (1–4)", style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = { onResizeHomeWidgetGrid(widgetOptId, cSpan, rSpan - 1) },
+                                    enabled = rSpan > 1
+                                ) { Text("-") }
+                                FilledTonalButton(
+                                    onClick = { onResizeHomeWidgetGrid(widgetOptId, cSpan, rSpan + 1) },
+                                    enabled = rSpan < 4
+                                ) { Text("+") }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onRemoveHomeWidget(widgetOptId)
+                            activeWidgetOptionsId = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                    ) {
+                        Text("Remove Widget", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { activeWidgetOptionsId = null }) {
+                        Text("Done")
+                    }
+                }
+            )
+        }
+
+        val aiOptId = activeAiWidgetOptionsId
+        if (aiOptId != null) {
+            AlertDialog(
+                onDismissRequest = { activeAiWidgetOptionsId = null },
+                title = { Text("AI Glass Widget") },
+                text = { Text("Remove this AI widget from your Home Screen?") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onRemoveAiWidget(aiOptId)
+                            activeAiWidgetOptionsId = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                    ) {
+                        Text("Remove", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { activeAiWidgetOptionsId = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
 
         // Smooth Glass-UI Real-Time Pulldown Indicator (ColorOS / glass-ui style)

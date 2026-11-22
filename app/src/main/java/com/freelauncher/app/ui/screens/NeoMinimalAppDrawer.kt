@@ -155,14 +155,34 @@ fun NeoMinimalAppDrawer(
         }
     }
 
+    val densityForBack = androidx.compose.ui.platform.LocalDensity.current
+    val focusManagerForBack = androidx.compose.ui.platform.LocalFocusManager.current
+    val isKeyboardUpForBack = WindowInsets.ime.getBottom(densityForBack) > 0
+
     BackHandler {
-        if (isSearchFocused || state.searchQuery.isNotBlank() || state.isSearchOnlyMode) {
-            onSearchQueryChange("")
-            isSearchFocused = false
-            keyboardController?.hide()
-            onNavigate(LauncherScreen.HOME)
-        } else {
-            onNavigate(LauncherScreen.HOME)
+        when {
+            isKeyboardUpForBack -> {
+                keyboardController?.hide()
+                focusManagerForBack.clearFocus()
+                isSearchFocused = false
+                if (state.isSearchOnlyMode && state.searchQuery.isBlank()) {
+                    onExitSearchOnlyMode()
+                }
+            }
+            state.searchQuery.isNotBlank() -> {
+                onSearchQueryChange("")
+                isSearchFocused = false
+                if (state.isSearchOnlyMode) {
+                    onExitSearchOnlyMode()
+                }
+            }
+            state.isSearchOnlyMode -> {
+                isSearchFocused = false
+                onExitSearchOnlyMode()
+            }
+            else -> {
+                onNavigate(LauncherScreen.HOME)
+            }
         }
     }
 
@@ -368,12 +388,13 @@ fun NeoMinimalAppDrawer(
         if (!isSearching) {
             // Main Category View with Horizontal Category Pager
             Column(modifier = Modifier.fillMaxSize()) {
-                // Windows Phone Metro Style Large Category Header
-                Box(
+                // Header Row: Category Title on left, Settings pill cleanly aligned on right
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 10.dp),
-                    contentAlignment = Alignment.CenterStart
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     val currentCatId = categoryIds[pagerState.currentPage]
                     val currentCatTitle = remember(currentCatId, visibleCategories) {

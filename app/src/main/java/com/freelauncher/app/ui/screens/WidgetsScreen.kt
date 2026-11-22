@@ -640,18 +640,77 @@ private fun LiquidGlassAppWidgetCard(
                 contentAlignment = Alignment.Center
             ) {
                 if (appWidgetHost != null && providerInfo != null) {
+                    var showWidgetMenu by remember(item.appWidgetId) { mutableStateOf(false) }
                     AndroidView(
                         factory = { ctx ->
-                            appWidgetHost.createView(ctx.applicationContext, item.appWidgetId, providerInfo).apply {
+                            val container = com.freelauncher.app.ui.components.LongPressWidgetContainer(ctx) {
+                                showWidgetMenu = true
+                            }
+                            val hostView = appWidgetHost.createView(ctx.applicationContext, item.appWidgetId, providerInfo).apply {
                                 setAppWidget(item.appWidgetId, providerInfo)
                                 LiquidGlassWidgetTransformer.applyLiquidGlassTransform(this, forceLiquidGlass)
                             }
+                            container.addView(
+                                hostView,
+                                android.widget.FrameLayout.LayoutParams(
+                                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                                )
+                            )
+                            container
                         },
-                        update = { hostView ->
-                            LiquidGlassWidgetTransformer.applyLiquidGlassTransform(hostView, forceLiquidGlass)
+                        update = { container ->
+                            val child = container.getChildAt(0)
+                            if (child is android.appwidget.AppWidgetHostView) {
+                                LiquidGlassWidgetTransformer.applyLiquidGlassTransform(child, forceLiquidGlass)
+                            }
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+                    if (showWidgetMenu) {
+                        AlertDialog(
+                            onDismissRequest = { showWidgetMenu = false },
+                            title = { Text(item.label) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Resize Height (${item.heightDp}dp)")
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            FilledTonalButton(onClick = { onResizeHeight(-40) }) { Text("-") }
+                                            FilledTonalButton(onClick = { onResizeHeight(40) }) { Text("+") }
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            onTogglePinToHome()
+                                            showWidgetMenu = false
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(if (isPinnedToHome) "Unpin from Home Screen" else "Pin to Home Screen")
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showWidgetMenu = false
+                                        onRemove()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                                ) {
+                                    Text("Remove Widget", color = Color.White)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showWidgetMenu = false }) { Text("Done") }
+                            }
+                        )
+                    }
                 } else {
                     Text(
                         text = "${item.label} (Widget Ready)",

@@ -51,6 +51,24 @@ object GeminiService {
         return LITERARY_BANK[dayIndex % LITERARY_BANK.size]
     }
 
+    suspend fun verifyApiKey(apiKey: String): Boolean = withContext(Dispatchers.IO) {
+        val trimmed = apiKey.trim()
+        if (trimmed.isBlank()) return@withContext false
+        try {
+            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models?key=$trimmed"
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 6000
+                readTimeout = 6000
+            }
+            val code = conn.responseCode
+            conn.disconnect()
+            code in 200..299
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     suspend fun fetchGeminiLiteraryGreeting(apiKey: String): String? = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) return@withContext null
         val prompt = "Give ONE short, inspiring literary greeting (max 18 words): either a rare evocative English word with its brief meaning, OR a short authentic quote from a renowned writer (e.g. Murakami, Devkota, Borges, Woolf, Rumi, Marcus Aurelius, Tagore). Output ONLY the single line, no markdown."

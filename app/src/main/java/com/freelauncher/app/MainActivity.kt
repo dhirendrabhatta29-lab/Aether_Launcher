@@ -392,23 +392,9 @@ class MainActivity : FragmentActivity() {
                 label = "wallpaper_live_blur"
             )
 
-            // Real Hardware GPU Live Blur (Android 12+ / Galaxy S23 SurfaceFlinger)
-            // Uses window.attributes.blurBehindRadius + FLAG_BLUR_BEHIND so live & static
-            // system wallpapers genuinely blur in hardware behind the translucent window.
+            // Completely Rewritten Hardware GPU Live Blur Engine (Android 12–15 SurfaceFlinger)
             LaunchedEffect(targetBlurPx) {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    try {
-                        val lp = window.attributes
-                        lp.blurBehindRadius = targetBlurPx
-                        window.attributes = lp
-                        if (targetBlurPx > 0) {
-                            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        } else {
-                            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        }
-                        window.setBackgroundBlurRadius(targetBlurPx)
-                    } catch (_: Exception) {}
-                }
+                com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, targetBlurPx)
             }
 
             // Refresh daily Gemini AI literary greeting if enabled
@@ -532,12 +518,12 @@ class MainActivity : FragmentActivity() {
                     AnimatedContent(
                         targetState = state.currentScreen,
                         transitionSpec = {
-                            val smoothCurve = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                            val animSpec = tween<androidx.compose.ui.unit.IntOffset>(
-                                durationMillis = 390,
-                                easing = smoothCurve
+                            // Balanced Material 3 Expressive / Pixel Spring Physics (springy & bouncy, not too slow or snappy)
+                            val animSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+                                dampingRatio = 0.78f,
+                                stiffness = 360f
                             )
-                            val fadeSpec = tween<Float>(durationMillis = 340, easing = smoothCurve)
+                            val fadeSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
 
                             fun slotFor(screen: LauncherScreen): String? {
                                 val name = screen.name
@@ -887,7 +873,9 @@ class MainActivity : FragmentActivity() {
                             scribbleZoneTopRatio = state.scribbleZoneTopRatio,
                             onScribbleZoneTopRatioChanged = { viewModel.setScribbleZoneTopRatio(it) },
                             geminiApiKey = state.geminiApiKey,
+                            geminiKeyStatus = state.geminiKeyStatus,
                             onGeminiApiKeyChanged = { viewModel.setGeminiApiKey(it) },
+                            onVerifyGeminiKey = { viewModel.verifyCurrentGeminiKey() },
                             onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }

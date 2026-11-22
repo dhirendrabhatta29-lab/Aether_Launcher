@@ -161,7 +161,9 @@ fun SettingsSheet(
     scribbleZoneTopRatio: Float = 0.38f,
     onScribbleZoneTopRatioChanged: (Float) -> Unit = {},
     geminiApiKey: String = "",
+    geminiKeyStatus: String = "idle",
     onGeminiApiKeyChanged: (String) -> Unit = {},
+    onVerifyGeminiKey: () -> Unit = {},
     onOpenAiWidgetCreator: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
@@ -328,72 +330,104 @@ fun SettingsSheet(
                     }
 
                     item(key = "settings_metro_categories") {
-                        val categories = listOf(
-                            Triple("personalization", "personalization", "Themes, wallpaper, & typography"),
-                            Triple("layout", "home screen", "Clock styles, greeting, layout, & glance options"),
-                            Triple("apps", "apps & icons", "Icon packs, icon customization, & app drawer"),
-                            Triple("gestures", "gestures", "Swipe actions, double-tap to sleep, & scribble search"),
-                            Triple("focus", "focus & privacy", "App lock, secret PIN, biometrics, & mindful pause"),
-                            Triple("feeds", "feeds & content", "RSS news feeds, feeds manager, & content settings"),
-                            Triple("backup", "backup & restore", "Export or import launcher setup & layout JSON"),
-                            Triple("onboarding", "onboarding & gesture guide", "Spatial navigation map & gesture control tips"),
-                            Triple("about", "about aether", "App version, repository & credits")
+                        data class SettingsNavItem(
+                            val key: String,
+                            val title: String,
+                            val description: String,
+                            val icon: androidx.compose.ui.graphics.vector.ImageVector
+                        )
+                        val groups = listOf(
+                            "APPEARANCE & DISPLAY" to listOf(
+                                SettingsNavItem("personalization", "Themes & Personalization", "Catppuccin, Nord, wallpaper & typography", Icons.Outlined.Palette),
+                                SettingsNavItem("layout", "Home, Blur, Widgets & AI", "Live blur, clock, Gemini AI, greetings & widgets", Icons.Outlined.Widgets)
+                            ),
+                            "INTERACTION & APPS" to listOf(
+                                SettingsNavItem("apps", "Apps & Quick Access", "Icon packs, recommendations & drawer options", Icons.Outlined.Apps),
+                                SettingsNavItem("gestures", "Gestures & Navigation", "Page manager, split shade & scribble search", Icons.Outlined.TouchApp)
+                            ),
+                            "CONTENT & PRIVACY" to listOf(
+                                SettingsNavItem("feeds", "News Feeds & Reader", "Nepali RSS feeds & native article reader", Icons.Outlined.Newspaper),
+                                SettingsNavItem("focus", "Focus & Privacy", "App lock, PIN, biometrics & mindful pause", Icons.Outlined.Lock)
+                            ),
+                            "SYSTEM" to listOf(
+                                SettingsNavItem("backup", "Backup & Restore", "Export or import launcher setup JSON", Icons.Outlined.Backup),
+                                SettingsNavItem("onboarding", "Gesture Guide", "Spatial navigation map & quick tips", Icons.Outlined.Explore),
+                                SettingsNavItem("about", "About Aether", "Version ${BuildConfig.VERSION_NAME}, repository & credits", Icons.Outlined.Info)
+                            )
                         )
 
-                        val filteredCategories = if (searchQuery.isNotBlank()) {
-                            categories.filter {
-                                it.second.contains(searchQuery, ignoreCase = true) ||
-                                it.third.contains(searchQuery, ignoreCase = true)
-                            }
-                        } else categories
+                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            groups.forEach { (sectionTitle, itemsInGroup) ->
+                                val filtered = if (searchQuery.isNotBlank()) {
+                                    itemsInGroup.filter {
+                                        it.title.contains(searchQuery, ignoreCase = true) ||
+                                        it.description.contains(searchQuery, ignoreCase = true)
+                                    }
+                                } else itemsInGroup
 
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            filteredCategories.forEach { (key, title, description) ->
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .clickable {
-                                            LauncherHaptics.playClick(context)
-                                            if (key == "onboarding") {
-                                                onOpenOnboardingGuide()
-                                            } else {
-                                                selectedCategory = key
+                                if (filtered.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetroSectionHeader(title = sectionTitle)
+                                        MaterialYouCard {
+                                            Column {
+                                                filtered.forEachIndexed { idx, item ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable {
+                                                                LauncherHaptics.playClick(context)
+                                                                if (item.key == "onboarding") {
+                                                                    onOpenOnboardingGuide()
+                                                                } else {
+                                                                    selectedCategory = item.key
+                                                                }
+                                                            }
+                                                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                                                            .testTag("settings_category_${item.key}"),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(38.dp)
+                                                                .clip(RoundedCornerShape(12.dp))
+                                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = item.icon,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(20.dp)
+                                                            )
+                                                        }
+                                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(
+                                                                text = item.title,
+                                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            Text(
+                                                                text = item.description,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.secondary
+                                                            )
+                                                        }
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.ChevronRight,
+                                                            contentDescription = "Open ${item.title}",
+                                                            tint = MaterialTheme.colorScheme.secondary
+                                                        )
+                                                    }
+                                                    if (idx < filtered.lastIndex) {
+                                                        HorizontalDivider(
+                                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f),
+                                                            modifier = Modifier.padding(horizontal = 16.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
-                                        .testTag("settings_category_$key"),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = title,
-                                                style = MaterialTheme.typography.headlineSmall.copy(
-                                                    fontWeight = FontWeight.Light,
-                                                    fontSize = 22.sp,
-                                                    letterSpacing = (-0.2).sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = description,
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontSize = 12.sp,
-                                                    letterSpacing = 0.3.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
-                                            )
-                                        }
-                                        Icon(
-                                            imageVector = Icons.Outlined.ChevronRight,
-                                            contentDescription = "Open $title",
-                                            tint = MaterialTheme.colorScheme.secondary
-                                        )
                                     }
                                 }
                             }
@@ -845,8 +879,54 @@ fun SettingsSheet(
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                                     var apiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
+                                    LaunchedEffect(geminiApiKey) {
+                                        if (geminiApiKey.isNotBlank() && geminiKeyStatus == "idle") {
+                                            onVerifyGeminiKey()
+                                        }
+                                    }
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Gemini API Key (AI Greetings & Widgets)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Gemini API Key (AI Greetings & Widgets)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            when (geminiKeyStatus) {
+                                                "valid" -> Surface(
+                                                    shape = CircleShape,
+                                                    color = Color(0xFF16A34A).copy(alpha = 0.22f)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
+                                                        Text("Working", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                                "invalid" -> Surface(
+                                                    shape = CircleShape,
+                                                    color = Color(0xFFDC2626).copy(alpha = 0.22f)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFF87171)))
+                                                        Text("Not Working", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF87171), fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                                "checking" -> Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.6.dp)
+                                                    Text("Testing...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                                }
+                                            }
+                                        }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -860,13 +940,10 @@ fun SettingsSheet(
                                                 modifier = Modifier.weight(1f)
                                             )
                                             FilledTonalButton(
-                                                onClick = {
-                                                    onGeminiApiKeyChanged(apiKeyDraft)
-                                                    android.widget.Toast.makeText(context, "Gemini API Key Saved", android.widget.Toast.LENGTH_SHORT).show()
-                                                },
+                                                onClick = { onGeminiApiKeyChanged(apiKeyDraft) },
                                                 shape = RoundedCornerShape(12.dp)
                                             ) {
-                                                Text("Save")
+                                                Text("Verify")
                                             }
                                         }
                                     }

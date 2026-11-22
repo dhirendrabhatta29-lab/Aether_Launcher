@@ -171,6 +171,7 @@ data class LauncherUiState(
     val enableSplitNotificationSwipe: Boolean = true,
     val notificationSplitRatio: Float = 0.5f,
     val geminiApiKey: String = "",
+    val geminiKeyStatus: String = "idle", // "idle", "checking", "valid", "invalid"
     val cachedGeminiGreeting: String = "",
     val aiWidgets: List<com.freelauncher.app.data.service.AiWidgetSpec> = emptyList(),
     val showAiWidgetCreator: Boolean = false,
@@ -2185,12 +2186,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setGeminiApiKey(key: String) {
         val trimmed = key.trim()
-        _uiState.update { it.copy(geminiApiKey = trimmed) }
+        _uiState.update {
+            it.copy(
+                geminiApiKey = trimmed,
+                geminiKeyStatus = if (trimmed.isBlank()) "idle" else "checking"
+            )
+        }
         viewModelScope.launch {
             repository.updateSetting("gemini_api_key", trimmed)
-            if (trimmed.isNotBlank() && _uiState.value.customGreeting == "gemini_ai") {
-                refreshGeminiGreeting(force = true)
+            if (trimmed.isNotBlank()) {
+                val valid = com.freelauncher.app.data.service.GeminiService.verifyApiKey(trimmed)
+                _uiState.update { it.copy(geminiKeyStatus = if (valid) "valid" else "invalid") }
+                if (valid && _uiState.value.customGreeting == "gemini_ai") {
+                    refreshGeminiGreeting(force = true)
+                }
             }
+        }
+    }
+
+    fun verifyCurrentGeminiKey() {
+        val key = _uiState.value.geminiApiKey.trim()
+        if (key.isBlank()) {
+            _uiState.update { it.copy(geminiKeyStatus = "idle") }
+            return
+        }
+        _uiState.update { it.copy(geminiKeyStatus = "checking") }
+        viewModelScope.launch {
+            val valid = com.freelauncher.app.data.service.GeminiService.verifyApiKey(key)
+            _uiState.update { it.copy(geminiKeyStatus = if (valid) "valid" else "invalid") }
         }
     }
 
