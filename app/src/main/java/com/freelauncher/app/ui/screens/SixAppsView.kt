@@ -67,9 +67,7 @@ fun SixAppsView(
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
 ) {
-    BackHandler {
-        onNavigate(LauncherScreen.HOME)
-    }
+    // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
 
     val context = LocalContext.current
     val configuration = LocalConfiguration.current

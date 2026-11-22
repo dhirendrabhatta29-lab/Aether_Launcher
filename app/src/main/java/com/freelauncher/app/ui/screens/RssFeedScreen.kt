@@ -45,9 +45,7 @@ fun RssFeedScreen(
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    BackHandler {
-        onNavigate(LauncherScreen.HOME)
-    }
+    // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
 
     val context = LocalContext.current
     val configuration = LocalConfiguration.current

@@ -161,7 +161,7 @@ fun NeoMinimalAppDrawer(
     val focusManagerForBack = androidx.compose.ui.platform.LocalFocusManager.current
     val isKeyboardUpForBack = WindowInsets.ime.getBottom(densityForBack) > 0
 
-    BackHandler {
+    BackHandler(enabled = isKeyboardUpForBack || state.searchQuery.isNotBlank() || state.isSearchOnlyMode) {
         when {
             isKeyboardUpForBack -> {
                 keyboardController?.hide()
@@ -181,9 +181,6 @@ fun NeoMinimalAppDrawer(
             state.isSearchOnlyMode -> {
                 isSearchFocused = false
                 onExitSearchOnlyMode()
-            }
-            else -> {
-                onNavigate(LauncherScreen.HOME)
             }
         }
     }

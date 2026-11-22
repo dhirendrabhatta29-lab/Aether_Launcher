@@ -70,9 +70,7 @@ fun WidgetsScreen(
     onResizeWidgetGrid: (Int, Int, Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    BackHandler {
-        onNavigate(LauncherScreen.HOME)
-    }
+    // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
 
     val context = LocalContext.current
     var showWidgetCatalogDialog by remember { mutableStateOf(false) }

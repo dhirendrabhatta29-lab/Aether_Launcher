@@ -380,13 +380,17 @@ class MainActivity : FragmentActivity() {
 
             var isHomeMenuBlurActive by remember { mutableStateOf(false) }
 
+            var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
+            var predictiveBackEdge by remember { mutableIntStateOf(0) }
+
             val shouldBlurBackground = isHomeMenuBlurActive ||
                 (state.frostedSectionBackgrounds && state.currentScreen != LauncherScreen.HOME)
-            val targetBlurPx = when {
-                isHomeMenuBlurActive -> 76
-                shouldBlurBackground -> (state.frostIntensity * 120f).toInt().coerceIn(0, 120)
+            val baseBlurPx = when {
+                isHomeMenuBlurActive -> 90
+                shouldBlurBackground -> (state.frostIntensity * 160f).toInt().coerceIn(0, 160)
                 else -> 0
             }
+            val targetBlurPx = (baseBlurPx * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
             val composeWallpaperBlurDp by androidx.compose.animation.core.animateDpAsState(
                 targetValue = if (targetBlurPx > 0) (targetBlurPx / 2.6f).dp else 0.dp,
                 animationSpec = androidx.compose.animation.core.spring(
@@ -600,9 +604,7 @@ class MainActivity : FragmentActivity() {
                         )
                     }
 
-                    // Predictive Back Gesture Physics (Android 14/15 smooth edge-swipe scale + translate back to Home)
-                    var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
-                    var predictiveBackEdge by remember { mutableIntStateOf(0) }
+                    // Predictive Back Gesture Physics (Android 14/15 live Home Screen preview behind shrinking sub-screen!)
                     androidx.activity.compose.PredictiveBackHandler(
                         enabled = state.currentScreen != LauncherScreen.HOME && !state.showSettingsSheet
                     ) { progressFlow ->
@@ -618,23 +620,58 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
+                    // Live Home Screen Preview Layer underneath when swiping back from Feed / Widgets / Drawer / Time Away
+                    if (state.currentScreen != LauncherScreen.HOME && predictiveBackProgress > 0.001f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val previewScale = 0.94f + (0.06f * predictiveBackProgress)
+                                    scaleX = previewScale
+                                    scaleY = previewScale
+                                    alpha = (0.35f + 0.65f * predictiveBackProgress).coerceIn(0f, 1f)
+                                }
+                        ) {
+                            HomeScreen(
+                                state = state,
+                                currentTimeFlow = viewModel.currentTime,
+                                onNavigate = {},
+                                onOpenSettings = {},
+                                scribbleState = scribbleState,
+                                onScribbleStrokeStarted = {},
+                                onScribbleStrokeUpdated = {},
+                                onScribbleStrokeCompleted = { _, _, _ -> },
+                                onClearScribble = {},
+                                onBackspaceScribble = {},
+                                onLaunchApp = {},
+                                onLongPressApp = {},
+                                onOpenSearch = {},
+                                onOpenDialer = {},
+                                onOpenClock = {},
+                                onOpenCalendar = {},
+                                onOpenMusicPlayer = {},
+                                iconPackManager = viewModel.iconPackManager
+                            )
+                        }
+                    }
+
                     // Navigation and Screen switcher (dynamically aligned with Spatial 2D Page Manager)
                     AnimatedContent(
                         targetState = state.currentScreen,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                            if (predictiveBackProgress > 0.001f) {
-                                val s = 1f - (predictiveBackProgress * 0.11f)
-                                scaleX = s
-                                scaleY = s
-                                val dir = if (predictiveBackEdge == 0) 1f else -1f
-                                translationX = dir * predictiveBackProgress * 56f
-                                alpha = 1f - (predictiveBackProgress * 0.18f)
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape((predictiveBackProgress * 28f).dp)
-                                clip = true
-                            }
-                        },
+                                if (predictiveBackProgress > 0.001f) {
+                                    val s = 1f - (predictiveBackProgress * 0.14f)
+                                    scaleX = s
+                                    scaleY = s
+                                    val dir = if (predictiveBackEdge == 0) 1f else -1f
+                                    translationX = dir * predictiveBackProgress * 92f
+                                    alpha = 1f - (predictiveBackProgress * 0.22f)
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape((predictiveBackProgress * 32f).dp)
+                                    clip = true
+                                }
+                            },
                         transitionSpec = {
                             // Balanced Material 3 Expressive / Pixel Spring Physics (springy & bouncy, not too slow or snappy)
                             val animSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(

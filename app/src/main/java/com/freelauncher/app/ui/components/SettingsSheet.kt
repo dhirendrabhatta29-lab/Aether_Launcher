@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -202,7 +203,40 @@ fun SettingsSheet(
     }
 
     LaunchedEffect(selectedCategory) { lazyListState.scrollToItem(0) }
-    BackHandler(enabled = selectedCategory != "index") { selectedCategory = "index" }
+
+    // Predictive Back Gesture Physics inside Settings:
+    // - On a sub-menu: shows a live preview of the Settings Index underneath as the sub-menu shrinks away
+    // - On Settings index: shrinks Settings away to reveal the live Home Screen underneath!
+    var subBackProgress by remember { mutableFloatStateOf(0f) }
+    var subBackEdge by remember { mutableIntStateOf(0) }
+    var rootBackProgress by remember { mutableFloatStateOf(0f) }
+    var rootBackEdge by remember { mutableIntStateOf(0) }
+
+    androidx.activity.compose.PredictiveBackHandler(enabled = selectedCategory != "index") { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                subBackProgress = backEvent.progress.coerceIn(0f, 1f)
+                subBackEdge = backEvent.swipeEdge
+            }
+            subBackProgress = 0f
+            selectedCategory = "index"
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            subBackProgress = 0f
+        }
+    }
+
+    androidx.activity.compose.PredictiveBackHandler(enabled = selectedCategory == "index") { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                rootBackProgress = backEvent.progress.coerceIn(0f, 1f)
+                rootBackEdge = backEvent.swipeEdge
+            }
+            rootBackProgress = 0f
+            onDismiss()
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            rootBackProgress = 0f
+        }
+    }
 
     val categoryTitle = when (selectedCategory) {
         "personalization" -> "Personalization"
@@ -216,21 +250,90 @@ fun SettingsSheet(
         else -> "Settings"
     }
 
-    Dialog(
-        onDismissRequest = {
-            if (selectedCategory != "index") {
-                selectedCategory = "index"
-            } else {
-                onDismiss()
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Live preview of Settings Index underneath when swiping back from any sub-menu
+        if (selectedCategory != "index" && subBackProgress > 0.001f) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = 0.94f + (0.06f * subBackProgress)
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.55f + (0.45f * subBackProgress)
+                    },
+                color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "settings",
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontWeight = FontWeight.Light,
+                            letterSpacing = (-0.5).sp,
+                            fontSize = 34.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("AETHER LAUNCHER", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp), color = MaterialTheme.colorScheme.primary)
+                            Text("Control Center • v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    listOf(
+                        "Themes & Personalization",
+                        "Home, Blur, Widgets & AI",
+                        "Apps & Quick Access",
+                        "Gestures & Navigation",
+                        "News Feeds & Reader",
+                        "Focus & Privacy"
+                    ).forEach { label ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
+                        }
+                    }
+                }
             }
-        },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
+        }
+
+        val activeProgress = if (selectedCategory == "index") rootBackProgress else subBackProgress
+        val activeEdge = if (selectedCategory == "index") rootBackEdge else subBackEdge
         Surface(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (activeProgress > 0.001f) {
+                        val s = 1f - (activeProgress * 0.14f)
+                        scaleX = s
+                        scaleY = s
+                        val dir = if (activeEdge == 0) 1f else -1f
+                        translationX = dir * activeProgress * 92f
+                        alpha = 1f - (activeProgress * 0.18f)
+                        shape = RoundedCornerShape((activeProgress * 32f).dp)
+                        clip = true
+                    }
+                },
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {

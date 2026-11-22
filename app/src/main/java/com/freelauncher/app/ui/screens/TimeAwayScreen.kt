@@ -44,9 +44,7 @@ fun TimeAwayScreen(
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    BackHandler {
-        onNavigate(LauncherScreen.HOME)
-    }
+    // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
 
     var totalDragX by remember { mutableFloatStateOf(0f) }
     var totalDragY by remember { mutableFloatStateOf(0f) }
