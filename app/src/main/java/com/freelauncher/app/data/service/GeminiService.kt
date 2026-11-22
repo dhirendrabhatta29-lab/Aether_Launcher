@@ -54,18 +54,74 @@ object GeminiService {
     suspend fun verifyApiKey(apiKey: String): Boolean = withContext(Dispatchers.IO) {
         val trimmed = apiKey.trim()
         if (trimmed.isBlank()) return@withContext false
-        try {
-            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models?key=$trimmed"
+        if (trimmed.startsWith("gsk_")) {
+            return@withContext try {
+                val conn = (URL("https://api.groq.com/openai/v1/models").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    setRequestProperty("Authorization", "Bearer $trimmed")
+                }
+                val ok = conn.responseCode in 200..299
+                conn.disconnect()
+                ok
+            } catch (_: Exception) {
+                false
+            }
+        }
+        discoverGenerateContentModels(trimmed).isNotEmpty()
+    }
+
+    /**
+     * Dynamically queries /v1beta/models?key=... and returns the exact models
+     * enabled for generateContent on this API key (preferring fast flash models).
+     */
+    private fun discoverGenerateContentModels(apiKey: String): List<String> {
+        return try {
+            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey.trim()}"
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 6000
-                readTimeout = 6000
+                connectTimeout = 7000
+                readTimeout = 7000
             }
             val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return emptyList()
+            }
+            val resp = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
-            code in 200..299
+            val arr = JSONObject(resp).optJSONArray("models") ?: return emptyList()
+            val discovered = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val name = obj.optString("name", "").removePrefix("models/")
+                val methods = obj.optJSONArray("supportedGenerationMethods") ?: continue
+                var supportsGenerate = false
+                for (m in 0 until methods.length()) {
+                    if (methods.optString(m) == "generateContent") {
+                        supportsGenerate = true
+                        break
+                    }
+                }
+                if (supportsGenerate && name.contains("gemini", ignoreCase = true) && !name.contains("embedding")) {
+                    discovered.add(name)
+                }
+            }
+            // Prefer latest flash models first
+            discovered.sortedBy { name ->
+                when {
+                    name.contains("2.5-flash") && !name.contains("preview") -> 0
+                    name.contains("2.5-flash") -> 1
+                    name.contains("2.0-flash-lite") -> 2
+                    name.contains("2.0-flash") -> 3
+                    name.contains("flash-latest") -> 4
+                    name.contains("flash") -> 5
+                    else -> 10
+                }
+            }
         } catch (_: Exception) {
-            false
+            emptyList()
         }
     }
 
@@ -130,12 +186,15 @@ object GeminiService {
     }
 
     private fun callGeminiText(apiKey: String, prompt: String): String? {
-        val models = listOf(
-            "gemini-2.5-flash",
-            "gemini-2.0-flash",
-            "gemini-2.0-flash-lite",
-            "gemini-1.5-flash"
-        )
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.startsWith("gsk_")) {
+            return callGroqText(trimmedKey, prompt)
+        }
+
+        val discovered = discoverGenerateContentModels(trimmedKey)
+        val fallback = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-flash-latest")
+        val models = (discovered + fallback).distinct().take(6)
+
         val payload = JSONObject().apply {
             put("contents", JSONArray().apply {
                 put(JSONObject().apply {
@@ -146,13 +205,14 @@ object GeminiService {
             })
         }.toString()
 
+        var lastError: String? = null
         for (model in models) {
             try {
-                val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${apiKey.trim()}"
+                val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$trimmedKey"
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 8000
-                    readTimeout = 14000
+                    readTimeout = 15000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 }
@@ -171,12 +231,53 @@ object GeminiService {
                         ?.optString("text")
                     if (!text.isNullOrBlank()) return text
                 } else {
+                    val err = try { conn.errorStream?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null }
+                    lastError = "HTTP $code ($model): ${err?.take(80) ?: "error"}"
                     conn.disconnect()
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                lastError = e.message
             }
         }
-        return null
+        return lastError?.let { "AI Error: $it" }
+    }
+
+    private fun callGroqText(apiKey: String, prompt: String): String? {
+        return try {
+            val conn = (URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8000
+                readTimeout = 15000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer $apiKey")
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+            val payload = JSONObject().apply {
+                put("model", "llama-3.3-70b-versatile")
+                put("messages", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("role", "user")
+                        put("content", prompt)
+                    })
+                })
+            }.toString()
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload) }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                val resp = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                JSONObject(resp)
+                    .optJSONArray("choices")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                    ?.optString("content")
+            } else {
+                conn.disconnect()
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun serializeWidgets(widgets: List<AiWidgetSpec>): String {

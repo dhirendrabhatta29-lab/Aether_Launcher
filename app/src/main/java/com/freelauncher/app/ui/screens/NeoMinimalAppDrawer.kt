@@ -240,18 +240,6 @@ fun NeoMinimalAppDrawer(
     val isImeVisible = imeBottomPx > 0
     var wasImeVisible by remember { mutableStateOf(false) }
 
-    // 60Hz while typing in search, 120Hz while browsing/scrolling apps
-    val drawerView = androidx.compose.ui.platform.LocalView.current
-    val drawerWindow = (context as? android.app.Activity)?.window
-    SideEffect {
-        val tier = if (isImeVisible) {
-            com.freelauncher.app.ui.util.RefreshTier.TYPING_SCRIBBLE_60
-        } else {
-            com.freelauncher.app.ui.util.RefreshTier.SCROLL_NAV_120
-        }
-        com.freelauncher.app.ui.util.DisplayRefreshController.applyTier(drawerWindow, drawerView, tier)
-    }
-
     // When keyboard is hidden while in search-only mode with blank query, reveal All Apps
     LaunchedEffect(isImeVisible) {
         if (wasImeVisible && !isImeVisible && state.isSearchOnlyMode && state.searchQuery.isBlank()) {
@@ -445,58 +433,34 @@ fun NeoMinimalAppDrawer(
                         )
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onOpenSettings()
+                        },
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.8.dp,
+                            Color.White.copy(alpha = 0.22f)
+                        )
                     ) {
-                        Surface(
-                            onClick = {
-                                LauncherHaptics.playClick(context)
-                                onOpenCategoryManager()
-                            },
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.12f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                0.8.dp,
-                                Color.White.copy(alpha = 0.22f)
-                            )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Aether Settings",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
-                                text = "Categories",
+                                text = "Settings",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                color = MaterialTheme.colorScheme.onBackground
                             )
-                        }
-                        Surface(
-                            onClick = {
-                                LauncherHaptics.playClick(context)
-                                onOpenSettings()
-                            },
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.12f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                0.8.dp,
-                                Color.White.copy(alpha = 0.22f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Settings,
-                                    contentDescription = "Aether Settings",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Settings",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
                         }
                     }
                 }
@@ -619,27 +583,32 @@ fun NeoMinimalAppDrawer(
                                 }
                             }
 
-                            // Niagara-Style Right-Side Alphabet Quick-Scroll Rail
+                            // Niagara-Style Right-Side Alphabet Quick-Scroll Rail with Swing-Springing Wave Bulge
                             if (state.enableNiagaraAlphabetSlider && pageApps.size > 6) {
                                 val letters = remember(pageApps) {
                                     pageApps.map { it.label.firstOrNull()?.uppercaseChar() ?: '#' }
                                         .distinct()
                                 }
                                 var railHeightPx by remember { mutableFloatStateOf(1f) }
+                                var activeTouchY by remember { mutableStateOf<Float?>(null) }
+
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.CenterEnd)
                                         .padding(end = 4.dp, top = 24.dp, bottom = 92.dp)
-                                        .width(26.dp)
+                                        .width(72.dp)
                                         .fillMaxHeight()
                                         .onSizeChanged { railHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                                         .pointerInput(letters, pageApps) {
                                             awaitPointerEventScope {
                                                 while (true) {
                                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                                    // Only grab touch if near the right edge rail (outer 34dp)
+                                                    if (down.position.x < size.width - 36.dp.toPx()) continue
                                                     val pointerId = down.id
                                                     var lastLetter: Char? = null
                                                     fun jumpToY(y: Float) {
+                                                        activeTouchY = y.coerceIn(0f, railHeightPx)
                                                         val fraction = (y / railHeightPx).coerceIn(0f, 0.999f)
                                                         val idx = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
                                                         val ch = letters[idx]
@@ -665,6 +634,7 @@ fun NeoMinimalAppDrawer(
                                                             chg.consume()
                                                             jumpToY(chg.position.y)
                                                         } else {
+                                                            activeTouchY = null
                                                             activeAlphaBubble = null
                                                             break
                                                         }
@@ -672,44 +642,85 @@ fun NeoMinimalAppDrawer(
                                                 }
                                             }
                                         },
-                                    contentAlignment = Alignment.Center
+                                    contentAlignment = Alignment.CenterEnd
                                 ) {
                                     Column(
-                                        modifier = Modifier.fillMaxHeight(),
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .padding(end = 6.dp),
                                         verticalArrangement = Arrangement.SpaceEvenly,
-                                        horizontalAlignment = Alignment.CenterHorizontally
+                                        horizontalAlignment = Alignment.End
                                     ) {
-                                        letters.forEach { ch ->
-                                            val isHighlighted = activeAlphaBubble == ch
+                                        val touchY = activeTouchY
+                                        val sigma = (railHeightPx / letters.size.coerceAtLeast(1)) * 2.4f
+                                        letters.forEachIndexed { idx, ch ->
+                                            val itemCenterY = ((idx + 0.5f) / letters.size.coerceAtLeast(1)) * railHeightPx
+                                            val bulge = if (touchY != null && sigma > 1f) {
+                                                val d = itemCenterY - touchY
+                                                kotlin.math.exp(-(d * d) / (2f * sigma * sigma))
+                                            } else 0f
+
+                                            val springSpec = androidx.compose.animation.core.spring<Float>(
+                                                dampingRatio = 0.56f,
+                                                stiffness = 420f
+                                            )
+                                            val animatedOffsetX by androidx.compose.animation.core.animateFloatAsState(
+                                                targetValue = -40f * bulge,
+                                                animationSpec = springSpec,
+                                                label = "niagara_swing_$ch"
+                                            )
+                                            val animatedScale by androidx.compose.animation.core.animateFloatAsState(
+                                                targetValue = 1f + 0.85f * bulge,
+                                                animationSpec = springSpec,
+                                                label = "niagara_bulge_$ch"
+                                            )
+                                            val isPeak = activeAlphaBubble == ch
                                             Text(
                                                 text = ch.toString(),
                                                 style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = if (isHighlighted) 13.sp else 10.sp,
-                                                    fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (isPeak || bulge > 0.55f) FontWeight.Bold else FontWeight.Medium
                                                 ),
-                                                color = if (isHighlighted) {
+                                                color = if (isPeak || bulge > 0.45f) {
                                                     MaterialTheme.colorScheme.primary
                                                 } else {
-                                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                                                    MaterialTheme.colorScheme.onBackground.copy(alpha = (0.52f + 0.48f * bulge).coerceIn(0.45f, 1f))
+                                                },
+                                                modifier = Modifier.graphicsLayer {
+                                                    translationX = animatedOffsetX * density.density
+                                                    scaleX = animatedScale
+                                                    scaleY = animatedScale
                                                 }
                                             )
                                         }
                                     }
                                 }
 
-                                // Floating Liquid Glass Letter Preview Bubble while dragging
+                                // Floating Liquid Glass Letter Preview Bubble with spring pop
                                 val bubbleChar = activeAlphaBubble
-                                if (bubbleChar != null) {
+                                val bubbleScale by androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = if (bubbleChar != null) 1f else 0f,
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = 0.62f,
+                                        stiffness = 440f
+                                    ),
+                                    label = "niagara_bubble_scale"
+                                )
+                                if (bubbleChar != null && bubbleScale > 0.05f) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
                                         border = androidx.compose.foundation.BorderStroke(
                                             1.dp,
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
                                         ),
                                         modifier = Modifier
                                             .align(Alignment.Center)
-                                            .size(64.dp)
+                                            .size(66.dp)
+                                            .graphicsLayer {
+                                                scaleX = bubbleScale
+                                                scaleY = bubbleScale
+                                            }
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(

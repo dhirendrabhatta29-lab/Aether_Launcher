@@ -101,15 +101,12 @@ fun Modifier.scribbleInputHandler(
                             }
                         }
 
-                        // Real-time smooth ColorOS / Glass-UI Notification & Control Centre pulldown
-                        // above the adjustable scribble threshold (triggers smoothly during glide)
+                        // Clean OneUI native Notification / Control Centre pulldown above scribble zone
                         if (startedAboveScribbleZone && currentEnableSplitSwipe && !hasTriggeredPulldown) {
-                            if (deltaY > 18f && abs(deltaY) > abs(deltaX) * 1.25f) {
+                            if (deltaY > 14f && abs(deltaY) > abs(deltaX) * 1.25f) {
                                 isPulldownGesture = true
                                 dragChange.consume()
-                                val progress = ((deltaY - 18f) / 110f).coerceIn(0f, 1f)
-                                currentOnPulldownProgress(startPt.x, progress)
-                                if (deltaY >= 64f) {
+                                if (deltaY >= 36f) {
                                     hasTriggeredPulldown = true
                                     currentOnPulldownTrigger(startPt.x)
                                 }

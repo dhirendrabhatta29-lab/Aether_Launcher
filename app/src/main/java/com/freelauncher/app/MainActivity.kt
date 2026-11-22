@@ -439,18 +439,6 @@ class MainActivity : FragmentActivity() {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, targetBlurPx)
             }
 
-            // Adaptive 120Hz LTPO Refresh Rate on scrolling/navigating screens
-            val rootView = androidx.compose.ui.platform.LocalView.current
-            LaunchedEffect(state.currentScreen) {
-                if (state.currentScreen != LauncherScreen.HOME && state.currentScreen != LauncherScreen.ALL_APPS) {
-                    com.freelauncher.app.ui.util.DisplayRefreshController.applyTier(
-                        window,
-                        rootView,
-                        com.freelauncher.app.ui.util.RefreshTier.SCROLL_NAV_120
-                    )
-                }
-            }
-
             // Refresh daily Gemini AI literary greeting if enabled
             LaunchedEffect(state.customGreeting, state.geminiApiKey) {
                 if (state.customGreeting == "gemini_ai" && state.geminiApiKey.isNotBlank()) {

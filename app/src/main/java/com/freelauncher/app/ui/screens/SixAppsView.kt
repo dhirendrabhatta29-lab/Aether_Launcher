@@ -96,15 +96,7 @@ fun SixAppsView(
         }
     }
 
-    // Request high refresh rate for smooth transitions when this screen is active
-    val currentView = LocalView.current
-    SideEffect {
-        if (android.os.Build.VERSION.SDK_INT >= 35) { // Android 15+
-            try {
-                currentView.requestedFrameRate = 120f
-            } catch (_: Exception) { /* Fallback */ }
-        }
-    }
+    // Let the Android system manage adaptive refresh rate natively
 
     // Auto-clear feedback message after 2.5s
     LaunchedEffect(state.pinnedLockFeedbackMessage) {
