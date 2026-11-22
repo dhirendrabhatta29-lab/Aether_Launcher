@@ -26,8 +26,11 @@ import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -36,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -326,10 +330,12 @@ fun HomeScreen(
                     if (completedPoints.isNotEmpty()) {
                         when (action) {
                             GesturalAction.SWIPE_UP -> {
+                                LauncherHaptics.playTick(context)
                                 onClearScribble()
                                 onSwipeBottomPage()
                             }
                             GesturalAction.SWIPE_DOWN -> {
+                                LauncherHaptics.playTick(context)
                                 onClearScribble()
                                 if (state.enableSwipeDownSearch) {
                                     onOpenSearch()
@@ -338,6 +344,7 @@ fun HomeScreen(
                                 }
                             }
                             GesturalAction.SWIPE_LEFT -> {
+                                LauncherHaptics.playTick(context)
                                 if (scribbleState.isActive) {
                                     onBackspaceScribble()
                                 } else {
@@ -346,6 +353,7 @@ fun HomeScreen(
                                 }
                             }
                             GesturalAction.SWIPE_RIGHT -> {
+                                LauncherHaptics.playTick(context)
                                 onClearScribble()
                                 if (!scribbleState.isActive) onSwipeRightPage()
                             }
@@ -521,7 +529,47 @@ fun HomeScreen(
                                         )
                                         .padding(vertical = 16.dp, horizontal = 18.dp)
                                 } else {
-                                    Modifier.padding(vertical = 6.dp, horizontal = 8.dp)
+                                    when (state.clockBackgroundStyle) {
+                                        "solid" -> Modifier
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                                                RoundedCornerShape(28.dp)
+                                            )
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        "frosted" -> Modifier
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                                            .border(
+                                                1.dp,
+                                                Color.White.copy(alpha = 0.22f),
+                                                RoundedCornerShape(28.dp)
+                                            )
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        "liquid" -> Modifier
+                                            .background(
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        Color.White.copy(alpha = 0.24f),
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                                                        Color.White.copy(alpha = 0.10f)
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                1.2.dp,
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        Color.White.copy(alpha = 0.55f),
+                                                        Color.White.copy(alpha = 0.12f),
+                                                        Color.White.copy(alpha = 0.35f)
+                                                    )
+                                                ),
+                                                RoundedCornerShape(28.dp)
+                                            )
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        else -> Modifier.padding(vertical = 6.dp, horizontal = 8.dp)
+                                    }
                                 }
                             )
                             .pointerInput(isEditMode) {
@@ -623,42 +671,39 @@ fun HomeScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Quick Action Icons Row: Configurable Shortcut & Dialer Icon
-                    if (!isEditMode) {
+                    // Quick Action Icons Row: Configurable & Expandable Shortcuts with Style Support
+                    if (!isEditMode && state.homeQuickIconKeys.isNotEmpty()) {
                         val whatsappApp = remember(state.installedApps) {
                             state.installedApps.find { it.packageName == "com.whatsapp" || it.packageName == "com.whatsapp.w4b" || it.label.equals("whatsapp", ignoreCase = true) }
                         }
                         val cameraApp = remember(state.installedApps) {
                             state.installedApps.find { it.packageName.contains("camera") || it.label.equals("camera", ignoreCase = true) }
                         }
+                        var isTorchOn by remember { mutableStateOf(false) }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .scale(clockAnimScale.coerceAtMost(1.1f))
                                 .padding(vertical = 4.dp)
                         ) {
-                            // Configurable Shortcut Icon Button
-                            Surface(
-                                onClick = {
-                                    when (state.homeCustomShortcut) {
+                            state.homeQuickIconKeys.forEach { key ->
+                                val (iconVec, contentDesc) = when (key) {
+                                    "music" -> Icons.Outlined.MusicNote to "Music"
+                                    "phone" -> Icons.Outlined.Call to "Phone"
+                                    "camera" -> Icons.Outlined.CameraAlt to "Camera"
+                                    "messages" -> Icons.AutoMirrored.Outlined.Chat to "Messages"
+                                    "calendar" -> Icons.Outlined.CalendarToday to "Calendar"
+                                    "torch" -> Icons.Outlined.FlashlightOn to "Torch"
+                                    "settings" -> Icons.Outlined.Settings to "Settings"
+                                    else -> Icons.Outlined.MusicNote to key
+                                }
+                                val onActionClick: () -> Unit = {
+                                    LauncherHaptics.playClick(context)
+                                    when (key) {
                                         "music" -> onOpenMusicPlayer()
-                                        "search" -> onOpenSearch()
-                                        "whatsapp" -> {
-                                            if (whatsappApp != null) {
-                                                onLaunchApp(whatsappApp)
-                                            } else {
-                                                try {
-                                                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://api.whatsapp.com")).apply {
-                                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    }
-                                                    context.startActivity(intent)
-                                                } catch (_: Exception) {
-                                                    onOpenSearch()
-                                                }
-                                            }
-                                        }
+                                        "phone" -> onOpenDialer()
                                         "camera" -> {
                                             if (cameraApp != null) {
                                                 onLaunchApp(cameraApp)
@@ -673,70 +718,86 @@ fun HomeScreen(
                                                 }
                                             }
                                         }
-                                        else -> onOpenMusicPlayer()
-                                    }
-                                },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    0.8.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                                ),
-                                modifier = Modifier.size(38.dp).testTag("home_custom_shortcut_button")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    when (state.homeCustomShortcut) {
-                                        "music" -> Icon(
-                                            imageVector = Icons.Outlined.MusicNote,
-                                            contentDescription = "Music Shortcut",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        "search" -> Icon(
-                                            imageVector = Icons.Default.Search,
-                                            contentDescription = "Search Lens",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                        "whatsapp" -> Icon(
-                                            imageVector = Icons.AutoMirrored.Outlined.Chat,
-                                            contentDescription = "WhatsApp Shortcut",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        "camera" -> Icon(
-                                            imageVector = Icons.Outlined.CameraAlt,
-                                            contentDescription = "Camera Shortcut",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        else -> Icon(
-                                            imageVector = Icons.Outlined.MusicNote,
-                                            contentDescription = "Music Shortcut",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        "messages" -> {
+                                            if (whatsappApp != null) {
+                                                onLaunchApp(whatsappApp)
+                                            } else {
+                                                try {
+                                                    val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+                                                        addCategory(android.content.Intent.CATEGORY_APP_MESSAGING)
+                                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                    context.startActivity(intent)
+                                                } catch (_: Exception) {
+                                                    onOpenSearch()
+                                                }
+                                            }
+                                        }
+                                        "calendar" -> onOpenCalendar()
+                                        "torch" -> {
+                                            try {
+                                                val cm = context.getSystemService(android.content.Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
+                                                val camId = cm?.cameraIdList?.firstOrNull()
+                                                if (camId != null) {
+                                                    isTorchOn = !isTorchOn
+                                                    cm.setTorchMode(camId, isTorchOn)
+                                                }
+                                            } catch (_: Exception) {}
+                                        }
+                                        "settings" -> onOpenSettings()
                                     }
                                 }
-                            }
 
-                            // Dialer Icon Button
-                            Surface(
-                                onClick = onOpenDialer,
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    0.8.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                                ),
-                                modifier = Modifier.size(38.dp).testTag("home_dialer_button")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                val pillBgModifier = when (state.homeQuickIconsStyle) {
+                                    "none" -> Modifier
+                                    "solid" -> Modifier
+                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape)
+                                        .border(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape)
+                                    "liquid" -> Modifier
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.28f),
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                                                    Color.White.copy(alpha = 0.12f)
+                                                )
+                                            ),
+                                            CircleShape
+                                        )
+                                        .border(
+                                            1.1.dp,
+                                            Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.55f),
+                                                    Color.White.copy(alpha = 0.14f),
+                                                    Color.White.copy(alpha = 0.35f)
+                                                )
+                                            ),
+                                            CircleShape
+                                        )
+                                    else -> Modifier // "frosted"
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), CircleShape)
+                                        .border(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), CircleShape)
+                                }
+
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .then(pillBgModifier)
+                                        .clickable(onClick = onActionClick)
+                                        .testTag("home_quick_icon_$key")
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Call,
-                                        contentDescription = "Open Dialer",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(17.dp)
+                                        imageVector = iconVec,
+                                        contentDescription = contentDesc,
+                                        tint = if (key == "torch" && isTorchOn) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
+                                        },
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }

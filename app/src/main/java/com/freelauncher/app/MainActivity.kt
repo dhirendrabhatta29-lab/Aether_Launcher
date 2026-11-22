@@ -812,6 +812,9 @@ class MainActivity : FragmentActivity() {
                                         viewModel.removeBoundWidget(id)
                                     },
                                     onUpdateWidgetHeight = { id, h -> viewModel.updateBoundWidgetHeight(id, h) },
+                                    onToggleWidgetsLock = { viewModel.setWidgetsLayoutLocked(it) },
+                                    onMoveWidget = { id, delta -> viewModel.moveBoundWidget(id, delta) },
+                                    onResizeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
                                     onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
                                     onToggleForceLiquidGlassAllWidgets = { viewModel.setForceLiquidGlassWidgets(it) },
                                     onAddNote = { viewModel.addQuickNote(it) },
@@ -1010,6 +1013,12 @@ class MainActivity : FragmentActivity() {
                             onHideStatusBarClockOnHomeToggled = { viewModel.setHideStatusBarClockOnHome(it) },
                             enableWallpaperZoom = state.enableWallpaperZoom,
                             onEnableWallpaperZoomToggled = { viewModel.setEnableWallpaperZoom(it) },
+                            clockBackgroundStyle = state.clockBackgroundStyle,
+                            onClockBackgroundStyleChanged = { viewModel.setClockBackgroundStyle(it) },
+                            homeQuickIconsStyle = state.homeQuickIconsStyle,
+                            onHomeQuickIconsStyleChanged = { viewModel.setHomeQuickIconsStyle(it) },
+                            homeQuickIconKeys = state.homeQuickIconKeys,
+                            onToggleHomeQuickIcon = { viewModel.toggleHomeQuickIcon(it) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 

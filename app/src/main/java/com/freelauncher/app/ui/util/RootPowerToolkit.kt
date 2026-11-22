@@ -77,6 +77,10 @@ object RootPowerToolkit {
     }
 
     suspend fun sleepScreenBiometricSafe(context: Context? = null): Boolean {
+        // Always prefer reliable KernelSU/Magisk hardware KEYCODE_POWER (biometric-safe);
+        // fall back to Vector SystemUI bridge if su is unavailable.
+        val rootOk = runRootCommand("input keyevent 26")
+        if (rootOk) return true
         if (context != null && SystemPanelHelper.isLsposedBridgeActive) {
             try {
                 val intent = Intent("com.aether.launcher.ACTION_SLEEP_SCREEN").apply {
@@ -86,7 +90,7 @@ object RootPowerToolkit {
                 return true
             } catch (_: Throwable) {}
         }
-        return runRootCommand("input keyevent 26")
+        return false
     }
 
     suspend fun forceStopApp(packageName: String): Boolean =

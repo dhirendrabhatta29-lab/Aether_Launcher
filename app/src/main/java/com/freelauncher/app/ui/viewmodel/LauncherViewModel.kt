@@ -173,6 +173,10 @@ data class LauncherUiState(
     val showTelemetryHomeWidget: Boolean = false,
     val hideStatusBarClockOnHome: Boolean = false,
     val enableWallpaperZoom: Boolean = true,
+    val isWidgetsLayoutLocked: Boolean = false,
+    val clockBackgroundStyle: String = "none", // "none", "solid", "frosted", "liquid"
+    val homeQuickIconsStyle: String = "frosted", // "none", "solid", "frosted", "liquid"
+    val homeQuickIconKeys: List<String> = listOf("music", "phone"),
     val enableSplitNotificationSwipe: Boolean = true,
     val notificationSplitRatio: Float = 0.5f,
     val geminiApiKey: String = "",
@@ -353,6 +357,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val showTelemetryHomeWidget = settingsMap["show_telemetry_home_widget"] == "true"
                 val hideStatusBarClockOnHome = settingsMap["hide_status_bar_clock_on_home"] == "true"
                 val enableWallpaperZoom = settingsMap["enable_wallpaper_zoom"] != "false"
+                val isWidgetsLayoutLocked = settingsMap["widgets_layout_locked"] == "true"
+                val clockBackgroundStyle = settingsMap["clock_background_style"] ?: "none"
+                val homeQuickIconsStyle = settingsMap["home_quick_icons_style"] ?: "frosted"
+                val homeQuickIconKeys = settingsMap["home_quick_icon_keys"]
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotBlank() }
+                    ?.ifEmpty { listOf("music", "phone") }
+                    ?: listOf("music", "phone")
                 val enableSplitNotificationSwipe = settingsMap["enable_split_notification_swipe"] != "false"
                 val notificationSplitRatio = settingsMap["notification_split_ratio"]?.toFloatOrNull()?.coerceIn(0.2f, 0.8f) ?: 0.5f
                 val geminiApiKey = settingsMap["gemini_api_key"] ?: ""
@@ -429,6 +442,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         showTelemetryHomeWidget = showTelemetryHomeWidget,
                         hideStatusBarClockOnHome = hideStatusBarClockOnHome,
                         enableWallpaperZoom = enableWallpaperZoom,
+                        isWidgetsLayoutLocked = isWidgetsLayoutLocked,
+                        clockBackgroundStyle = clockBackgroundStyle,
+                        homeQuickIconsStyle = homeQuickIconsStyle,
+                        homeQuickIconKeys = homeQuickIconKeys,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
                         notificationSplitRatio = notificationSplitRatio,
                         geminiApiKey = geminiApiKey,
@@ -2213,6 +2230,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setEnableWallpaperZoom(enabled: Boolean) {
         _uiState.update { it.copy(enableWallpaperZoom = enabled) }
         viewModelScope.launch { repository.updateSetting("enable_wallpaper_zoom", enabled.toString()) }
+    }
+
+    fun setWidgetsLayoutLocked(locked: Boolean) {
+        _uiState.update { it.copy(isWidgetsLayoutLocked = locked) }
+        viewModelScope.launch { repository.updateSetting("widgets_layout_locked", locked.toString()) }
+    }
+
+    fun moveBoundWidget(appWidgetId: Int, delta: Int) {
+        val current = _uiState.value.boundWidgets.toMutableList()
+        val idx = current.indexOfFirst { it.appWidgetId == appWidgetId }
+        val target = idx + delta
+        if (idx in current.indices && target in current.indices) {
+            val item = current.removeAt(idx)
+            current.add(target, item)
+            _uiState.update { it.copy(boundWidgets = current) }
+            viewModelScope.launch { repository.saveBoundWidgets(current) }
+        }
+    }
+
+    fun setClockBackgroundStyle(style: String) {
+        _uiState.update { it.copy(clockBackgroundStyle = style) }
+        viewModelScope.launch { repository.updateSetting("clock_background_style", style) }
+    }
+
+    fun setHomeQuickIconsStyle(style: String) {
+        _uiState.update { it.copy(homeQuickIconsStyle = style) }
+        viewModelScope.launch { repository.updateSetting("home_quick_icons_style", style) }
+    }
+
+    fun toggleHomeQuickIcon(key: String) {
+        val current = _uiState.value.homeQuickIconKeys.toMutableList()
+        if (key in current) {
+            if (current.size > 1) current.remove(key)
+        } else if (current.size < 6) {
+            current.add(key)
+        }
+        _uiState.update { it.copy(homeQuickIconKeys = current) }
+        viewModelScope.launch { repository.updateSetting("home_quick_icon_keys", current.joinToString(",")) }
     }
 
     fun updateHomeWidgetGridSize(appWidgetId: Int, colSpan: Int, rowSpan: Int) {

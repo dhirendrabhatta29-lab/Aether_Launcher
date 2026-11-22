@@ -175,6 +175,12 @@ fun SettingsSheet(
     onHideStatusBarClockOnHomeToggled: (Boolean) -> Unit = {},
     enableWallpaperZoom: Boolean = true,
     onEnableWallpaperZoomToggled: (Boolean) -> Unit = {},
+    clockBackgroundStyle: String = "none",
+    onClockBackgroundStyleChanged: (String) -> Unit = {},
+    homeQuickIconsStyle: String = "frosted",
+    onHomeQuickIconsStyleChanged: (String) -> Unit = {},
+    homeQuickIconKeys: List<String> = listOf("music", "phone"),
+    onToggleHomeQuickIcon: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -277,6 +283,104 @@ fun SettingsSheet(
                 // HOMEPAGE INDEX PAGE
                 // -------------------------------------------------------------
                 if (selectedCategory == "index") {
+                    // Aether Hero Header Card (Redesigned Settings UI)
+                    item(key = "aether_settings_hero") {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "AETHER LAUNCHER",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 1.6.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "Control Center",
+                                            style = MaterialTheme.typography.headlineSmall.copy(
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = "v${BuildConfig.VERSION_NAME}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            LauncherHaptics.playClick(context)
+                                            selectedCategory = "personalization"
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Themes", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            LauncherHaptics.playClick(context)
+                                            selectedCategory = "layout"
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Home & Glass", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            LauncherHaptics.playClick(context)
+                                            selectedCategory = "gestures"
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Outlined.TouchApp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Gestures", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Search Bar
                     item(key = "search_settings_bar") {
                         Surface(
@@ -774,6 +878,85 @@ fun SettingsSheet(
                 if (selectedCategory == "layout") {
                     item(key = "page_home_screen") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            MetroSectionHeader(title = "CLOCK & HOME QUICK ICONS")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text("Clock Background Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf("none" to "None", "solid" to "Solid", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
+                                            FilterChip(
+                                                selected = clockBackgroundStyle == key,
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onClockBackgroundStyleChanged(key)
+                                                },
+                                                label = { Text(label) }
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Text("Quick Icons Background Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf("none" to "None", "solid" to "Solid", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
+                                            FilterChip(
+                                                selected = homeQuickIconsStyle == key,
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onHomeQuickIconsStyleChanged(key)
+                                                },
+                                                label = { Text(label) }
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Text(
+                                        "Home Quick Action Icons (${homeQuickIconKeys.size}/6)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(
+                                            "music" to "Music",
+                                            "phone" to "Phone",
+                                            "camera" to "Camera",
+                                            "messages" to "Messages",
+                                            "calendar" to "Calendar",
+                                            "torch" to "Torch",
+                                            "settings" to "Settings"
+                                        ).forEach { (key, label) ->
+                                            val active = key in homeQuickIconKeys
+                                            FilterChip(
+                                                selected = active,
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onToggleHomeQuickIcon(key)
+                                                },
+                                                label = { Text(label) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             MetroSectionHeader(title = "GLASS-UI WIDGET ENGINE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -65,6 +65,9 @@ fun WidgetsScreen(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onOpenPageManager: () -> Unit,
+    onToggleWidgetsLock: (Boolean) -> Unit = {},
+    onMoveWidget: (Int, Int) -> Unit = { _, _ -> },
+    onResizeWidgetGrid: (Int, Int, Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     BackHandler {
@@ -156,19 +159,29 @@ fun WidgetsScreen(
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenPageManager) {
+                // Lock / Unlock Widget Layout button
+                IconButton(onClick = { onToggleWidgetsLock(!state.isWidgetsLayoutLocked) }) {
                     Icon(
-                        imageVector = Icons.Outlined.ViewCarousel,
-                        contentDescription = "Arrange Pages",
-                        tint = MaterialTheme.colorScheme.onBackground
+                        imageVector = if (state.isWidgetsLayoutLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                        contentDescription = if (state.isWidgetsLayoutLocked) "Unlock Widget Layout" else "Lock Widget Layout",
+                        tint = if (state.isWidgetsLayoutLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
                     )
                 }
-                IconButton(onClick = { showWidgetCatalogDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add System Widget",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                if (!state.isWidgetsLayoutLocked) {
+                    IconButton(onClick = onOpenPageManager) {
+                        Icon(
+                            imageVector = Icons.Outlined.ViewCarousel,
+                            contentDescription = "Arrange Pages",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    IconButton(onClick = { showWidgetCatalogDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add System Widget",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -181,10 +194,11 @@ fun WidgetsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(top = 6.dp, bottom = 44.dp)
         ) {
-            // Built-in Dashboard Row: Weather & Battery + Media Controller (removable & resizable)
+            // Built-in Dashboard Row: Weather & Battery + Media Controller (removable & resizable when unlocked)
             if (showDashboardRow) {
                 item(key = "builtin_glass_dashboard") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!state.isWidgetsLayoutLocked) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
@@ -223,6 +237,7 @@ fun WidgetsScreen(
                                         prefs.edit().putBoolean("show_dashboard_row", false).apply()
                                     }
                             )
+                        }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -382,6 +397,7 @@ fun WidgetsScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
+                                if (!state.isWidgetsLayoutLocked) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -419,6 +435,7 @@ fun WidgetsScreen(
                                                 prefs.edit().putBoolean("show_quick_note", false).apply()
                                             }
                                     )
+                                }
                                 }
                             }
 
@@ -485,8 +502,16 @@ fun WidgetsScreen(
                     forceLiquidGlass = state.forceLiquidGlassWidgets || widgetItem.forceLiquidGlass,
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
+                    isLayoutLocked = state.isWidgetsLayoutLocked,
+                    colSpan = (state.homeWidgetGridSizes[widgetItem.appWidgetId]?.first ?: 4).coerceIn(2, 4),
                     isPinnedToHome = widgetItem.appWidgetId in state.homeWidgetIds,
                     onTogglePinToHome = { onTogglePinToHome(widgetItem.appWidgetId) },
+                    onMoveUp = { onMoveWidget(widgetItem.appWidgetId, -1) },
+                    onMoveDown = { onMoveWidget(widgetItem.appWidgetId, 1) },
+                    onResizeWidth = { deltaCols ->
+                        val cur = state.homeWidgetGridSizes[widgetItem.appWidgetId] ?: (4 to 2)
+                        onResizeWidgetGrid(widgetItem.appWidgetId, (cur.first + deltaCols).coerceIn(2, 4), cur.second)
+                    },
                     onRemove = { onRemoveBoundWidget(widgetItem.appWidgetId) },
                     onResizeHeight = { delta ->
                         val nextHeight = (widgetItem.heightDp + delta).coerceIn(110, 460)
@@ -546,8 +571,13 @@ private fun LiquidGlassAppWidgetCard(
     forceLiquidGlass: Boolean,
     appWidgetHost: AppWidgetHost?,
     appWidgetManager: AppWidgetManager?,
+    isLayoutLocked: Boolean,
+    colSpan: Int,
     isPinnedToHome: Boolean,
     onTogglePinToHome: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onResizeWidth: (Int) -> Unit,
     onRemove: () -> Unit,
     onResizeHeight: (Int) -> Unit
 ) {
@@ -560,9 +590,14 @@ private fun LiquidGlassAppWidgetCard(
         }
     }
 
+    val widthFraction = (colSpan / 4f).coerceIn(0.5f, 1f)
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
     LiquidGlassCard(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxWidth(widthFraction)
             .height(item.heightDp.dp),
         cornerRadius = 26.dp,
         forceGlass = true
@@ -597,7 +632,22 @@ private fun LiquidGlassAppWidgetCard(
                     )
                 }
 
+                if (!isLayoutLocked) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "↑",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.clickable(onClick = onMoveUp).padding(horizontal = 4.dp)
+                    )
+                    Text(
+                        text = "↓",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.clickable(onClick = onMoveDown).padding(horizontal = 4.dp)
+                    )
                     IconButton(onClick = onTogglePinToHome, modifier = Modifier.size(26.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.Home,
@@ -607,19 +657,25 @@ private fun LiquidGlassAppWidgetCard(
                         )
                     }
                     TextButton(
-                        onClick = { onResizeHeight(-40) },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        onClick = { onResizeWidth(-1) },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                         modifier = Modifier.height(24.dp)
-                    ) {
-                        Text("-", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
+                    ) { Text("W-", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    TextButton(
+                        onClick = { onResizeWidth(1) },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        modifier = Modifier.height(24.dp)
+                    ) { Text("W+", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    TextButton(
+                        onClick = { onResizeHeight(-40) },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        modifier = Modifier.height(24.dp)
+                    ) { Text("H-", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     TextButton(
                         onClick = { onResizeHeight(40) },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                         modifier = Modifier.height(24.dp)
-                    ) {
-                        Text("+", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
+                    ) { Text("H+", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
                         Icon(
                             imageVector = Icons.Default.Delete,
@@ -628,6 +684,7 @@ private fun LiquidGlassAppWidgetCard(
                             modifier = Modifier.size(14.dp)
                         )
                     }
+                }
                 }
             }
 
@@ -644,7 +701,7 @@ private fun LiquidGlassAppWidgetCard(
                     AndroidView(
                         factory = { ctx ->
                             val container = com.freelauncher.app.ui.components.LongPressWidgetContainer(ctx) {
-                                showWidgetMenu = true
+                                if (!isLayoutLocked) showWidgetMenu = true
                             }
                             val hostView = appWidgetHost.createView(ctx.applicationContext, item.appWidgetId, providerInfo).apply {
                                 setAppWidget(item.appWidgetId, providerInfo)
@@ -720,6 +777,7 @@ private fun LiquidGlassAppWidgetCard(
                 }
             }
         }
+    }
     }
 }
 
