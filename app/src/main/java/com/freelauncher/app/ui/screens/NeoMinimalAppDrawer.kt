@@ -129,8 +129,9 @@ fun NeoMinimalAppDrawer(
     }
 
     var isSearchFocused by remember(state.isSearchOnlyMode) { mutableStateOf(state.isSearchOnlyMode) }
-    // When search parameters are empty/cleared, ALWAYS show the full All Apps menu!
-    val isSearching = state.searchQuery.isNotBlank()
+    // Home Screen Search button opens dedicated Finder (isSearchOnlyMode == true);
+    // In normal All Apps drawer (isSearchOnlyMode == false), clearing the search bar immediately shows All Apps!
+    val isSearching = state.isSearchOnlyMode || state.searchQuery.isNotBlank()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -765,6 +766,8 @@ fun NeoMinimalAppDrawer(
                     ) {
                         val headerText = if (state.isScribbleSearchMode) {
                             if (state.searchQuery.isBlank()) "scribble search" else state.searchQuery.uppercase(Locale.ROOT)
+                        } else if (state.isSearchOnlyMode) {
+                            if (state.searchQuery.isBlank()) "finder" else state.searchQuery.lowercase(Locale.ROOT)
                         } else {
                             if (state.searchQuery.isBlank()) "search" else state.searchQuery.lowercase(Locale.ROOT)
                         }
@@ -1463,9 +1466,6 @@ fun NeoMinimalAppDrawer(
                             value = state.searchQuery,
                             onValueChange = {
                                 onSearchQueryChange(it)
-                                if (it.isBlank() && state.isSearchOnlyMode) {
-                                    onExitSearchOnlyMode()
-                                }
                                 isSearchFocused = true
                             },
                             textStyle = MaterialTheme.typography.bodyLarge.copy(

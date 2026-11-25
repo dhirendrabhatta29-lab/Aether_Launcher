@@ -180,6 +180,9 @@ data class LauncherUiState(
     val homeQuickIconKeys: List<String> = listOf("music", "phone"),
     val showHomeStickyNote: Boolean = false,
     val homeStickyNoteText: String = "",
+    val stickyNoteStyle: String = "classy", // "classy" or "theme"
+    val stickyNoteFontPath: String = "",
+    val enableLoopingHomeSwipes: Boolean = false,
     val selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
     val autoLaunchSingleAllAppsMatch: Boolean = false,
     val enableSplitNotificationSwipe: Boolean = true,
@@ -373,6 +376,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     ?: listOf("music", "phone")
                 val showHomeStickyNote = settingsMap["show_home_sticky_note"] == "true"
                 val homeStickyNoteText = settingsMap["home_sticky_note_text"] ?: ""
+                val stickyNoteStyle = settingsMap["sticky_note_style"] ?: "classy"
+                val stickyNoteFontPath = settingsMap["sticky_note_font_path"] ?: ""
+                val enableLoopingHomeSwipes = settingsMap["enable_looping_home_swipes"] == "true"
                 val selectedTelemetryMetrics = settingsMap["selected_telemetry_metrics"]
                     ?.split(",")
                     ?.map { it.trim() }
@@ -462,6 +468,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         homeQuickIconKeys = homeQuickIconKeys,
                         showHomeStickyNote = showHomeStickyNote,
                         homeStickyNoteText = homeStickyNoteText,
+                        stickyNoteStyle = stickyNoteStyle,
+                        stickyNoteFontPath = stickyNoteFontPath,
+                        enableLoopingHomeSwipes = enableLoopingHomeSwipes,
                         selectedTelemetryMetrics = selectedTelemetryMetrics,
                         autoLaunchSingleAllAppsMatch = autoLaunchSingleAllAppsMatch,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
@@ -2218,7 +2227,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val isLeft = state.leftPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.leftPage == "ALL_APPS")
         val isRight = state.rightPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.rightPage == "ALL_APPS")
 
-        // Page 1 <-> HOME <-> Page 2 (RSS_FEED) <-> Page 3 (PAGE_3) horizontal chain
+        // Page 1 (leftPage) <-> HOME <-> Page 2 (RSS_FEED) <-> Page 3 (PAGE_3 / Time Away)
+        // With optional seamless looping when enableLoopingHomeSwipes == true!
         if (state.currentScreen == LauncherScreen.RSS_FEED && direction == SwipeDirection.LEFT) {
             navigateTo(LauncherScreen.PAGE_3)
             return
@@ -2226,7 +2236,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (state.currentScreen == LauncherScreen.PAGE_3) {
             if (direction == SwipeDirection.RIGHT) {
                 navigateTo(LauncherScreen.RSS_FEED)
+            } else if (direction == SwipeDirection.LEFT && state.enableLoopingHomeSwipes) {
+                if (!state.leftPage.isNullOrBlank()) navigateToPageSlot(state.leftPage)
+                else navigateTo(LauncherScreen.HOME)
             }
+            return
+        }
+        if (isLeft && direction == SwipeDirection.RIGHT && state.enableLoopingHomeSwipes) {
+            navigateTo(LauncherScreen.PAGE_3)
             return
         }
 
@@ -2480,6 +2497,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setHomeStickyNoteText(text: String) {
         _uiState.update { it.copy(homeStickyNoteText = text) }
         viewModelScope.launch { repository.updateSetting("home_sticky_note_text", text) }
+    }
+
+    fun setStickyNoteStyle(style: String) {
+        _uiState.update { it.copy(stickyNoteStyle = style) }
+        viewModelScope.launch { repository.updateSetting("sticky_note_style", style) }
+    }
+
+    fun setStickyNoteFontPath(path: String) {
+        _uiState.update { it.copy(stickyNoteFontPath = path) }
+        viewModelScope.launch { repository.updateSetting("sticky_note_font_path", path) }
+    }
+
+    fun setEnableLoopingHomeSwipes(enabled: Boolean) {
+        _uiState.update { it.copy(enableLoopingHomeSwipes = enabled) }
+        viewModelScope.launch { repository.updateSetting("enable_looping_home_swipes", enabled.toString()) }
     }
 
     fun toggleTelemetryMetric(metricKey: String) {

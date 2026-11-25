@@ -184,6 +184,13 @@ fun SettingsSheet(
     onToggleHomeQuickIcon: (String) -> Unit = {},
     showHomeStickyNote: Boolean = false,
     onShowHomeStickyNoteToggled: (Boolean) -> Unit = {},
+    stickyNoteStyle: String = "classy",
+    onStickyNoteStyleChanged: (String) -> Unit = {},
+    stickyNoteFontPath: String = "",
+    onPickStickyNoteFont: () -> Unit = {},
+    onResetStickyNoteFont: () -> Unit = {},
+    enableLoopingHomeSwipes: Boolean = false,
+    onEnableLoopingHomeSwipesToggled: (Boolean) -> Unit = {},
     selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
     onToggleTelemetryMetric: (String) -> Unit = {},
     autoLaunchSingleAllAppsMatch: Boolean = false,
@@ -1325,6 +1332,74 @@ fun SettingsSheet(
                                             Text("Pin an editable sticky note on Home Screen (tap directly to edit)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(checked = showHomeStickyNote, onCheckedChange = onShowHomeStickyNoteToggled)
+                                    }
+
+                                    if (showHomeStickyNote) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            FilterChip(
+                                                selected = stickyNoteStyle == "classy",
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onStickyNoteStyleChanged("classy")
+                                                },
+                                                label = { Text("Classy Yellow") }
+                                            )
+                                            FilterChip(
+                                                selected = stickyNoteStyle == "theme",
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onStickyNoteStyleChanged("theme")
+                                                },
+                                                label = { Text("Launcher Theme") }
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onPickStickyNoteFont()
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    if (stickyNoteFontPath.isNotBlank()) "Custom Font Active (Change .ttf)" else "Choose Custom Font (.ttf)",
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                            if (stickyNoteFontPath.isNotBlank()) {
+                                                TextButton(onClick = onResetStickyNoteFont) {
+                                                    Text("Reset", fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableLoopingHomeSwipesToggled(!enableLoopingHomeSwipes)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Looping Home Screen Swipes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Continuously wrap Page 3 → Page 1 → Home → Feeds → Page 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = enableLoopingHomeSwipes, onCheckedChange = onEnableLoopingHomeSwipesToggled)
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))

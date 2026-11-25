@@ -1155,10 +1155,28 @@ fun HomeScreen(
                 )
             }
 
+            val stickyFontFamily = remember(state.stickyNoteFontPath) {
+                if (state.stickyNoteFontPath.isNotBlank()) {
+                    try {
+                        val f = java.io.File(state.stickyNoteFontPath)
+                        if (f.exists()) androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.createFromFile(f))
+                        else null
+                    } catch (_: Throwable) {
+                        null
+                    }
+                } else null
+            }
+            val isThemeSticky = state.stickyNoteStyle == "theme"
+            val stickyBg = if (isThemeSticky) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f) else Color(0xFFFFF3B0).copy(alpha = 0.88f)
+            val stickyBorder = if (isThemeSticky) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else Color(0xFFE0C568).copy(alpha = 0.7f)
+            val stickyHeaderColor = if (isThemeSticky) MaterialTheme.colorScheme.primary else Color(0xFF5D4700)
+            val stickyTextColor = if (isThemeSticky) MaterialTheme.colorScheme.onSurface else Color(0xFF2A2100)
+            val stickyHintColor = if (isThemeSticky) MaterialTheme.colorScheme.secondary else Color(0xFF6B5A20)
+
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color(0xFFFFF3B0).copy(alpha = 0.88f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE0C568).copy(alpha = 0.7f)),
+                color = stickyBg,
+                border = androidx.compose.foundation.BorderStroke(1.dp, stickyBorder),
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1183,7 +1201,7 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
                             ),
-                            color = Color(0xFF5D4700)
+                            color = stickyHeaderColor
                         )
                         if (isEditingSticky) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1191,14 +1209,14 @@ fun HomeScreen(
                                     text = "✓",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF2E7D32),
+                                    color = if (isThemeSticky) MaterialTheme.colorScheme.primary else Color(0xFF2E7D32),
                                     modifier = Modifier.clickable { saveAndCloseSticky() }
                                 )
                                 Text(
                                     text = "✕",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFB71C1C),
+                                    color = if (isThemeSticky) MaterialTheme.colorScheme.error else Color(0xFFB71C1C),
                                     modifier = Modifier.clickable {
                                         stickyDraft = ""
                                         onUpdateStickyNote("")
@@ -1218,17 +1236,22 @@ fun HomeScreen(
                                 onUpdateStickyNote(it)
                             },
                             textStyle = MaterialTheme.typography.bodySmall.copy(
-                                color = Color(0xFF2A2100),
-                                fontSize = 12.sp
+                                color = stickyTextColor,
+                                fontSize = 13.sp,
+                                fontFamily = stickyFontFamily ?: MaterialTheme.typography.bodySmall.fontFamily
                             ),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(stickyHeaderColor),
                             maxLines = 5,
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
                         Text(
                             text = state.homeStickyNoteText.ifBlank { "Tap to jot a note..." },
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = if (state.homeStickyNoteText.isBlank()) Color(0xFF6B5A20) else Color(0xFF2A2100),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontFamily = stickyFontFamily ?: MaterialTheme.typography.bodySmall.fontFamily
+                            ),
+                            color = if (state.homeStickyNoteText.isBlank()) stickyHintColor else stickyTextColor,
                             maxLines = 5
                         )
                     }

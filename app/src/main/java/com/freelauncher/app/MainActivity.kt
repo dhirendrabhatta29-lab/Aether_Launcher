@@ -129,6 +129,22 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private val stickyFontPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                try {
+                    val destFile = File(filesDir, "sticky_note_font.ttf")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        destFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    viewModel.setStickyNoteFontPath(destFile.absolutePath)
+                    android.widget.Toast.makeText(this, "Custom sticky note font applied!", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(this, "Could not load font file", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
     private val finderPermissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
@@ -1081,6 +1097,17 @@ class MainActivity : FragmentActivity() {
                             onToggleHomeQuickIcon = { viewModel.toggleHomeQuickIcon(it) },
                             showHomeStickyNote = state.showHomeStickyNote,
                             onShowHomeStickyNoteToggled = { viewModel.setShowHomeStickyNote(it) },
+                            stickyNoteStyle = state.stickyNoteStyle,
+                            onStickyNoteStyleChanged = { viewModel.setStickyNoteStyle(it) },
+                            stickyNoteFontPath = state.stickyNoteFontPath,
+                            onPickStickyNoteFont = {
+                                try {
+                                    stickyFontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*"))
+                                } catch (_: Exception) {}
+                            },
+                            onResetStickyNoteFont = { viewModel.setStickyNoteFontPath("") },
+                            enableLoopingHomeSwipes = state.enableLoopingHomeSwipes,
+                            onEnableLoopingHomeSwipesToggled = { viewModel.setEnableLoopingHomeSwipes(it) },
                             selectedTelemetryMetrics = state.selectedTelemetryMetrics,
                             onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
                             autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,

@@ -363,11 +363,11 @@ private fun TodayHeroCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
         ),
         modifier = modifier.testTag("today_hero_card")
     ) {
@@ -433,11 +433,11 @@ private fun LastBreakCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
         ),
         modifier = modifier.testTag("current_break_card")
     ) {
@@ -492,11 +492,11 @@ private fun LongestBreakCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
         ),
         modifier = modifier.testTag("longest_break_card")
     ) {
@@ -615,11 +615,11 @@ private fun WeeklyOverviewCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -705,11 +705,11 @@ private fun RecentLongestBreaksCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
         ),
         modifier = modifier.fillMaxWidth()
     ) {
