@@ -877,34 +877,11 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
                             LauncherScreen.PAGE_3 -> {
-                                WidgetsScreen(
+                                TimeAwayScreen(
                                     state = state,
-                                    appWidgetHost = appWidgetHost,
-                                    appWidgetManager = appWidgetManager,
                                     onNavigate = onNavigate,
-                                    onSwipeDirection = { viewModel.handleSwipe(it) },
-                                    onTogglePinToHome = { viewModel.toggleWidgetOnHome(it) },
-                                    onRequestBindSystemWidget = { info -> requestBindSystemWidget(info) },
-                                    onRemoveBoundWidget = { id ->
-                                        appWidgetHost?.deleteAppWidgetId(id)
-                                        viewModel.removeBoundWidget(id)
-                                    },
-                                    onUpdateWidgetHeight = { id, h -> viewModel.updateBoundWidgetHeight(id, h) },
-                                    onToggleWidgetsLock = { viewModel.setWidgetsLayoutLocked(it) },
-                                    onMoveWidget = { id, delta -> viewModel.moveBoundWidget(id, delta) },
-                                    onResizeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
-                                    onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
-                                    onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
-                                    onRemoveAiWidget = { viewModel.removeAiWidget(it) },
-                                    onLaunchApp = onLaunchApp,
-                                    screenTitle = "page 3 • widgets",
-                                    onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
-                                    onToggleForceLiquidGlassAllWidgets = { viewModel.setForceLiquidGlassWidgets(it) },
-                                    onAddNote = { viewModel.addQuickNote(it) },
-                                    onTogglePlayPause = { viewModel.toggleMediaPlayPause() },
-                                    onSkipNext = { viewModel.skipMediaNext() },
-                                    onSkipPrevious = { viewModel.skipMediaPrevious() },
-                                    onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) }
+                                    onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
+                                    onSwipeDirection = { viewModel.handleSwipe(it) }
                                 )
                             }
                         }

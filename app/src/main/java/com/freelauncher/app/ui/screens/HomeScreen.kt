@@ -1102,10 +1102,58 @@ fun HomeScreen(
             )
         }
 
-        // Top-Right Editable Home Sticky Note (toggled in Settings, edited directly on HomeScreen)
+        // Top-Right Editable Home Sticky Note (toggled in Settings, edited directly on HomeScreen;
+        // auto-saves & closes editor on swipe/back/home gesture!)
         if (state.showHomeStickyNote && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
             var isEditingSticky by remember { mutableStateOf(false) }
             var stickyDraft by remember(state.homeStickyNoteText) { mutableStateOf(state.homeStickyNoteText) }
+            val stickyKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            val stickyFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+            fun saveAndCloseSticky() {
+                if (isEditingSticky) {
+                    onUpdateStickyNote(stickyDraft.trim())
+                    stickyFocusManager.clearFocus()
+                    stickyKeyboard?.hide()
+                    isEditingSticky = false
+                }
+            }
+
+            // Close & save immediately on Back gesture
+            BackHandler(enabled = isEditingSticky) {
+                saveAndCloseSticky()
+            }
+
+            // Close & save immediately when user swipes Home / leaves foreground (ON_PAUSE / ON_STOP)
+            DisposableEffect(lifecycleOwner, isEditingSticky) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE || event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                        saveAndCloseSticky()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
+            // Transparent tap/swipe-outside scrim when editing so any home swipe or outside tap saves & closes immediately
+            if (isEditingSticky) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { saveAndCloseSticky() })
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragStart = { saveAndCloseSticky() },
+                                onDrag = { _, _ -> }
+                            )
+                        }
+                )
+            }
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -1144,10 +1192,7 @@ fun HomeScreen(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF2E7D32),
-                                    modifier = Modifier.clickable {
-                                        onUpdateStickyNote(stickyDraft.trim())
-                                        isEditingSticky = false
-                                    }
+                                    modifier = Modifier.clickable { saveAndCloseSticky() }
                                 )
                                 Text(
                                     text = "✕",
@@ -1157,6 +1202,8 @@ fun HomeScreen(
                                     modifier = Modifier.clickable {
                                         stickyDraft = ""
                                         onUpdateStickyNote("")
+                                        stickyFocusManager.clearFocus()
+                                        stickyKeyboard?.hide()
                                         isEditingSticky = false
                                     }
                                 )
@@ -1166,7 +1213,10 @@ fun HomeScreen(
                     if (isEditingSticky) {
                         androidx.compose.foundation.text.BasicTextField(
                             value = stickyDraft,
-                            onValueChange = { stickyDraft = it },
+                            onValueChange = {
+                                stickyDraft = it
+                                onUpdateStickyNote(it)
+                            },
                             textStyle = MaterialTheme.typography.bodySmall.copy(
                                 color = Color(0xFF2A2100),
                                 fontSize = 12.sp
