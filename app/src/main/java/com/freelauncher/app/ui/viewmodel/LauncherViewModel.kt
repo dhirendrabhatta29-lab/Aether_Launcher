@@ -175,8 +175,9 @@ data class LauncherUiState(
     val hideStatusBarClockOnHome: Boolean = false,
     val enableWallpaperZoom: Boolean = true,
     val isWidgetsLayoutLocked: Boolean = false,
-    val clockBackgroundStyle: String = "none", // "none", "solid", "blur", "frosted", "liquid"
-    val homeQuickIconsStyle: String = "frosted", // "none", "solid", "blur", "frosted", "liquid"
+    val clockBackgroundStyle: String = "none", // "none", "solid", "material3", "blur", "frosted", "liquid"
+    val homeQuickIconsStyle: String = "frosted", // "none", "solid", "material3", "blur", "frosted", "liquid"
+    val homeQuickIconsSizeDp: Int = 38,
     val homeQuickIconKeys: List<String> = listOf("music", "phone"),
     val showHomeStickyNote: Boolean = false,
     val homeStickyNoteText: String = "",
@@ -368,6 +369,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val isWidgetsLayoutLocked = settingsMap["widgets_layout_locked"] == "true"
                 val clockBackgroundStyle = settingsMap["clock_background_style"] ?: "none"
                 val homeQuickIconsStyle = settingsMap["home_quick_icons_style"] ?: "frosted"
+                val homeQuickIconsSizeDp = settingsMap["home_quick_icons_size_dp"]?.toIntOrNull()?.coerceIn(28, 56) ?: 38
                 val homeQuickIconKeys = settingsMap["home_quick_icon_keys"]
                     ?.split(",")
                     ?.map { it.trim() }
@@ -465,6 +467,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         isWidgetsLayoutLocked = isWidgetsLayoutLocked,
                         clockBackgroundStyle = clockBackgroundStyle,
                         homeQuickIconsStyle = homeQuickIconsStyle,
+                        homeQuickIconsSizeDp = homeQuickIconsSizeDp,
                         homeQuickIconKeys = homeQuickIconKeys,
                         showHomeStickyNote = showHomeStickyNote,
                         homeStickyNoteText = homeStickyNoteText,
@@ -2364,6 +2367,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setHomeQuickIconsStyle(style: String) {
         _uiState.update { it.copy(homeQuickIconsStyle = style) }
         viewModelScope.launch { repository.updateSetting("home_quick_icons_style", style) }
+    }
+
+    fun setHomeQuickIconsSizeDp(sizeDp: Int) {
+        val clamped = sizeDp.coerceIn(28, 56)
+        _uiState.update { it.copy(homeQuickIconsSizeDp = clamped) }
+        viewModelScope.launch { repository.updateSetting("home_quick_icons_size_dp", clamped.toString()) }
     }
 
     fun toggleHomeQuickIcon(key: String) {

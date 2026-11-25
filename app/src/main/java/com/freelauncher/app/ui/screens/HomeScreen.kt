@@ -541,6 +541,14 @@ fun HomeScreen(
                                                 RoundedCornerShape(28.dp)
                                             )
                                             .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        "material3" -> Modifier
+                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                                RoundedCornerShape(28.dp)
+                                            )
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
                                         "blur" -> Modifier
                                             .background(Color.White.copy(alpha = 0.14f))
                                             .border(
@@ -772,6 +780,9 @@ fun HomeScreen(
                                     "solid" -> Modifier
                                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape)
                                         .border(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape)
+                                    "material3" -> Modifier
+                                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape)
                                     "blur" -> Modifier
                                         .background(Color.White.copy(alpha = 0.16f), CircleShape)
                                         .border(0.9.dp, Color.White.copy(alpha = 0.34f), CircleShape)
@@ -802,10 +813,17 @@ fun HomeScreen(
                                         .border(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), CircleShape)
                                 }
 
+                                val quickSizeDp = state.homeQuickIconsSizeDp.coerceIn(28, 56)
+                                val iconGlyphColor = when {
+                                    key == "torch" && isTorchOn -> MaterialTheme.colorScheme.primary
+                                    state.homeQuickIconsStyle == "material3" -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f)
+                                }
+
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(quickSizeDp.dp)
                                         .clip(CircleShape)
                                         .then(pillBgModifier)
                                         .clickable(onClick = onActionClick)
@@ -817,20 +835,16 @@ fun HomeScreen(
                                             text = letter,
                                             style = MaterialTheme.typography.titleSmall.copy(
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp
+                                                fontSize = (quickSizeDp * 0.40f).sp
                                             ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f)
+                                            color = iconGlyphColor
                                         )
                                     } else {
                                         Icon(
                                             imageVector = iconVec,
                                             contentDescription = contentDesc,
-                                            tint = if (key == "torch" && isTorchOn) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
-                                            },
-                                            modifier = Modifier.size(18.dp)
+                                            tint = iconGlyphColor,
+                                            modifier = Modifier.size((quickSizeDp * 0.47f).dp)
                                         )
                                     }
                                 }

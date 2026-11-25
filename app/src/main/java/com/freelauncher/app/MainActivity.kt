@@ -1093,6 +1093,8 @@ class MainActivity : FragmentActivity() {
                             onClockBackgroundStyleChanged = { viewModel.setClockBackgroundStyle(it) },
                             homeQuickIconsStyle = state.homeQuickIconsStyle,
                             onHomeQuickIconsStyleChanged = { viewModel.setHomeQuickIconsStyle(it) },
+                            homeQuickIconsSizeDp = state.homeQuickIconsSizeDp,
+                            onHomeQuickIconsSizeDpChanged = { viewModel.setHomeQuickIconsSizeDp(it) },
                             homeQuickIconKeys = state.homeQuickIconKeys,
                             onToggleHomeQuickIcon = { viewModel.toggleHomeQuickIcon(it) },
                             showHomeStickyNote = state.showHomeStickyNote,

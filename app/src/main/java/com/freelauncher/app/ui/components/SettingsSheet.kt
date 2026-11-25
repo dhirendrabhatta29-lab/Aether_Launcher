@@ -180,6 +180,8 @@ fun SettingsSheet(
     onClockBackgroundStyleChanged: (String) -> Unit = {},
     homeQuickIconsStyle: String = "frosted",
     onHomeQuickIconsStyleChanged: (String) -> Unit = {},
+    homeQuickIconsSizeDp: Int = 38,
+    onHomeQuickIconsSizeDpChanged: (Int) -> Unit = {},
     homeQuickIconKeys: List<String> = listOf("music", "phone"),
     onToggleHomeQuickIcon: (String) -> Unit = {},
     showHomeStickyNote: Boolean = false,
@@ -1004,7 +1006,7 @@ fun SettingsSheet(
                                             .horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        listOf("none" to "None", "solid" to "Solid", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
+                                        listOf("none" to "None", "solid" to "Solid", "material3" to "Material 3", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
                                             FilterChip(
                                                 selected = clockBackgroundStyle == key,
                                                 onClick = {
@@ -1025,7 +1027,7 @@ fun SettingsSheet(
                                             .horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        listOf("none" to "None", "solid" to "Solid", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
+                                        listOf("none" to "None", "solid" to "Solid", "material3" to "Material 3", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
                                             FilterChip(
                                                 selected = homeQuickIconsStyle == key,
                                                 onClick = {
@@ -1036,6 +1038,21 @@ fun SettingsSheet(
                                             )
                                         }
                                     }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Quick Icons Size", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Text("${homeQuickIconsSizeDp}dp", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Slider(
+                                        value = homeQuickIconsSizeDp.toFloat(),
+                                        onValueChange = { onHomeQuickIconsSizeDpChanged(it.toInt()) },
+                                        valueRange = 28f..56f,
+                                        steps = 13
+                                    )
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
