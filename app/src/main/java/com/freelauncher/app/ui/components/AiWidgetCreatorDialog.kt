@@ -104,8 +104,18 @@ fun LiquidGlassAiWidgetCard(
     frostIntensity: Float,
     isEditMode: Boolean = false,
     onRemove: () -> Unit = {},
+    onToggleLocation: (() -> Unit)? = null,
+    onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("aether_ai_widget_checks", android.content.Context.MODE_PRIVATE) }
+    var checkedIndices by remember(spec.id) {
+        val saved = prefs.getStringSet("checked_${spec.id}", emptySet()) ?: emptySet()
+        mutableStateOf(saved.mapNotNull { it.toIntOrNull() }.toSet())
+    }
+    var isExpanded by remember(spec.id) { mutableStateOf(true) }
+
     val glassFill = Brush.linearGradient(
         colors = listOf(
             Color.White.copy(alpha = (0.14f + 0.08f * frostIntensity).coerceAtMost(0.26f)),
@@ -138,22 +148,59 @@ fun LiquidGlassAiWidgetCard(
                     Text(
                         text = spec.title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
+                        color = Color.White,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
+                                isExpanded = !isExpanded
+                            }
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF8AB4F8).copy(alpha = 0.22f)
-                        ) {
+                        if (onRefresh != null) {
                             Text(
-                                text = spec.badge,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                text = "↻",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
                                 color = Color(0xFFD3E3FD),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier
+                                    .clickable {
+                                        com.freelauncher.app.ui.util.LauncherHaptics.playClick(context)
+                                        onRefresh()
+                                    }
+                                    .padding(horizontal = 3.dp)
                             )
+                        }
+                        if (onToggleLocation != null) {
+                            Surface(
+                                onClick = {
+                                    com.freelauncher.app.ui.util.LauncherHaptics.playClick(context)
+                                    onToggleLocation()
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF8AB4F8).copy(alpha = 0.22f)
+                            ) {
+                                Text(
+                                    text = if (spec.pinnedToHome) "→ Widgets" else "→ Home",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    color = Color(0xFFD3E3FD),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF8AB4F8).copy(alpha = 0.22f)
+                            ) {
+                                Text(
+                                    text = spec.badge,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    color = Color(0xFFD3E3FD),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                         if (isEditMode) {
                             Icon(
@@ -167,26 +214,51 @@ fun LiquidGlassAiWidgetCard(
                         }
                     }
                 }
-                if (spec.subtitle.isNotBlank()) {
-                    Text(
-                        text = spec.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.82f)
-                    )
-                }
-                spec.items.forEach { line ->
-                    Text(
-                        text = "• $line",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = Color.White.copy(alpha = 0.90f)
-                    )
-                }
-                if (spec.footer.isNotBlank()) {
-                    Text(
-                        text = spec.footer,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = Color.White.copy(alpha = 0.55f)
-                    )
+                if (isExpanded) {
+                    if (spec.subtitle.isNotBlank()) {
+                        Text(
+                            text = spec.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.82f)
+                        )
+                    }
+                    spec.items.forEachIndexed { idx, line ->
+                        val isDone = idx in checkedIndices
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
+                                    val next = if (isDone) checkedIndices - idx else checkedIndices + idx
+                                    checkedIndices = next
+                                    prefs.edit().putStringSet("checked_${spec.id}", next.map { it.toString() }.toSet()).apply()
+                                }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isDone) "☑" else "☐",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                color = if (isDone) Color(0xFF81C784) else Color(0xFF8AB4F8)
+                            )
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.sp,
+                                    textDecoration = if (isDone) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
+                                ),
+                                color = if (isDone) Color.White.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.92f)
+                            )
+                        }
+                    }
+                    if (spec.footer.isNotBlank()) {
+                        Text(
+                            text = spec.footer,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = Color.White.copy(alpha = 0.55f)
+                        )
+                    }
                 }
             }
         }

@@ -16,11 +16,16 @@ data class SystemTelemetrySnapshot(
     val batteryTempC: Float = 0f,
     val batteryWatts: Float = 0f,
     val batteryCurrentMa: Int = 0,
+    val batteryPercent: Int = 0,
     val isCharging: Boolean = false,
     val ramUsedGb: Float = 0f,
     val ramTotalGb: Float = 8f,
     val downloadKbps: Float = 0f,
-    val uploadKbps: Float = 0f
+    val uploadKbps: Float = 0f,
+    val storageUsedGb: Float = 0f,
+    val storageTotalGb: Float = 128f,
+    val cpuFreqMhz: Int = 0,
+    val uptimeFormatted: String = "0h 0m"
 )
 
 data class RootQuickCommand(
@@ -165,15 +170,51 @@ object RootPowerToolkit {
         lastTxBytes = tx
         lastTrafficTimeMs = now
 
+        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val batteryPct = if (level >= 0 && scale > 0) (level * 100 / scale) else 0
+
+        // 4. Storage (internal /data)
+        var storageTotalGb = 128f
+        var storageUsedGb = 0f
+        try {
+            val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+            val totalBytes = stat.blockCountLong * stat.blockSizeLong
+            val availBytes = stat.availableBlocksLong * stat.blockSizeLong
+            storageTotalGb = (totalBytes / (1024f * 1024f * 1024f)).coerceAtLeast(1f)
+            storageUsedGb = ((totalBytes - availBytes) / (1024f * 1024f * 1024f)).coerceAtLeast(0f)
+        } catch (_: Throwable) {}
+
+        // 5. CPU Frequency (MHz)
+        var cpuMhz = 0
+        try {
+            val freqFile = File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
+            if (freqFile.canRead()) {
+                val khz = freqFile.readText().trim().toIntOrNull() ?: 0
+                cpuMhz = khz / 1000
+            }
+        } catch (_: Throwable) {}
+
+        // 6. System Uptime
+        val uptimeMins = android.os.SystemClock.elapsedRealtime() / 60_000L
+        val upH = uptimeMins / 60L
+        val upM = uptimeMins % 60L
+        val uptimeStr = "${upH}h ${upM}m"
+
         return SystemTelemetrySnapshot(
             batteryTempC = tempTenths / 10f,
             batteryWatts = watts,
             batteryCurrentMa = abs(currentMa),
+            batteryPercent = batteryPct,
             isCharging = isCharging,
             ramUsedGb = usedGb,
             ramTotalGb = totalGb,
             downloadKbps = dlKbps,
-            uploadKbps = ulKbps
+            uploadKbps = ulKbps,
+            storageUsedGb = storageUsedGb,
+            storageTotalGb = storageTotalGb,
+            cpuFreqMhz = cpuMhz,
+            uptimeFormatted = uptimeStr
         )
     }
 

@@ -114,6 +114,9 @@ fun HomeScreen(
     onOpenTheming: () -> Unit = {},
     onOpenAiWidgetCreator: () -> Unit = {},
     onRemoveAiWidget: (String) -> Unit = {},
+    onToggleAiWidgetLocation: (String) -> Unit = {},
+    onRefreshAiWidget: (String) -> Unit = {},
+    onUpdateStickyNote: (String) -> Unit = {},
     onHomeMenuBlurChanged: (Boolean) -> Unit = {},
     iconPackManager: IconPackManager? = null
 ) {
@@ -697,6 +700,12 @@ fun HomeScreen(
                                 .padding(vertical = 4.dp)
                         ) {
                             state.homeQuickIconKeys.forEach { key ->
+                                val customApp = remember(key, state.installedApps) {
+                                    if (key.startsWith("app:")) {
+                                        val pkg = key.removePrefix("app:")
+                                        state.installedApps.find { it.packageName == pkg }
+                                    } else null
+                                }
                                 val (iconVec, contentDesc) = when (key) {
                                     "music" -> Icons.Outlined.MusicNote to "Music"
                                     "phone" -> Icons.Outlined.Call to "Phone"
@@ -705,11 +714,13 @@ fun HomeScreen(
                                     "calendar" -> Icons.Outlined.CalendarToday to "Calendar"
                                     "torch" -> Icons.Outlined.FlashlightOn to "Torch"
                                     "settings" -> Icons.Outlined.Settings to "Settings"
-                                    else -> Icons.Outlined.MusicNote to key
+                                    else -> Icons.Outlined.MusicNote to (customApp?.label ?: key)
                                 }
                                 val onActionClick: () -> Unit = {
                                     LauncherHaptics.playClick(context)
-                                    when (key) {
+                                    if (customApp != null) {
+                                        onLaunchApp(customApp)
+                                    } else when (key) {
                                         "music" -> onOpenMusicPlayer()
                                         "phone" -> onOpenDialer()
                                         "camera" -> {
@@ -800,16 +811,28 @@ fun HomeScreen(
                                         .clickable(onClick = onActionClick)
                                         .testTag("home_quick_icon_$key")
                                 ) {
-                                    Icon(
-                                        imageVector = iconVec,
-                                        contentDescription = contentDesc,
-                                        tint = if (key == "torch" && isTorchOn) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
-                                        },
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    if (key.startsWith("app:")) {
+                                        val letter = (customApp?.label?.firstOrNull() ?: key.removePrefix("app:").firstOrNull() ?: 'A').uppercaseChar().toString()
+                                        Text(
+                                            text = letter,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = iconVec,
+                                            contentDescription = contentDesc,
+                                            tint = if (key == "torch" && isTorchOn) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
+                                            },
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1067,6 +1090,102 @@ fun HomeScreen(
             )
         }
 
+        // Top-Left Vertically Stacked Live Telemetry Pills
+        if (state.showTelemetryHomeWidget && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+            com.freelauncher.app.ui.components.SystemTelemetryGlassWidget(
+                frostIntensity = state.frostIntensity,
+                selectedMetrics = state.selectedTelemetryMetrics,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, top = 12.dp)
+            )
+        }
+
+        // Top-Right Editable Home Sticky Note (toggled in Settings, edited directly on HomeScreen)
+        if (state.showHomeStickyNote && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+            var isEditingSticky by remember { mutableStateOf(false) }
+            var stickyDraft by remember(state.homeStickyNoteText) { mutableStateOf(state.homeStickyNoteText) }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFFFFF3B0).copy(alpha = 0.88f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE0C568).copy(alpha = 0.7f)),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 16.dp, top = 12.dp)
+                    .widthIn(min = 136.dp, max = 188.dp)
+                    .clickable { if (!isEditingSticky) isEditingSticky = true }
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "STICKY NOTE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = Color(0xFF5D4700)
+                        )
+                        if (isEditingSticky) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "✓",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF2E7D32),
+                                    modifier = Modifier.clickable {
+                                        onUpdateStickyNote(stickyDraft.trim())
+                                        isEditingSticky = false
+                                    }
+                                )
+                                Text(
+                                    text = "✕",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFB71C1C),
+                                    modifier = Modifier.clickable {
+                                        stickyDraft = ""
+                                        onUpdateStickyNote("")
+                                        isEditingSticky = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    if (isEditingSticky) {
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = stickyDraft,
+                            onValueChange = { stickyDraft = it },
+                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                                color = Color(0xFF2A2100),
+                                fontSize = 12.sp
+                            ),
+                            maxLines = 5,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Text(
+                            text = state.homeStickyNoteText.ifBlank { "Tap to jot a note..." },
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = if (state.homeStickyNoteText.isBlank()) Color(0xFF6B5A20) else Color(0xFF2A2100),
+                            maxLines = 5
+                        )
+                    }
+                }
+            }
+        }
+
         // Home Screen 4x4 Resizable Grid Widgets + Liquid Glass AI Widgets
         var activeWidgetOptionsId by remember { mutableStateOf<Int?>(null) }
         var activeAiWidgetOptionsId by remember { mutableStateOf<String?>(null) }
@@ -1077,7 +1196,7 @@ fun HomeScreen(
         val homeAiWidgets = remember(state.aiWidgets) {
             state.aiWidgets.filter { it.pinnedToHome }
         }
-        if ((homeWidgets.isNotEmpty() || homeAiWidgets.isNotEmpty() || state.showTelemetryHomeWidget) && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+        if ((homeWidgets.isNotEmpty() || homeAiWidgets.isNotEmpty()) && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
             val glassFillBrush = androidx.compose.ui.graphics.Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = (0.14f + 0.08f * state.frostIntensity).coerceAtMost(0.24f)),
@@ -1100,17 +1219,14 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (state.showTelemetryHomeWidget) {
-                    com.freelauncher.app.ui.components.SystemTelemetryGlassWidget(
-                        frostIntensity = state.frostIntensity
-                    )
-                }
                 homeAiWidgets.take(2).forEach { aiWidget ->
                     com.freelauncher.app.ui.components.LiquidGlassAiWidgetCard(
                         spec = aiWidget,
                         frostIntensity = state.frostIntensity,
                         isEditMode = isEditMode,
                         onRemove = { onRemoveAiWidget(aiWidget.id) },
+                        onToggleLocation = { onToggleAiWidgetLocation(aiWidget.id) },
+                        onRefresh = { onRefreshAiWidget(aiWidget.id) },
                         modifier = Modifier.combinedClickable(
                             onClick = {},
                             onLongClick = {

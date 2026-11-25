@@ -702,6 +702,12 @@ class MainActivity : FragmentActivity() {
                             val initialSlot = if (initialState == LauncherScreen.HOME) null else slotFor(initialState)
 
                             when {
+                                targetState == LauncherScreen.PAGE_3 ->
+                                    (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec) + zoomOut)
+                                initialState == LauncherScreen.PAGE_3 ->
+                                    (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
+                                        .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
                                 targetSlot == "LEFT" ->
                                     (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
                                         .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
@@ -777,6 +783,9 @@ class MainActivity : FragmentActivity() {
                                     onOpenTheming = { viewModel.setWallpaperPickerVisible(true) },
                                     onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
                                     onRemoveAiWidget = { viewModel.removeAiWidget(it) },
+                                    onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
+                                    onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
+                                    onUpdateStickyNote = { viewModel.setHomeStickyNoteText(it) },
                                     onHomeMenuBlurChanged = { isHomeMenuBlurActive = it },
                                     iconPackManager = viewModel.iconPackManager
                                 )
@@ -854,6 +863,41 @@ class MainActivity : FragmentActivity() {
                                     onToggleWidgetsLock = { viewModel.setWidgetsLayoutLocked(it) },
                                     onMoveWidget = { id, delta -> viewModel.moveBoundWidget(id, delta) },
                                     onResizeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
+                                    onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
+                                    onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
+                                    onRemoveAiWidget = { viewModel.removeAiWidget(it) },
+                                    onLaunchApp = onLaunchApp,
+                                    onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
+                                    onToggleForceLiquidGlassAllWidgets = { viewModel.setForceLiquidGlassWidgets(it) },
+                                    onAddNote = { viewModel.addQuickNote(it) },
+                                    onTogglePlayPause = { viewModel.toggleMediaPlayPause() },
+                                    onSkipNext = { viewModel.skipMediaNext() },
+                                    onSkipPrevious = { viewModel.skipMediaPrevious() },
+                                    onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) }
+                                )
+                            }
+                            LauncherScreen.PAGE_3 -> {
+                                WidgetsScreen(
+                                    state = state,
+                                    appWidgetHost = appWidgetHost,
+                                    appWidgetManager = appWidgetManager,
+                                    onNavigate = onNavigate,
+                                    onSwipeDirection = { viewModel.handleSwipe(it) },
+                                    onTogglePinToHome = { viewModel.toggleWidgetOnHome(it) },
+                                    onRequestBindSystemWidget = { info -> requestBindSystemWidget(info) },
+                                    onRemoveBoundWidget = { id ->
+                                        appWidgetHost?.deleteAppWidgetId(id)
+                                        viewModel.removeBoundWidget(id)
+                                    },
+                                    onUpdateWidgetHeight = { id, h -> viewModel.updateBoundWidgetHeight(id, h) },
+                                    onToggleWidgetsLock = { viewModel.setWidgetsLayoutLocked(it) },
+                                    onMoveWidget = { id, delta -> viewModel.moveBoundWidget(id, delta) },
+                                    onResizeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
+                                    onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
+                                    onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
+                                    onRemoveAiWidget = { viewModel.removeAiWidget(it) },
+                                    onLaunchApp = onLaunchApp,
+                                    screenTitle = "page 3 • widgets",
                                     onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
                                     onToggleForceLiquidGlassAllWidgets = { viewModel.setForceLiquidGlassWidgets(it) },
                                     onAddNote = { viewModel.addQuickNote(it) },
@@ -1058,6 +1102,12 @@ class MainActivity : FragmentActivity() {
                             onHomeQuickIconsStyleChanged = { viewModel.setHomeQuickIconsStyle(it) },
                             homeQuickIconKeys = state.homeQuickIconKeys,
                             onToggleHomeQuickIcon = { viewModel.toggleHomeQuickIcon(it) },
+                            showHomeStickyNote = state.showHomeStickyNote,
+                            onShowHomeStickyNoteToggled = { viewModel.setShowHomeStickyNote(it) },
+                            selectedTelemetryMetrics = state.selectedTelemetryMetrics,
+                            onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
+                            autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,
+                            onAutoLaunchSingleAllAppsMatchToggled = { viewModel.setAutoLaunchSingleAllAppsMatch(it) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 

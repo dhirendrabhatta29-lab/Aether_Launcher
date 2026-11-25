@@ -182,6 +182,12 @@ fun SettingsSheet(
     onHomeQuickIconsStyleChanged: (String) -> Unit = {},
     homeQuickIconKeys: List<String> = listOf("music", "phone"),
     onToggleHomeQuickIcon: (String) -> Unit = {},
+    showHomeStickyNote: Boolean = false,
+    onShowHomeStickyNoteToggled: (Boolean) -> Unit = {},
+    selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
+    onToggleTelemetryMetric: (String) -> Unit = {},
+    autoLaunchSingleAllAppsMatch: Boolean = false,
+    onAutoLaunchSingleAllAppsMatchToggled: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1057,6 +1063,87 @@ fun SettingsSheet(
                                             )
                                         }
                                     }
+
+                                    // Installed Apps added as Quick Icons (first-letter monogram in matching pill style)
+                                    val customQuickApps = homeQuickIconKeys.filter { it.startsWith("app:") }
+                                    if (customQuickApps.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            customQuickApps.forEach { appKey ->
+                                                val pkg = appKey.removePrefix("app:")
+                                                val appLabel = installedApps.find { it.packageName == pkg }?.label ?: pkg.substringAfterLast('.')
+                                                FilterChip(
+                                                    selected = true,
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        onToggleHomeQuickIcon(appKey)
+                                                    },
+                                                    label = { Text("$appLabel ✕") }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    var showQuickIconAppPicker by remember { mutableStateOf(false) }
+                                    OutlinedButton(
+                                        onClick = { showQuickIconAppPicker = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Add App to Quick Icons (Letter Monogram)")
+                                    }
+
+                                    if (showQuickIconAppPicker) {
+                                        var appQuery by remember { mutableStateOf("") }
+                                        val filteredApps = remember(installedApps, appQuery) {
+                                            if (appQuery.isBlank()) installedApps
+                                            else installedApps.filter { it.label.contains(appQuery, ignoreCase = true) }
+                                        }
+                                        AlertDialog(
+                                            onDismissRequest = { showQuickIconAppPicker = false },
+                                            title = { Text("Add App to Quick Icons") },
+                                            text = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    OutlinedTextField(
+                                                        value = appQuery,
+                                                        onValueChange = { appQuery = it },
+                                                        placeholder = { Text("Search installed apps...") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                                                        items(filteredApps.take(40), key = { it.packageName }) { app ->
+                                                            val appKey = "app:${app.packageName}"
+                                                            val selected = appKey in homeQuickIconKeys
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .clickable {
+                                                                        LauncherHaptics.playClick(context)
+                                                                        onToggleHomeQuickIcon(appKey)
+                                                                    }
+                                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                                                                if (selected) {
+                                                                    Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            confirmButton = {
+                                                TextButton(onClick = { showQuickIconAppPicker = false }) { Text("Done") }
+                                            }
+                                        )
+                                    }
                                 }
                             }
 
@@ -1174,7 +1261,7 @@ fun SettingsSheet(
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
-                                    // Root / Vector Power Toggles
+                                    // Root / Vector Power Toggles + Selectable Top-Left Vertical Telemetry
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1186,10 +1273,77 @@ fun SettingsSheet(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Live Telemetry Glass Widget", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Show live Battery W / °C, RAM, and Net speed on Home", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Live Telemetry (Top-Left Stack)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Show selectable stacked Power, Temp, Battery, RAM, Net, Storage, CPU & Uptime on Home", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(checked = showTelemetryHomeWidget, onCheckedChange = onShowTelemetryHomeWidgetToggled)
+                                    }
+
+                                    if (showTelemetryHomeWidget) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                "power" to "Power (W)",
+                                                "temp" to "Temp (°C)",
+                                                "battery" to "Battery %",
+                                                "ram" to "RAM",
+                                                "net" to "Net Speed",
+                                                "storage" to "Storage",
+                                                "cpu" to "CPU MHz",
+                                                "uptime" to "Uptime"
+                                            ).forEach { (mKey, mLabel) ->
+                                                FilterChip(
+                                                    selected = mKey in selectedTelemetryMetrics,
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        onToggleTelemetryMetric(mKey)
+                                                    },
+                                                    label = { Text(mLabel) }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onShowHomeStickyNoteToggled(!showHomeStickyNote)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Home Sticky Note", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Pin an editable sticky note on Home Screen (tap directly to edit)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = showHomeStickyNote, onCheckedChange = onShowHomeStickyNoteToggled)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoLaunchSingleAllAppsMatchToggled(!autoLaunchSingleAllAppsMatch)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Auto-Open Single Match in All Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Automatically launch the app when only one fuzzy match remains", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = autoLaunchSingleAllAppsMatch, onCheckedChange = onAutoLaunchSingleAllAppsMatchToggled)
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))

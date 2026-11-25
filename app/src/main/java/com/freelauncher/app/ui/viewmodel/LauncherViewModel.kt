@@ -43,7 +43,8 @@ enum class LauncherScreen {
     ALL_APPS,
     RSS_FEED,
     TIME_AWAY,
-    WIDGETS
+    WIDGETS,
+    PAGE_3
 }
 
 enum class SwipeDirection {
@@ -174,9 +175,13 @@ data class LauncherUiState(
     val hideStatusBarClockOnHome: Boolean = false,
     val enableWallpaperZoom: Boolean = true,
     val isWidgetsLayoutLocked: Boolean = false,
-    val clockBackgroundStyle: String = "none", // "none", "solid", "frosted", "liquid"
-    val homeQuickIconsStyle: String = "frosted", // "none", "solid", "frosted", "liquid"
+    val clockBackgroundStyle: String = "none", // "none", "solid", "blur", "frosted", "liquid"
+    val homeQuickIconsStyle: String = "frosted", // "none", "solid", "blur", "frosted", "liquid"
     val homeQuickIconKeys: List<String> = listOf("music", "phone"),
+    val showHomeStickyNote: Boolean = false,
+    val homeStickyNoteText: String = "",
+    val selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
+    val autoLaunchSingleAllAppsMatch: Boolean = false,
     val enableSplitNotificationSwipe: Boolean = true,
     val notificationSplitRatio: Float = 0.5f,
     val geminiApiKey: String = "",
@@ -366,6 +371,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     ?.filter { it.isNotBlank() }
                     ?.ifEmpty { listOf("music", "phone") }
                     ?: listOf("music", "phone")
+                val showHomeStickyNote = settingsMap["show_home_sticky_note"] == "true"
+                val homeStickyNoteText = settingsMap["home_sticky_note_text"] ?: ""
+                val selectedTelemetryMetrics = settingsMap["selected_telemetry_metrics"]
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotBlank() }
+                    ?.ifEmpty { listOf("power", "temp", "ram", "net") }
+                    ?: listOf("power", "temp", "ram", "net")
+                val autoLaunchSingleAllAppsMatch = settingsMap["auto_launch_single_all_apps_match"] == "true"
                 val enableSplitNotificationSwipe = settingsMap["enable_split_notification_swipe"] != "false"
                 val notificationSplitRatio = settingsMap["notification_split_ratio"]?.toFloatOrNull()?.coerceIn(0.2f, 0.8f) ?: 0.5f
                 val geminiApiKey = settingsMap["gemini_api_key"] ?: ""
@@ -446,6 +460,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         clockBackgroundStyle = clockBackgroundStyle,
                         homeQuickIconsStyle = homeQuickIconsStyle,
                         homeQuickIconKeys = homeQuickIconKeys,
+                        showHomeStickyNote = showHomeStickyNote,
+                        homeStickyNoteText = homeStickyNoteText,
+                        selectedTelemetryMetrics = selectedTelemetryMetrics,
+                        autoLaunchSingleAllAppsMatch = autoLaunchSingleAllAppsMatch,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
                         notificationSplitRatio = notificationSplitRatio,
                         geminiApiKey = geminiApiKey,
@@ -2200,6 +2218,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val isLeft = state.leftPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.leftPage == "ALL_APPS")
         val isRight = state.rightPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.rightPage == "ALL_APPS")
 
+        // Page 1 <-> HOME <-> Page 2 (RSS_FEED) <-> Page 3 (PAGE_3) horizontal chain
+        if (state.currentScreen == LauncherScreen.RSS_FEED && direction == SwipeDirection.LEFT) {
+            navigateTo(LauncherScreen.PAGE_3)
+            return
+        }
+        if (state.currentScreen == LauncherScreen.PAGE_3) {
+            if (direction == SwipeDirection.RIGHT) {
+                navigateTo(LauncherScreen.RSS_FEED)
+            }
+            return
+        }
+
         when (direction) {
             SwipeDirection.UP -> if (isTop) navigateTo(LauncherScreen.HOME)
             SwipeDirection.DOWN -> if (isBottom || (!isTop && !isLeft && !isRight)) navigateTo(LauncherScreen.HOME)
@@ -2411,6 +2441,61 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 com.freelauncher.app.data.service.GeminiService.serializeWidgets(updated)
             )
         }
+    }
+
+    fun toggleAiWidgetLocation(id: String) {
+        val updated = _uiState.value.aiWidgets.map {
+            if (it.id == id) it.copy(pinnedToHome = !it.pinnedToHome) else it
+        }
+        _uiState.update { it.copy(aiWidgets = updated) }
+        viewModelScope.launch {
+            repository.updateSetting(
+                "ai_widgets_json",
+                com.freelauncher.app.data.service.GeminiService.serializeWidgets(updated)
+            )
+        }
+    }
+
+    fun refreshAiWidget(id: String) {
+        val target = _uiState.value.aiWidgets.find { it.id == id } ?: return
+        viewModelScope.launch {
+            val regenerated = com.freelauncher.app.data.service.GeminiService.generateAiWidget(
+                apiKey = _uiState.value.geminiApiKey,
+                userPrompt = target.title
+            ).copy(id = target.id, pinnedToHome = target.pinnedToHome)
+            val updated = _uiState.value.aiWidgets.map { if (it.id == id) regenerated else it }
+            _uiState.update { it.copy(aiWidgets = updated) }
+            repository.updateSetting(
+                "ai_widgets_json",
+                com.freelauncher.app.data.service.GeminiService.serializeWidgets(updated)
+            )
+        }
+    }
+
+    fun setShowHomeStickyNote(enabled: Boolean) {
+        _uiState.update { it.copy(showHomeStickyNote = enabled) }
+        viewModelScope.launch { repository.updateSetting("show_home_sticky_note", enabled.toString()) }
+    }
+
+    fun setHomeStickyNoteText(text: String) {
+        _uiState.update { it.copy(homeStickyNoteText = text) }
+        viewModelScope.launch { repository.updateSetting("home_sticky_note_text", text) }
+    }
+
+    fun toggleTelemetryMetric(metricKey: String) {
+        val current = _uiState.value.selectedTelemetryMetrics.toMutableList()
+        if (metricKey in current) {
+            if (current.size > 1) current.remove(metricKey)
+        } else {
+            current.add(metricKey)
+        }
+        _uiState.update { it.copy(selectedTelemetryMetrics = current) }
+        viewModelScope.launch { repository.updateSetting("selected_telemetry_metrics", current.joinToString(",")) }
+    }
+
+    fun setAutoLaunchSingleAllAppsMatch(enabled: Boolean) {
+        _uiState.update { it.copy(autoLaunchSingleAllAppsMatch = enabled) }
+        viewModelScope.launch { repository.updateSetting("auto_launch_single_all_apps_match", enabled.toString()) }
     }
 
     override fun onCleared() {

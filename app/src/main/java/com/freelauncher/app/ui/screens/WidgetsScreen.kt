@@ -68,6 +68,11 @@ fun WidgetsScreen(
     onToggleWidgetsLock: (Boolean) -> Unit = {},
     onMoveWidget: (Int, Int) -> Unit = { _, _ -> },
     onResizeWidgetGrid: (Int, Int, Int) -> Unit = { _, _, _ -> },
+    onToggleAiWidgetLocation: (String) -> Unit = {},
+    onRefreshAiWidget: (String) -> Unit = {},
+    onRemoveAiWidget: (String) -> Unit = {},
+    onLaunchApp: (com.freelauncher.app.data.models.AppItem) -> Unit = {},
+    screenTitle: String = "widgets",
     modifier: Modifier = Modifier
 ) {
     // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
@@ -84,6 +89,45 @@ fun WidgetsScreen(
     var dashboardHeightDp by remember { mutableIntStateOf(prefs.getInt("dashboard_height_dp", 148)) }
     var showQuickNote by remember { mutableStateOf(prefs.getBoolean("show_quick_note", true)) }
     var quickNoteHeightDp by remember { mutableIntStateOf(prefs.getInt("quick_note_height_dp", 168)) }
+    var enabledExtraDefaults by remember {
+        val saved = prefs.getString("enabled_extra_defaults", "") ?: ""
+        mutableStateOf(saved.split(",").filter { it.isNotBlank() })
+    }
+    fun addDefaultWidget(id: String) {
+        when (id) {
+            "dashboard" -> {
+                showDashboardRow = true
+                prefs.edit().putBoolean("show_dashboard_row", true).apply()
+            }
+            "note" -> {
+                showQuickNote = true
+                prefs.edit().putBoolean("show_quick_note", true).apply()
+            }
+            else -> {
+                if (id !in enabledExtraDefaults) {
+                    val next = enabledExtraDefaults + id
+                    enabledExtraDefaults = next
+                    prefs.edit().putString("enabled_extra_defaults", next.joinToString(",")).apply()
+                }
+            }
+        }
+    }
+    fun removeExtraDefault(id: String) {
+        val next = enabledExtraDefaults.filter { it != id }
+        enabledExtraDefaults = next
+        prefs.edit().putString("enabled_extra_defaults", next.joinToString(",")).apply()
+    }
+    fun moveExtraDefault(id: String, delta: Int) {
+        val list = enabledExtraDefaults.toMutableList()
+        val idx = list.indexOf(id)
+        if (idx == -1) return
+        val target = (idx + delta).coerceIn(0, list.lastIndex)
+        if (target == idx) return
+        val item = list.removeAt(idx)
+        list.add(target, item)
+        enabledExtraDefaults = list
+        prefs.edit().putString("enabled_extra_defaults", list.joinToString(",")).apply()
+    }
     var builtinOrder by remember {
         val saved = prefs.getString("builtin_order", "dashboard,note,bound") ?: "dashboard,note,bound"
         mutableStateOf(saved.split(",").filter { it.isNotBlank() })
@@ -153,7 +197,7 @@ fun WidgetsScreen(
             }
 
             Text(
-                text = "widgets",
+                text = screenTitle,
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Light,
                     letterSpacing = (-0.5).sp,
@@ -463,25 +507,51 @@ fun WidgetsScreen(
             }
             }
 
-            if (!showDashboardRow || !showQuickNote) {
-                item(key = "restore_builtin_widgets") {
-                    TextButton(
-                        onClick = {
-                            showDashboardRow = true
-                            showQuickNote = true
-                            prefs.edit()
-                                .putBoolean("show_dashboard_row", true)
-                                .putBoolean("show_quick_note", true)
-                                .apply()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Restore Hidden Built-in Widgets")
-                    }
+            // 4.5. Extra Smart / Nothing Default Widgets (completely removable & re-addable via Widget Picker)
+            items(enabledExtraDefaults, key = { "extra_default_$it" }) { defId ->
+                val def = com.freelauncher.app.ui.components.DefaultWidgetsCatalog.all.find { it.id == defId }
+                FreeTransformWidgetContainer(
+                    widgetKey = "extra_$defId",
+                    prefs = prefs,
+                    isLocked = state.isWidgetsLayoutLocked,
+                    defaultHeightDp = def?.defaultHeightDp ?: 140,
+                    onMoveUp = { moveExtraDefault(defId, -1) },
+                    onMoveDown = { moveExtraDefault(defId, 1) },
+                    onRemove = { removeExtraDefault(defId) }
+                ) { targetHeightDp ->
+                    com.freelauncher.app.ui.components.ExtraDefaultWidgetCard(
+                        widgetId = defId,
+                        state = state,
+                        heightDp = targetHeightDp,
+                        onLaunchApp = onLaunchApp
+                    )
                 }
             }
 
-            // 5. Add System AppWidget Button
+            // 4.7. Gemini AI Widgets sent to Widgets Page (interactive + send back to Home Screen)
+            val pageAiWidgets = state.aiWidgets.filter { !it.pinnedToHome }
+            items(pageAiWidgets, key = { "ai_widget_${it.id}" }) { aiSpec ->
+                FreeTransformWidgetContainer(
+                    widgetKey = "ai_${aiSpec.id}",
+                    prefs = prefs,
+                    isLocked = state.isWidgetsLayoutLocked,
+                    defaultHeightDp = 160,
+                    onMoveUp = {},
+                    onMoveDown = {},
+                    onRemove = { onRemoveAiWidget(aiSpec.id) }
+                ) { _ ->
+                    com.freelauncher.app.ui.components.LiquidGlassAiWidgetCard(
+                        spec = aiSpec,
+                        frostIntensity = state.frostIntensity,
+                        isEditMode = !state.isWidgetsLayoutLocked,
+                        onRemove = { onRemoveAiWidget(aiSpec.id) },
+                        onToggleLocation = { onToggleAiWidgetLocation(aiSpec.id) },
+                        onRefresh = { onRefreshAiWidget(aiSpec.id) }
+                    )
+                }
+            }
+
+            // 5. Add System or Default Widget Button
             if (!state.isWidgetsLayoutLocked) {
             item(key = "add_widget_footer") {
                 LiquidGlassCard(
@@ -505,7 +575,7 @@ fun WidgetsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Add Any Installed App Widget (Auto Liquid Glass)",
+                            text = "Add Default or Installed Widget",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -517,8 +587,18 @@ fun WidgetsScreen(
     }
 
     if (showWidgetCatalogDialog) {
+        val activeDefaults = buildSet {
+            if (showDashboardRow) add("dashboard")
+            if (showQuickNote) add("note")
+            addAll(enabledExtraDefaults)
+        }
         InstalledWidgetPickerDialog(
             appWidgetManager = appWidgetManager,
+            activeDefaultWidgetIds = activeDefaults,
+            onSelectDefaultWidget = { defId ->
+                addDefaultWidget(defId)
+                showWidgetCatalogDialog = false
+            },
             onSelectProvider = { providerInfo ->
                 showWidgetCatalogDialog = false
                 onRequestBindSystemWidget(providerInfo)
@@ -932,11 +1012,14 @@ private fun LiquidGlassAppWidgetCard(
 @Composable
 private fun InstalledWidgetPickerDialog(
     appWidgetManager: AppWidgetManager?,
+    activeDefaultWidgetIds: Set<String> = emptySet(),
+    onSelectDefaultWidget: (String) -> Unit = {},
     onSelectProvider: (AppWidgetProviderInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val pm = context.packageManager
+    var searchQuery by remember { mutableStateOf("") }
     val providers = remember(appWidgetManager) {
         try {
             appWidgetManager?.installedProviders?.sortedBy { info ->
@@ -946,19 +1029,36 @@ private fun InstalledWidgetPickerDialog(
             emptyList()
         }
     }
+    val filteredDefaults = remember(searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isBlank()) com.freelauncher.app.ui.components.DefaultWidgetsCatalog.all
+        else com.freelauncher.app.ui.components.DefaultWidgetsCatalog.all.filter {
+            it.title.contains(q, ignoreCase = true) ||
+                it.subtitle.contains(q, ignoreCase = true) ||
+                it.styleTag.contains(q, ignoreCase = true)
+        }
+    }
+    val filteredProviders = remember(providers, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isBlank()) providers
+        else providers.filter { info ->
+            val label = info.loadLabel(pm)?.toString() ?: info.provider.shortClassName
+            label.contains(q, ignoreCase = true) || info.provider.packageName.contains(q, ignoreCase = true)
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         LiquidGlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.82f),
+                .fillMaxHeight(0.86f),
             cornerRadius = 26.dp,
             forceGlass = true
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                     .padding(18.dp)
             ) {
                 Row(
@@ -968,12 +1068,12 @@ private fun InstalledWidgetPickerDialog(
                 ) {
                     Column {
                         Text(
-                            text = "Select System Widget",
+                            text = "Add Widget",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Every widget is automatically styled with Liquid Glass",
+                            text = "Search Aether defaults & installed app widgets",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -983,45 +1083,140 @@ private fun InstalledWidgetPickerDialog(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search widgets (Nothing, Smart, Clock, Pomodoro...)", fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(providers, key = { "${it.provider.packageName}/${it.provider.className}" }) { info ->
-                        val label = remember(info) {
-                            info.loadLabel(pm)?.toString() ?: info.provider.shortClassName
+                    if (filteredDefaults.isNotEmpty()) {
+                        item(key = "header_defaults") {
+                            Text(
+                                text = "AETHER DEFAULT WIDGETS (${filteredDefaults.size})",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
                         }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectProvider(info) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        items(filteredDefaults, key = { "def_${it.id}" }) { def ->
+                            val isAdded = def.id in activeDefaultWidgetIds
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isAdded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !isAdded) { onSelectDefaultWidget(def.id) }
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = info.provider.packageName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = def.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                            ) {
+                                                Text(
+                                                    text = def.styleTag,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = def.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                    if (isAdded) {
+                                        Text(
+                                            text = "Added",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = "Add Default",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredProviders.isNotEmpty()) {
+                        item(key = "header_system") {
+                            Text(
+                                text = "INSTALLED APP WIDGETS (${filteredProviders.size})",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+                            )
+                        }
+                        items(filteredProviders, key = { "${it.provider.packageName}/${it.provider.className}" }) { info ->
+                            val label = remember(info) {
+                                info.loadLabel(pm)?.toString() ?: info.provider.shortClassName
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectProvider(info) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = info.provider.packageName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Add",
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Add",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
                             }
                         }
                     }

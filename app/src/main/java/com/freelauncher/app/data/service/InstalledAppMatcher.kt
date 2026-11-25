@@ -49,7 +49,7 @@ object InstalledAppMatcher {
                 var hEnd = -1
 
                 if (isScribbleSearch) {
-                    // Strictly match apps whose label starts with the scribble letter (or a word boundary starting with the letter)
+                    // Exact prefix & word boundary first, then fuzzy subsequence & typo tolerance for multi-char scribble
                     if (labelLower.startsWith(q)) {
                         score = 800 - labelLower.length
                         hStart = 0
@@ -60,6 +60,16 @@ object InstalledAppMatcher {
                             score = 600 - labelLower.length
                             hStart = idx
                             hEnd = idx + q.length
+                        }
+                    } else if (q.length >= 2 && labelLower.contains(q)) {
+                        val idx = labelLower.indexOf(q)
+                        score = 420 - idx
+                        hStart = idx
+                        hEnd = idx + q.length
+                    } else if (q.length >= 2) {
+                        val fuzzy = fuzzyScore(labelLower, q)
+                        if (fuzzy > 0) {
+                            score = fuzzy
                         }
                     }
                 } else {
@@ -88,7 +98,12 @@ object InstalledAppMatcher {
                         hStart = idx
                         hEnd = idx + q.length
                     } else if (packageName.contains(q)) {
-                        score = 100
+                        score = 180
+                    } else if (q.length >= 2) {
+                        val fuzzy = fuzzyScore(labelLower, q)
+                        if (fuzzy > 0) {
+                            score = fuzzy
+                        }
                     }
                 }
 
@@ -134,5 +149,59 @@ object InstalledAppMatcher {
         val parts = label.split(" ", "-", "_").filter { it.isNotBlank() }
         if (parts.size <= 1) return ""
         return parts.mapNotNull { it.firstOrNull()?.lowercaseChar() }.joinToString("")
+    }
+
+    /**
+     * Fuzzy matcher supporting both ordered subsequence ("ytb" -> "youtube", "wsp" -> "whatsapp")
+     * and Levenshtein edit distance for typos ("spotfy" -> "spotify", "whstapp" -> "whatsapp").
+     */
+    private fun fuzzyScore(label: String, query: String): Int {
+        // 1. Ordered subsequence match
+        var qi = 0
+        var firstIdx = -1
+        var lastIdx = -1
+        for (i in label.indices) {
+            if (qi < query.length && label[i] == query[qi]) {
+                if (firstIdx == -1) firstIdx = i
+                lastIdx = i
+                qi++
+            }
+        }
+        if (qi == query.length) {
+            val span = (lastIdx - firstIdx + 1).coerceAtLeast(query.length)
+            return (310 - span * 4 - firstIdx * 2).coerceAtLeast(120)
+        }
+
+        // 2. Typo-tolerant Levenshtein distance against full label or individual words
+        if (query.length >= 3) {
+            val maxDist = if (query.length >= 6) 2 else 1
+            val candidates = listOf(label) + label.split(" ", "-", "_").filter { it.length >= 2 }
+            for (cand in candidates) {
+                val slice = if (cand.length > query.length + 2) cand.take(query.length + 1) else cand
+                val dist = levenshtein(slice, query)
+                if (dist <= maxDist) {
+                    return (260 - dist * 55).coerceAtLeast(110)
+                }
+            }
+        }
+        return -1
+    }
+
+    private fun levenshtein(a: String, b: String): Int {
+        val m = a.length
+        val n = b.length
+        if (m == 0) return n
+        if (n == 0) return m
+        val prev = IntArray(n + 1) { it }
+        val curr = IntArray(n + 1)
+        for (i in 1..m) {
+            curr[0] = i
+            for (j in 1..n) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                curr[j] = minOf(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+            }
+            for (j in 0..n) prev[j] = curr[j]
+        }
+        return prev[n]
     }
 }

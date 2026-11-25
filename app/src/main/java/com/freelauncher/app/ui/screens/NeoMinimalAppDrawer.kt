@@ -129,7 +129,8 @@ fun NeoMinimalAppDrawer(
     }
 
     var isSearchFocused by remember(state.isSearchOnlyMode) { mutableStateOf(state.isSearchOnlyMode) }
-    val isSearching = state.searchQuery.isNotBlank() || isSearchFocused || state.isSearchOnlyMode
+    // When search parameters are empty/cleared, ALWAYS show the full All Apps menu!
+    val isSearching = state.searchQuery.isNotBlank()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -206,6 +207,20 @@ fun NeoMinimalAppDrawer(
             )
         } else {
             emptyList()
+        }
+    }
+
+    // Auto-open single remaining app match in All Apps Search when enabled in Settings
+    LaunchedEffect(state.autoLaunchSingleAllAppsMatch, state.searchQuery, matchingApps) {
+        if (state.autoLaunchSingleAllAppsMatch && state.searchQuery.trim().length >= 2 && matchingApps.size == 1) {
+            delay(260.milliseconds)
+            val soleMatch = matchingApps.firstOrNull()
+            if (soleMatch != null && state.searchQuery.trim().length >= 2) {
+                LauncherHaptics.playClick(context)
+                keyboardController?.hide()
+                onSearchQueryChange("")
+                onLaunchApp(soleMatch)
+            }
         }
     }
 
@@ -1411,7 +1426,12 @@ fun NeoMinimalAppDrawer(
             ) {
             Surface(
                 shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                    .let { MaterialTheme.colorScheme.surface.copy(alpha = 0.88f) },
+                border = androidx.compose.foundation.BorderStroke(
+                    1.1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                ),
                 tonalElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1433,9 +1453,9 @@ fun NeoMinimalAppDrawer(
                     Box(modifier = Modifier.weight(1f)) {
                         if (state.searchQuery.isEmpty() && !isSearchFocused) {
                             Text(
-                                text = "Tap to search...",
+                                text = "Search apps (fuzzy)...",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
                             )
                         }
 
@@ -1443,10 +1463,13 @@ fun NeoMinimalAppDrawer(
                             value = state.searchQuery,
                             onValueChange = {
                                 onSearchQueryChange(it)
+                                if (it.isBlank() && state.isSearchOnlyMode) {
+                                    onExitSearchOnlyMode()
+                                }
                                 isSearchFocused = true
                             },
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 16.sp
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
