@@ -2195,31 +2195,61 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             "RSS_FEED" -> navigateTo(LauncherScreen.RSS_FEED)
             "TIME_AWAY" -> navigateTo(LauncherScreen.TIME_AWAY)
             "WIDGETS" -> navigateTo(LauncherScreen.WIDGETS)
+            "PAGE_3" -> navigateTo(LauncherScreen.PAGE_3)
             "HOME" -> navigateTo(LauncherScreen.HOME)
             else -> {}
         }
     }
 
     /**
-     * Unified spatial page switcher: respects the exact Top/Left/Right/Bottom Page Manager
-     * map from Home, and returns cleanly to Home when swiping in the opposite direction.
+     * Unified spatial page switcher:
+     * - Horizontal ring: [leftPage (if set), HOME, rightPage (if set), PAGE_3 (Time Away)]
+     * - When enableLoopingHomeSwipes is ON, swiping LEFT at the rightmost page wraps to the leftmost page,
+     *   and swiping RIGHT at the leftmost page wraps to the rightmost page!
      */
     fun handleSwipe(direction: SwipeDirection) {
         val state = _uiState.value
+        val currentSlotKey = when {
+            state.currentScreen == LauncherScreen.ALL_APPS && state.isSearchOnlyMode -> "SEARCH"
+            else -> state.currentScreen.name
+        }
+
+        // Handle horizontal ring navigation (LEFT = next page right, RIGHT = previous page left)
+        if (direction == SwipeDirection.LEFT || direction == SwipeDirection.RIGHT) {
+            val horizontalRing = buildList {
+                if (!state.leftPage.isNullOrBlank()) add(state.leftPage)
+                add("HOME")
+                if (!state.rightPage.isNullOrBlank()) add(state.rightPage)
+                add("PAGE_3")
+            }.distinct()
+
+            val idx = horizontalRing.indexOfFirst {
+                it == currentSlotKey || (currentSlotKey == "SEARCH" && it == "ALL_APPS")
+            }
+            if (idx != -1) {
+                if (direction == SwipeDirection.LEFT) {
+                    val nextIdx = if (idx < horizontalRing.lastIndex) idx + 1
+                    else if (state.enableLoopingHomeSwipes) 0
+                    else -1
+                    if (nextIdx != -1) navigateToPageSlot(horizontalRing[nextIdx])
+                } else {
+                    val prevIdx = if (idx > 0) idx - 1
+                    else if (state.enableLoopingHomeSwipes) horizontalRing.lastIndex
+                    else -1
+                    if (prevIdx != -1) navigateToPageSlot(horizontalRing[prevIdx])
+                }
+                return
+            }
+        }
+
+        // Vertical navigation (UP / DOWN)
         if (state.currentScreen == LauncherScreen.HOME) {
             when (direction) {
                 SwipeDirection.UP -> navigateToPageSlot(state.bottomPage)
                 SwipeDirection.DOWN -> navigateToPageSlot(state.topPage)
-                SwipeDirection.LEFT -> navigateToPageSlot(state.rightPage)
-                SwipeDirection.RIGHT -> navigateToPageSlot(state.leftPage)
+                else -> {}
             }
             return
-        }
-
-        val currentSlotKey = if (state.currentScreen == LauncherScreen.ALL_APPS && state.isSearchOnlyMode) {
-            "SEARCH"
-        } else {
-            state.currentScreen.name
         }
 
         val isTop = state.topPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.topPage == "ALL_APPS")
@@ -2227,31 +2257,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val isLeft = state.leftPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.leftPage == "ALL_APPS")
         val isRight = state.rightPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.rightPage == "ALL_APPS")
 
-        // Page 1 (leftPage) <-> HOME <-> Page 2 (RSS_FEED) <-> Page 3 (PAGE_3 / Time Away)
-        // With optional seamless looping when enableLoopingHomeSwipes == true!
-        if (state.currentScreen == LauncherScreen.RSS_FEED && direction == SwipeDirection.LEFT) {
-            navigateTo(LauncherScreen.PAGE_3)
-            return
-        }
-        if (state.currentScreen == LauncherScreen.PAGE_3) {
-            if (direction == SwipeDirection.RIGHT) {
-                navigateTo(LauncherScreen.RSS_FEED)
-            } else if (direction == SwipeDirection.LEFT && state.enableLoopingHomeSwipes) {
-                if (!state.leftPage.isNullOrBlank()) navigateToPageSlot(state.leftPage)
-                else navigateTo(LauncherScreen.HOME)
-            }
-            return
-        }
-        if (isLeft && direction == SwipeDirection.RIGHT && state.enableLoopingHomeSwipes) {
-            navigateTo(LauncherScreen.PAGE_3)
-            return
-        }
-
         when (direction) {
             SwipeDirection.UP -> if (isTop) navigateTo(LauncherScreen.HOME)
             SwipeDirection.DOWN -> if (isBottom || (!isTop && !isLeft && !isRight)) navigateTo(LauncherScreen.HOME)
-            SwipeDirection.LEFT -> if (isLeft) navigateTo(LauncherScreen.HOME)
-            SwipeDirection.RIGHT -> if (isRight) navigateTo(LauncherScreen.HOME)
+            else -> {}
         }
     }
 

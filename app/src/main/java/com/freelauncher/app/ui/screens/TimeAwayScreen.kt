@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,32 +62,23 @@ fun TimeAwayScreen(
             .padding(top = if (isLandscape) 8.dp else 20.dp)
             .navigationBarsPadding()
             .pointerInput(Unit) {
-                detectDragGestures(
+                detectHorizontalDragGestures(
                     onDragStart = {
                         totalDragX = 0f
-                        totalDragY = 0f
                     },
                     onDragEnd = {
-                        val threshold = 70f
-                        if (abs(totalDragX) > abs(totalDragY)) {
-                            if (totalDragX < -threshold) {
-                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
-                            } else if (totalDragX > threshold) {
-                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
-                            }
-                        } else {
-                            if (totalDragY > threshold) {
-                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN)
-                            } else if (totalDragY < -threshold) {
-                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP)
-                            }
+                        val threshold = 65f
+                        if (totalDragX < -threshold) {
+                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                        } else if (totalDragX > threshold) {
+                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
                         }
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalDragX += dragAmount
                     }
-                ) { change, dragAmount ->
-                    change.consume()
-                    totalDragX += dragAmount.x
-                    totalDragY += dragAmount.y
-                }
+                )
             }
             .testTag("time_away_screen_root")
     ) {
