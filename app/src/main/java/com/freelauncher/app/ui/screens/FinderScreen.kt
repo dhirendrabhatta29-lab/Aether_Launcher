@@ -1,0 +1,1094 @@
+package com.freelauncher.app.ui.screens
+
+import android.app.SearchManager
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import com.freelauncher.app.data.models.AllAppsAlignment
+import com.freelauncher.app.data.models.AppItem
+import com.freelauncher.app.data.models.IconDisplayMode
+import com.freelauncher.app.data.service.IconPackManager
+import com.freelauncher.app.data.service.InstalledAppMatcher
+import com.freelauncher.app.data.service.UniversalSearchManager
+import com.freelauncher.app.ui.components.AppIcon
+import com.freelauncher.app.ui.components.LiquidGlassCard
+import com.freelauncher.app.ui.util.LauncherHaptics
+import com.freelauncher.app.ui.util.RootPowerToolkit
+import com.freelauncher.app.ui.viewmodel.LauncherScreen
+import com.freelauncher.app.ui.viewmodel.LauncherUiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Dedicated universal Finder screen launched from the Home Screen Search button or Scribble.
+ * Completely isolated from the All Apps drawer (`searchQuery` / `LauncherScreen.ALL_APPS`).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FinderScreen(
+    state: LauncherUiState,
+    onLaunchApp: (AppItem) -> Unit,
+    onLongPressApp: (AppItem) -> Unit,
+    onNavigate: (LauncherScreen) -> Unit,
+    onFinderQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    iconPackManager: IconPackManager? = null,
+    onRequestFinderPermissions: () -> Unit = {},
+    onRequestRootAccess: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val focusRequester = remember { FocusRequester() }
+    val effectiveIconPackManager = remember(context, iconPackManager) {
+        iconPackManager ?: IconPackManager(context)
+    }
+
+    var isInputFocused by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            keyboardController?.hide()
+        }
+    }
+
+    // Automatically open keyboard cleanly when Finder opens (unless Scribble started the search)
+    LaunchedEffect(state.currentScreen, state.isScribbleSearchMode) {
+        if (state.currentScreen == LauncherScreen.FINDER && !state.isScribbleSearchMode) {
+            isInputFocused = true
+            focusRequester.requestFocus()
+            delay(120.milliseconds)
+            if (state.currentScreen == LauncherScreen.FINDER && !state.isScribbleSearchMode) {
+                keyboardController?.show()
+            }
+        } else {
+            isInputFocused = false
+            keyboardController?.hide()
+        }
+    }
+
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val isImeVisible = imeBottomPx > 0
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+
+    BackHandler {
+        when {
+            isImeVisible -> {
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                isInputFocused = false
+            }
+            state.finderQuery.isNotBlank() -> {
+                onFinderQueryChange("")
+            }
+            else -> {
+                onNavigate(LauncherScreen.HOME)
+            }
+        }
+    }
+
+    val matchingApps = remember(state.installedApps, state.finderQuery, state.isScribbleSearchMode) {
+        if (state.finderQuery.isNotBlank()) {
+            InstalledAppMatcher.matchApps(
+                installedApps = state.installedApps,
+                query = state.finderQuery,
+                limit = 100,
+                isScribbleSearch = state.isScribbleSearchMode
+            )
+        } else {
+            emptyList()
+        }
+    }
+
+    val matchingSettings = remember(state.finderQuery) {
+        if (state.finderQuery.isNotBlank()) {
+            UniversalSearchManager.searchSettings(state.finderQuery)
+        } else {
+            emptyList()
+        }
+    }
+
+    val matchingRootCommands = remember(state.finderQuery) {
+        RootPowerToolkit.searchQuickCommands(state.finderQuery)
+    }
+    val rootCmdScope = rememberCoroutineScope()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .navigationBarsPadding()
+            .pointerInput(isImeVisible, screenHeightPx) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val startY = down.position.y
+                        val startX = down.position.x
+                        val pointerId = down.id
+                        var handled = false
+
+                        while (true) {
+                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                            val change = event.changes.find { it.id == pointerId } ?: break
+                            if (change.pressed) {
+                                val totalDy = change.position.y - startY
+                                val totalDx = change.position.x - startX
+                                if (!handled && totalDy > 95f && abs(totalDy) > abs(totalDx) * 1.6f) {
+                                    handled = true
+                                    if (isImeVisible && startY > screenHeightPx * 0.42f) {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                        isInputFocused = false
+                                    } else if (startY <= screenHeightPx * 0.42f) {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                        onFinderQueryChange("")
+                                        onNavigate(LauncherScreen.HOME)
+                                    }
+                                }
+                            } else {
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+            .testTag("finder_screen_root")
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Finder Header with Back button directly to Home Screen
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 24.dp, top = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        LauncherHaptics.playClick(context)
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        onFinderQueryChange("")
+                        onNavigate(LauncherScreen.HOME)
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to Home",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val headerText = when {
+                        state.isScribbleSearchMode && state.finderQuery.isNotBlank() ->
+                            state.finderQuery.uppercase(Locale.ROOT)
+                        state.finderQuery.isBlank() -> "finder"
+                        else -> state.finderQuery.lowercase(Locale.ROOT)
+                    }
+
+                    Text(
+                        text = headerText,
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontWeight = FontWeight.Light,
+                            letterSpacing = (-0.5).sp,
+                            fontSize = 30.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    val totalMatches = matchingApps.size +
+                        matchingSettings.size +
+                        matchingRootCommands.size +
+                        state.finderSearchBundle.contacts.size +
+                        state.finderSearchBundle.files.size +
+                        state.finderSearchBundle.shortcuts.size +
+                        state.finderSearchBundle.calendarEvents.size +
+                        state.finderSearchBundle.rootResults.size +
+                        (if (state.finderSearchBundle.calculatorAnswer != null) 1 else 0)
+
+                    Text(
+                        text = if (state.finderQuery.isBlank()) "universal search" else "$totalMatches local results",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 104.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (state.finderQuery.isBlank()) {
+                    val suggestions = state.mostUsedApps
+                        .ifEmpty { state.installedApps.take(8) }
+                        .take(8)
+                    if (suggestions.isNotEmpty()) {
+                        item(key = "finder_app_suggestions") {
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 20.dp
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        text = "APP SUGGESTIONS",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.1.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    suggestions.chunked(2).forEach { rowApps ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            rowApps.forEach { suggestedApp ->
+                                                Surface(
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        keyboardController?.hide()
+                                                        onLaunchApp(suggestedApp)
+                                                    },
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = suggestedApp.label,
+                                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (rowApps.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Optional Finder permissions & root prompt banner if missing
+                    val perms = state.finderPermissions
+                    if (!perms.hasContacts || !perms.hasCalendar || !perms.hasAllFilesAccess) {
+                        item(key = "finder_permissions_hint") {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        LauncherHaptics.playClick(context)
+                                        onRequestFinderPermissions()
+                                    },
+                                cornerRadius = 18.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Unlock Full Finder Index",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Grant Contacts, Calendar & Files access to search everything",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                    Text(
+                                        text = "GRANT",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!state.isRootSearchEnabled) {
+                        item(key = "finder_root_hint") {
+                            Surface(
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    onRequestRootAccess()
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Enable Root (su) system package search",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    Text(
+                                        text = "ROOT",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "finder_blank_hint") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Type to search apps, contacts, files, settings, math, web...",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    val hasAnyLocalMatch = matchingApps.isNotEmpty() ||
+                        matchingSettings.isNotEmpty() ||
+                        matchingRootCommands.isNotEmpty() ||
+                        state.finderSearchBundle.contacts.isNotEmpty() ||
+                        state.finderSearchBundle.files.isNotEmpty() ||
+                        state.finderSearchBundle.shortcuts.isNotEmpty() ||
+                        state.finderSearchBundle.calendarEvents.isNotEmpty() ||
+                        state.finderSearchBundle.rootResults.isNotEmpty() ||
+                        state.finderSearchBundle.calculatorAnswer != null
+
+                    if (!hasAnyLocalMatch) {
+                        item(key = "finder_empty_state") {
+                            Text(
+                                text = "No local matches found — try Google or YouTube below",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(top = 28.dp)
+                            )
+                        }
+                    } else {
+                        // One-Tap Root Quick Toggles & System Commands
+                        if (matchingRootCommands.isNotEmpty()) {
+                            items(matchingRootCommands, key = { "root_cmd_${it.id}" }) { cmd ->
+                                LiquidGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            LauncherHaptics.playClick(context)
+                                            rootCmdScope.launch {
+                                                val msg = RootPowerToolkit.executeQuickCommand(context, cmd)
+                                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                    cornerRadius = 18.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = cmd.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = cmd.subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        Text(
+                                            text = "RUN",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Instant Calculator Result
+                        val calcAnswer = state.finderSearchBundle.calculatorAnswer
+                        if (calcAnswer != null) {
+                            item(key = "finder_calculator_card") {
+                                LiquidGlassCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 18.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${state.finderQuery} =",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            text = calcAnswer,
+                                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Matching Apps
+                        if (matchingApps.isNotEmpty()) {
+                            items(
+                                items = matchingApps,
+                                key = { "finder_app_${it.id.ifBlank { "${it.packageName}/${it.activityName}" }}" }
+                            ) { app ->
+                                val appTextAlignment = when (state.allAppsAlignment) {
+                                    AllAppsAlignment.LEFT -> TextAlign.Start
+                                    AllAppsAlignment.CENTER -> TextAlign.Center
+                                    AllAppsAlignment.RIGHT -> TextAlign.End
+                                }
+                                val boxContentAlignment = when (state.allAppsAlignment) {
+                                    AllAppsAlignment.LEFT -> Alignment.CenterStart
+                                    AllAppsAlignment.CENTER -> Alignment.Center
+                                    AllAppsAlignment.RIGHT -> Alignment.CenterEnd
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 44.dp)
+                                        .combinedClickable(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                keyboardController?.hide()
+                                                onLaunchApp(app)
+                                            },
+                                            onLongClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onLongPressApp(app)
+                                            }
+                                        )
+                                        .padding(vertical = 5.dp),
+                                    contentAlignment = boxContentAlignment
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = when (state.allAppsAlignment) {
+                                            AllAppsAlignment.LEFT -> Arrangement.Start
+                                            AllAppsAlignment.CENTER -> Arrangement.Center
+                                            AllAppsAlignment.RIGHT -> Arrangement.End
+                                        }
+                                    ) {
+                                        if (state.iconDisplayMode != IconDisplayMode.TEXT_ONLY && state.allAppsAlignment == AllAppsAlignment.LEFT) {
+                                            AppIcon(
+                                                app = app,
+                                                mode = state.iconDisplayMode,
+                                                iconPackPackage = state.selectedIconPackPackage,
+                                                iconPackManager = effectiveIconPackManager,
+                                                minimalConfig = state.minimalIconPackConfig,
+                                                size = (22.sp.value * state.sixAppsScale).dp
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                        }
+
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.headlineMedium.copy(
+                                                fontSize = 22.sp * state.sixAppsScale,
+                                                fontWeight = FontWeight.Normal,
+                                                letterSpacing = 0.3.sp,
+                                                textAlign = appTextAlignment
+                                            ),
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Matching Contacts
+                        if (state.finderSearchBundle.contacts.isNotEmpty()) {
+                            item(key = "finder_contacts_header") {
+                                Text(
+                                    text = "CONTACTS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                )
+                            }
+                            items(
+                                items = state.finderSearchBundle.contacts,
+                                key = { "contact_${it.id}_${it.phoneNumber}" }
+                            ) { contact ->
+                                LiquidGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            try {
+                                                val dialIntent = Intent(Intent.ACTION_DIAL, "tel:${contact.phoneNumber}".toUri()).apply {
+                                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                                }
+                                                context.startActivity(dialIntent)
+                                            } catch (_: Exception) {}
+                                        },
+                                    cornerRadius = 16.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = contact.name,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = contact.phoneNumber,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        Text(
+                                            text = "CALL",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Matching App Deep Shortcuts
+                        if (state.finderSearchBundle.shortcuts.isNotEmpty()) {
+                            item(key = "finder_shortcuts_header") {
+                                Text(
+                                    text = "APP ACTIONS & SHORTCUTS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                )
+                            }
+                            items(
+                                items = state.finderSearchBundle.shortcuts,
+                                key = { "shortcut_${it.packageName}_${it.id}" }
+                            ) { sc ->
+                                LiquidGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            try {
+                                                val launchIntent = context.packageManager.getLaunchIntentForPackage(sc.packageName)
+                                                if (launchIntent != null) {
+                                                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    context.startActivity(launchIntent)
+                                                }
+                                            } catch (_: Exception) {}
+                                        },
+                                    cornerRadius = 16.dp
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = sc.shortLabel,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${sc.appLabel} • ${sc.longLabel}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Matching Files & Documents
+                        if (state.finderSearchBundle.files.isNotEmpty()) {
+                            item(key = "finder_files_header") {
+                                Text(
+                                    text = "DEVICE FILES & MEDIA",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                )
+                            }
+                            items(
+                                items = state.finderSearchBundle.files,
+                                key = { "file_${it.path}_${it.name}" }
+                            ) { fileRes ->
+                                LiquidGlassCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 16.dp
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = fileRes.name,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = fileRes.path,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Matching Calendar Events
+                        if (state.finderSearchBundle.calendarEvents.isNotEmpty()) {
+                            item(key = "finder_calendar_header") {
+                                Text(
+                                    text = "CALENDAR EVENTS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                )
+                            }
+                            items(
+                                items = state.finderSearchBundle.calendarEvents,
+                                key = { "cal_${it.id}" }
+                            ) { cal ->
+                                LiquidGlassCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 16.dp
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = cal.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (cal.location.isNotBlank()) {
+                                            Text(
+                                                text = cal.location,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Root System Packages
+                        if (state.finderSearchBundle.rootResults.isNotEmpty()) {
+                            item(key = "finder_root_header") {
+                                Text(
+                                    text = "ROOT SYSTEM PACKAGES (SU)",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                )
+                            }
+                            items(
+                                items = state.finderSearchBundle.rootResults,
+                                key = { "root_${it.commandOrPath}" }
+                            ) { rootRes ->
+                                LiquidGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            UniversalSearchManager.launchRootPackageMain(context, rootRes.commandOrPath)
+                                        },
+                                    cornerRadius = 16.dp
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = rootRes.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = rootRes.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Matching Settings
+                        if (matchingSettings.isNotEmpty()) {
+                            items(
+                                items = matchingSettings,
+                                key = { "setting_${it.intentAction}" }
+                            ) { setting ->
+                                LiquidGlassCard(
+                                    cornerRadius = 16.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            try {
+                                                context.startActivity(Intent(setting.intentAction).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+                                            } catch (_: Exception) {}
+                                        }
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = setting.title,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = setting.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Web & YouTube search actions
+                    item(key = "finder_web_search") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    try {
+                                        val webIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+                                            putExtra(SearchManager.QUERY, state.finderQuery)
+                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                        }
+                                        context.startActivity(webIntent)
+                                    } catch (_: Exception) {
+                                        try {
+                                            val browserIntent = Intent(
+                                                Intent.ACTION_VIEW,
+                                                "https://www.google.com/search?q=${Uri.encode(state.finderQuery)}".toUri()
+                                            ).apply {
+                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                            }
+                                            context.startActivity(browserIntent)
+                                        } catch (_: Exception) {}
+                                    }
+                                }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Language,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Search Google for \"${state.finderQuery}\"",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 16.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = "Open web browser search",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+
+                    item(key = "finder_youtube_search") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    try {
+                                        context.startActivity(UniversalSearchManager.getYouTubeSearchIntent(state.finderQuery))
+                                    } catch (_: Exception) {
+                                        try {
+                                            context.startActivity(UniversalSearchManager.getYouTubeWebSearchIntent(state.finderQuery))
+                                        } catch (_: Exception) {}
+                                    }
+                                }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFFF0000).copy(alpha = 0.1f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Language,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFF0000),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Search YouTube for \"${state.finderQuery}\"",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 16.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = "Open YouTube app or web",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Dedicated Bottom Floating Finder Dock
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val pillFill = Brush.linearGradient(
+                colors = listOf(
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                )
+            )
+            val pillBorder = Brush.linearGradient(
+                colors = listOf(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(pillFill, RoundedCornerShape(28.dp))
+                    .border(1.2.dp, pillBorder, RoundedCornerShape(28.dp))
+                    .clickable {
+                        isInputFocused = true
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 10.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Finder",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (state.finderQuery.isEmpty() && !isInputFocused) {
+                            Text(
+                                text = "Finder: apps, contacts, files, web...",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    letterSpacing = 0.2.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        BasicTextField(
+                            value = state.finderQuery,
+                            onValueChange = {
+                                onFinderQueryChange(it)
+                                isInputFocused = true
+                            },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                        )
+                    }
+
+                    Surface(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            if (state.finderQuery.isNotBlank()) {
+                                onFinderQueryChange("")
+                            } else {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                onNavigate(LauncherScreen.HOME)
+                            }
+                        },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = if (state.finderQuery.isNotBlank()) "Clear query" else "Close Finder",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

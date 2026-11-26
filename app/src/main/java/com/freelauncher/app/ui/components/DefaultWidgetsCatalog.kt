@@ -72,7 +72,7 @@ fun ExtraDefaultWidgetCard(
     LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(heightDp.dp),
+            .heightIn(min = heightDp.dp),
         cornerRadius = 26.dp,
         forceGlass = true
     ) {

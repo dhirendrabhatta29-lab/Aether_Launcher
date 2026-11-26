@@ -14,7 +14,7 @@ import kotlin.math.hypot
  */
 class LongPressWidgetContainer(
     context: Context,
-    private val onLongPress: () -> Unit
+    var onLongPress: () -> Unit
 ) : FrameLayout(context) {
 
     private val handler = Handler(Looper.getMainLooper())

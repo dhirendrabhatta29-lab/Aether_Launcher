@@ -41,6 +41,7 @@ enum class LauncherScreen {
     HOME,
     SIX_APPS,
     ALL_APPS,
+    FINDER,
     RSS_FEED,
     TIME_AWAY,
     WIDGETS,
@@ -86,6 +87,7 @@ data class LauncherUiState(
     val weeklyFocusHistory: List<FocusDayUsageData> = emptyList(),
     val timeAwayStats: TimeAwayStats? = null,
     val searchQuery: String = "",
+    val finderQuery: String = "",
     val selectedAppForPinning: AppItem? = null,
     val showMultiPinDialog: Boolean = false,
     val showSettingsSheet: Boolean = false,
@@ -822,28 +824,40 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val leavingAllApps = _uiState.value.currentScreen == LauncherScreen.ALL_APPS && targetScreen != LauncherScreen.ALL_APPS
-        if (leavingAllApps) {
+        val leavingFinder = _uiState.value.currentScreen == LauncherScreen.FINDER && targetScreen != LauncherScreen.FINDER
+        if (leavingAllApps || leavingFinder) {
             _uiState.update { it.copy(currentScreen = targetScreen) }
             viewModelScope.launch {
                 delay(220.milliseconds)
-                if (_uiState.value.currentScreen != LauncherScreen.ALL_APPS) {
+                if (leavingAllApps && _uiState.value.currentScreen != LauncherScreen.ALL_APPS) {
+                    _uiState.update {
+                        it.copy(
+                            isSearchOnlyMode = false,
+                            searchQuery = ""
+                        )
+                    }
+                }
+                if (leavingFinder && _uiState.value.currentScreen != LauncherScreen.FINDER) {
                     _uiState.update {
                         it.copy(
                             isSearchOnlyMode = false,
                             isScribbleSearchMode = false,
-                            searchQuery = ""
+                            finderQuery = "",
+                            finderSearchBundle = FinderGlobalSearchBundle()
                         )
                     }
                 }
             }
         } else {
-            _uiState.update { 
+            _uiState.update {
                 it.copy(
                     currentScreen = targetScreen,
-                    isSearchOnlyMode = if (targetScreen == LauncherScreen.ALL_APPS) it.isSearchOnlyMode else false,
-                    isScribbleSearchMode = if (targetScreen == LauncherScreen.ALL_APPS) it.isScribbleSearchMode else false,
-                    searchQuery = if (targetScreen == LauncherScreen.ALL_APPS) it.searchQuery else ""
-                ) 
+                    isSearchOnlyMode = false,
+                    isScribbleSearchMode = if (targetScreen == LauncherScreen.FINDER) it.isScribbleSearchMode else false,
+                    searchQuery = if (targetScreen == LauncherScreen.ALL_APPS) it.searchQuery else "",
+                    finderQuery = if (targetScreen == LauncherScreen.FINDER) it.finderQuery else "",
+                    finderSearchBundle = if (targetScreen == LauncherScreen.FINDER) it.finderSearchBundle else FinderGlobalSearchBundle()
+                )
             }
         }
     }
@@ -860,6 +874,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_uiState.value.isBiometricLockEnabled) {
             pendingSearchUnlock = true
             pendingDisableBiometric = false
+            _uiState.update {
+                it.copy(
+                    finderQuery = "",
+                    finderSearchBundle = FinderGlobalSearchBundle(),
+                    isScribbleSearchMode = false
+                )
+            }
             if (_uiState.value.lockMethod == "pin") {
                 if (!_uiState.value.hasPinSet) {
                     _uiState.update { it.copy(showSetPinDialog = true) }
@@ -872,10 +893,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             _uiState.update {
                 it.copy(
-                    isSearchOnlyMode = true,
+                    isSearchOnlyMode = false,
                     isScribbleSearchMode = false,
-                    searchQuery = "",
-                    currentScreen = LauncherScreen.ALL_APPS,
+                    finderQuery = "",
+                    finderSearchBundle = FinderGlobalSearchBundle(),
+                    currentScreen = LauncherScreen.FINDER,
                 )
             }
         }
@@ -889,7 +911,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_uiState.value.isBiometricLockEnabled) {
             pendingSearchUnlock = true
             pendingDisableBiometric = false
-            _uiState.update { it.copy(searchQuery = query, isScribbleSearchMode = true) }
+            _uiState.update { it.copy(finderQuery = query, isScribbleSearchMode = true) }
             if (_uiState.value.lockMethod == "pin") {
                 if (!_uiState.value.hasPinSet) {
                     _uiState.update { it.copy(showSetPinDialog = true) }
@@ -902,24 +924,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             _uiState.update {
                 it.copy(
-                    isSearchOnlyMode = true,
+                    isSearchOnlyMode = false,
                     isScribbleSearchMode = true,
-                    searchQuery = query,
-                    currentScreen = LauncherScreen.ALL_APPS,
+                    finderQuery = query,
+                    currentScreen = LauncherScreen.FINDER,
                 )
+            }
+            if (query.isNotBlank()) {
+                setFinderQuery(query)
             }
         }
     }
 
     private var finderSearchJob: Job? = null
 
-    fun setSearchQuery(query: String) {
-        _uiState.update { 
+    fun setFinderQuery(query: String) {
+        _uiState.update {
             it.copy(
-                searchQuery = query,
+                finderQuery = query,
                 isScribbleSearchMode = if (query.isBlank()) false else it.isScribbleSearchMode,
                 finderSearchBundle = if (query.isBlank()) FinderGlobalSearchBundle() else it.finderSearchBundle
-            ) 
+            )
         }
         finderSearchJob?.cancel()
         if (query.isNotBlank()) {
@@ -933,6 +958,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(finderSearchBundle = bundle) }
             }
         }
+    }
+
+    fun setSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
     }
 
     fun openPinDialog(app: AppItem) {
@@ -1616,7 +1645,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(pendingBiometricUnlock = true, biometricAuthTrigger = it.biometricAuthTrigger + 1) }
             }
         } else {
-            _uiState.update { it.copy(currentScreen = LauncherScreen.ALL_APPS) }
+            _uiState.update {
+                it.copy(
+                    currentScreen = LauncherScreen.ALL_APPS,
+                    searchQuery = "",
+                    isSearchOnlyMode = false,
+                    isScribbleSearchMode = false
+                )
+            }
         }
     }
 
@@ -1652,14 +1688,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             val wasSearchUnlock = pendingSearchUnlock
             pendingSearchUnlock = false
-            _uiState.update {
-                it.copy(
-                    pendingBiometricUnlock = false,
-                    showPinUnlockSheet = false,
-                    isSearchOnlyMode = wasSearchUnlock,
-                    searchQuery = if (wasSearchUnlock) "" else it.searchQuery,
-                    currentScreen = LauncherScreen.ALL_APPS,
-                )
+            if (wasSearchUnlock) {
+                val pendingQuery = _uiState.value.finderQuery
+                _uiState.update {
+                    it.copy(
+                        pendingBiometricUnlock = false,
+                        showPinUnlockSheet = false,
+                        isSearchOnlyMode = false,
+                        currentScreen = LauncherScreen.FINDER,
+                    )
+                }
+                if (pendingQuery.isNotBlank()) {
+                    setFinderQuery(pendingQuery)
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        pendingBiometricUnlock = false,
+                        showPinUnlockSheet = false,
+                        isSearchOnlyMode = false,
+                        isScribbleSearchMode = false,
+                        searchQuery = "",
+                        currentScreen = LauncherScreen.ALL_APPS,
+                    )
+                }
             }
         }
     }
@@ -2256,8 +2308,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun handleSwipe(direction: SwipeDirection) {
         val state = _uiState.value
         _uiState.update { it.copy(lastSwipeDirection = direction) }
-        val currentSlotKey = when {
-            state.currentScreen == LauncherScreen.ALL_APPS && state.isSearchOnlyMode -> "SEARCH"
+        val currentSlotKey = when (state.currentScreen) {
+            LauncherScreen.FINDER -> "SEARCH"
             else -> state.currentScreen.name
         }
 
@@ -2270,9 +2322,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 add("PAGE_3")
             }.distinct()
 
-            val idx = horizontalRing.indexOfFirst {
-                it == currentSlotKey || (currentSlotKey == "SEARCH" && it == "ALL_APPS")
-            }
+            val idx = horizontalRing.indexOfFirst { it == currentSlotKey }
             if (idx != -1) {
                 if (direction == SwipeDirection.LEFT) {
                     val nextIdx = if (idx < horizontalRing.lastIndex) idx + 1
@@ -2299,10 +2349,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        val isTop = state.topPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.topPage == "ALL_APPS")
-        val isBottom = state.bottomPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.bottomPage == "ALL_APPS")
-        val isLeft = state.leftPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.leftPage == "ALL_APPS")
-        val isRight = state.rightPage == currentSlotKey || (currentSlotKey == "SEARCH" && state.rightPage == "ALL_APPS")
+        val isTop = state.topPage == currentSlotKey
+        val isBottom = state.bottomPage == currentSlotKey
+        val isLeft = state.leftPage == currentSlotKey
+        val isRight = state.rightPage == currentSlotKey
 
         when (direction) {
             SwipeDirection.UP -> if (isTop) navigateTo(LauncherScreen.HOME)

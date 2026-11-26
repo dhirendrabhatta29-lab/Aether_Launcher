@@ -371,6 +371,7 @@ class MainActivity : FragmentActivity() {
             val onClearLockFeedback = remember { { viewModel.clearPinnedLockFeedback() } }
             
             val onSearchQueryChange = remember { { query: String -> viewModel.setSearchQuery(query) } }
+            val onFinderQueryChange = remember { { query: String -> viewModel.setFinderQuery(query) } }
             val onOpenCategoryManager = remember { { viewModel.setCategoryManagerSheetVisible(true) } }
             val onOpenAddCategory = remember { { viewModel.setAddCategoryDialogVisible(true) } }
             
@@ -780,10 +781,10 @@ class MainActivity : FragmentActivity() {
                                 fun slotFor(screen: LauncherScreen): String? {
                                     val name = screen.name
                                     return when {
-                                        state.leftPage == name || (screen == LauncherScreen.ALL_APPS && state.leftPage == "SEARCH") -> "LEFT"
-                                        state.rightPage == name || (screen == LauncherScreen.ALL_APPS && state.rightPage == "SEARCH") -> "RIGHT"
-                                        state.topPage == name || (screen == LauncherScreen.ALL_APPS && state.topPage == "SEARCH") -> "TOP"
-                                        state.bottomPage == name || (screen == LauncherScreen.ALL_APPS && state.bottomPage == "SEARCH") -> "BOTTOM"
+                                        state.leftPage == name || (screen == LauncherScreen.FINDER && state.leftPage == "SEARCH") -> "LEFT"
+                                        state.rightPage == name || (screen == LauncherScreen.FINDER && state.rightPage == "SEARCH") -> "RIGHT"
+                                        state.topPage == name || (screen == LauncherScreen.FINDER && state.topPage == "SEARCH") -> "TOP"
+                                        state.bottomPage == name || (screen == LauncherScreen.FINDER && state.bottomPage == "SEARCH") -> "BOTTOM"
                                         else -> null
                                     }
                                 }
@@ -802,6 +803,8 @@ class MainActivity : FragmentActivity() {
                                     initialSlot == "TOP" -> directionalVertical(enterFromBottom = true)
                                     targetSlot == "BOTTOM" -> directionalVertical(enterFromBottom = true)
                                     initialSlot == "BOTTOM" -> directionalVertical(enterFromBottom = false)
+                                    targetState == LauncherScreen.FINDER -> directionalVertical(enterFromBottom = true)
+                                    initialState == LauncherScreen.FINDER -> directionalVertical(enterFromBottom = false)
                                     else -> (fadeInPart + zoomIn).togetherWith(fadeOutPart + zoomOut)
                                 }
                             }
@@ -895,6 +898,23 @@ class MainActivity : FragmentActivity() {
                                     onOpenSettings = onOpenSettings,
                                     onExitSearchOnlyMode = { viewModel.exitSearchOnlyMode() },
                                     onOpenCategoryManager = { viewModel.setCategoryManagerSheetVisible(true) }
+                                )
+                            }
+                            LauncherScreen.FINDER -> {
+                                FinderScreen(
+                                    state = state,
+                                    onLaunchApp = onLaunchApp,
+                                    onLongPressApp = onLongPressApp,
+                                    onNavigate = onNavigate,
+                                    onFinderQueryChange = onFinderQueryChange,
+                                    iconPackManager = viewModel.iconPackManager,
+                                    onRequestFinderPermissions = { requestAllFinderPermissions() },
+                                    onRequestRootAccess = {
+                                        viewModel.requestRootForFinder { granted ->
+                                            val msg = if (granted) "Root Access (su) Granted for OneUI Finder" else "Root Access Unavailable or Denied"
+                                            android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 )
                             }
                             LauncherScreen.RSS_FEED -> {
@@ -1390,6 +1410,8 @@ class MainActivity : FragmentActivity() {
             intent.hasCategory(android.content.Intent.CATEGORY_HOME)
         ) {
             viewModel.clearScribbleSearch()
+            viewModel.setFinderQuery("")
+            viewModel.setSearchQuery("")
             viewModel.setSettingsSheetVisible(false)
             viewModel.setWallpaperPickerVisible(false)
             viewModel.setPageManagerSheetVisible(false)
