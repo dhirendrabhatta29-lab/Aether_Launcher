@@ -321,7 +321,6 @@ fun NeoMinimalAppDrawer(
                                     com.freelauncher.app.ui.util.GesturalAction.SWIPE_LEFT,
                                     com.freelauncher.app.ui.util.GesturalAction.SWIPE_RIGHT -> {
                                         if (state.searchQuery.isNotEmpty()) {
-                                            com.freelauncher.app.ui.util.LauncherHaptics.playClick(context)
                                             val updatedQuery = state.searchQuery.dropLast(1)
                                             onSearchQueryChange(updatedQuery)
                                         }

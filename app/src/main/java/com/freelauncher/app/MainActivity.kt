@@ -408,11 +408,16 @@ class MainActivity : FragmentActivity() {
                 else -> 0
             }
             val targetBlurPx = (baseBlurPx * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
+            val wallpaperEasing = if (state.pageTransitionPreset == "metro_smooth") {
+                androidx.compose.animation.core.CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
+            } else {
+                androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+            }
             val composeWallpaperBlurDp by androidx.compose.animation.core.animateDpAsState(
                 targetValue = if (targetBlurPx > 0) (targetBlurPx / 2.6f).dp else 0.dp,
                 animationSpec = androidx.compose.animation.core.tween(
                     durationMillis = state.animWallpaperDurationMs,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+                    easing = wallpaperEasing
                 ),
                 label = "wallpaper_live_blur"
             )
@@ -420,7 +425,7 @@ class MainActivity : FragmentActivity() {
                 targetValue = if (shouldBlurBackground) 1f else 0f,
                 animationSpec = androidx.compose.animation.core.tween(
                     durationMillis = state.animWallpaperDurationMs,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+                    easing = wallpaperEasing
                 ),
                 label = "blurred_overlay_alpha"
             )
@@ -467,7 +472,7 @@ class MainActivity : FragmentActivity() {
                 targetValue = targetWallpaperZoom,
                 animationSpec = androidx.compose.animation.core.tween(
                     durationMillis = state.animWallpaperDurationMs,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+                    easing = wallpaperEasing
                 ),
                 label = "live_wallpaper_zoom"
             )
@@ -691,6 +696,7 @@ class MainActivity : FragmentActivity() {
                             },
                         transitionSpec = {
                             val easingCurve = when (state.pageTransitionPreset) {
+                                "metro_smooth" -> androidx.compose.animation.core.CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
                                 "silky_quart" -> androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
                                 "linear_glide" -> androidx.compose.animation.core.LinearOutSlowInEasing
                                 "minimal_fade" -> androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
@@ -735,13 +741,24 @@ class MainActivity : FragmentActivity() {
                             fun dist(full: Int): Int = (full * slideFrac).toInt()
 
                             fun directionalHorizontal(enterFromRight: Boolean): ContentTransform {
+                                val isMetro = state.pageTransitionPreset == "metro_smooth"
                                 val slideIn = if (state.animSlideEnabled) {
                                     slideInHorizontally(offsetAnimSpec) { if (enterFromRight) dist(it) else -dist(it) }
                                 } else EnterTransition.None
                                 val slideOut = if (state.animSlideEnabled) {
-                                    slideOutHorizontally(offsetAnimSpec) { if (enterFromRight) -dist(it) else dist(it) }
+                                    if (isMetro) {
+                                        slideOutHorizontally(offsetAnimSpec) { if (enterFromRight) -(dist(it) * 0.65f).toInt() else (dist(it) * 0.65f).toInt() }
+                                    } else {
+                                        slideOutHorizontally(offsetAnimSpec) { if (enterFromRight) -dist(it) else dist(it) }
+                                    }
                                 } else ExitTransition.None
-                                return (slideIn + fadeInPart + zoomIn).togetherWith(slideOut + fadeOutPart + zoomOut)
+                                val effectiveFadeIn = if (isMetro && state.animFadeEnabled) {
+                                    fadeIn(tween(durationMillis = state.animFadeDurationMs, easing = easingCurve), initialAlpha = 0.20f)
+                                } else fadeInPart
+                                val effectiveFadeOut = if (isMetro && state.animFadeEnabled) {
+                                    fadeOut(tween(durationMillis = state.animFadeDurationMs, easing = easingCurve), targetAlpha = 0.0f)
+                                } else fadeOutPart
+                                return (slideIn + effectiveFadeIn + zoomIn).togetherWith(slideOut + effectiveFadeOut + zoomOut)
                             }
 
                             fun directionalVertical(enterFromBottom: Boolean): ContentTransform {
@@ -793,6 +810,10 @@ class MainActivity : FragmentActivity() {
                                 val initialSlot = if (initialState == LauncherScreen.HOME) null else slotFor(initialState)
 
                                 when {
+                                    targetState == LauncherScreen.PAGE_3 && state.lastSwipeDirection == com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT ->
+                                        directionalHorizontal(enterFromRight = false)
+                                    initialState == LauncherScreen.PAGE_3 && targetState == LauncherScreen.HOME && state.lastSwipeDirection == com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT ->
+                                        directionalHorizontal(enterFromRight = true)
                                     targetState == LauncherScreen.PAGE_3 -> directionalHorizontal(enterFromRight = true)
                                     initialState == LauncherScreen.PAGE_3 -> directionalHorizontal(enterFromRight = false)
                                     targetSlot == "LEFT" -> directionalHorizontal(enterFromRight = false)

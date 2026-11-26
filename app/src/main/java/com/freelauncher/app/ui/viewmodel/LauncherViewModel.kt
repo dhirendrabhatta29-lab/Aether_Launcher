@@ -186,19 +186,19 @@ data class LauncherUiState(
     val stickyNoteStyle: String = "liquid", // "liquid", "frosted", "blur", "material3", "solid", "classy"
     val stickyNoteFontPath: String = "",
     val enableLoopingHomeSwipes: Boolean = false,
-    val pageTransitionPreset: String = "smooth_cubic", // "smooth_cubic", "silky_quart", "linear_glide", "minimal_fade", "depth_zoom", "springy"
+    val pageTransitionPreset: String = "metro_smooth", // "metro_smooth", "smooth_cubic", "silky_quart", "linear_glide", "minimal_fade", "depth_zoom", "springy"
     val lastSwipeDirection: SwipeDirection = SwipeDirection.LEFT,
     val animSlideEnabled: Boolean = true,
-    val animSlideDurationMs: Int = 500,
+    val animSlideDurationMs: Int = 480,
     val animSlideDistanceFraction: Float = 1.0f,
     val animFadeEnabled: Boolean = true,
-    val animFadeDurationMs: Int = 380,
-    val animScaleEnabled: Boolean = true,
+    val animFadeDurationMs: Int = 340,
+    val animScaleEnabled: Boolean = false,
     val animScaleFactor: Float = 0.96f,
     val animUseSpringPhysics: Boolean = false,
     val animSpringDamping: Float = 0.88f,
     val animSpringStiffness: Float = 170f,
-    val animWallpaperDurationMs: Int = 440,
+    val animWallpaperDurationMs: Int = 480,
     val uniformSwipeToHomeAnim: Boolean = false,
     val uniformHomeAnimStyle: String = "fade_zoom", // "fade_zoom", "slide_up", "slide_down", "crossfade"
     val selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
@@ -229,6 +229,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var weatherJob: Job? = null
     private var lockoutJob: Job? = null
     private var failedPinAttempts = 0
+    private var metroMigrationTriggered = false
 
     private val _currentTime = MutableStateFlow(Date())
     val currentTime: StateFlow<Date> = _currentTime.asStateFlow()
@@ -398,18 +399,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val stickyNoteStyle = settingsMap["sticky_note_style"] ?: "liquid"
                 val stickyNoteFontPath = settingsMap["sticky_note_font_path"] ?: ""
                 val enableLoopingHomeSwipes = settingsMap["enable_looping_home_swipes"] == "true"
-                val pageTransitionPreset = settingsMap["page_transition_preset"] ?: "smooth_cubic"
-                val animSlideEnabled = settingsMap["anim_slide_enabled"] != "false"
-                val animSlideDurationMs = settingsMap["anim_slide_duration_ms"]?.toIntOrNull()?.coerceIn(150, 900) ?: 500
-                val animSlideDistanceFraction = settingsMap["anim_slide_distance_fraction"]?.toFloatOrNull()?.coerceIn(0.15f, 1.0f) ?: 1.0f
-                val animFadeEnabled = settingsMap["anim_fade_enabled"] != "false"
-                val animFadeDurationMs = settingsMap["anim_fade_duration_ms"]?.toIntOrNull()?.coerceIn(100, 800) ?: 380
-                val animScaleEnabled = settingsMap["anim_scale_enabled"] != "false"
+                val needsMetroDefault = settingsMap["metro_default_applied_v78"] != "true"
+                if (needsMetroDefault && !metroMigrationTriggered) {
+                    metroMigrationTriggered = true
+                    viewModelScope.launch {
+                        repository.updateSetting("metro_default_applied_v78", "true")
+                        repository.updateSetting("page_transition_preset", "metro_smooth")
+                        repository.updateSetting("anim_use_spring_physics", "false")
+                        repository.updateSetting("anim_slide_enabled", "true")
+                        repository.updateSetting("anim_slide_duration_ms", "480")
+                        repository.updateSetting("anim_slide_distance_fraction", "1.0")
+                        repository.updateSetting("anim_fade_enabled", "true")
+                        repository.updateSetting("anim_fade_duration_ms", "340")
+                        repository.updateSetting("anim_scale_enabled", "false")
+                        repository.updateSetting("anim_wallpaper_duration_ms", "480")
+                    }
+                }
+                val pageTransitionPreset = if (needsMetroDefault) "metro_smooth" else (settingsMap["page_transition_preset"] ?: "metro_smooth")
+                val animSlideEnabled = if (needsMetroDefault) true else (settingsMap["anim_slide_enabled"] != "false")
+                val animSlideDurationMs = if (needsMetroDefault) 480 else (settingsMap["anim_slide_duration_ms"]?.toIntOrNull()?.coerceIn(150, 900) ?: 480)
+                val animSlideDistanceFraction = if (needsMetroDefault) 1.0f else (settingsMap["anim_slide_distance_fraction"]?.toFloatOrNull()?.coerceIn(0.15f, 1.0f) ?: 1.0f)
+                val animFadeEnabled = if (needsMetroDefault) true else (settingsMap["anim_fade_enabled"] != "false")
+                val animFadeDurationMs = if (needsMetroDefault) 340 else (settingsMap["anim_fade_duration_ms"]?.toIntOrNull()?.coerceIn(100, 800) ?: 340)
+                val animScaleEnabled = if (needsMetroDefault) false else (settingsMap["anim_scale_enabled"] == "true")
                 val animScaleFactor = settingsMap["anim_scale_factor"]?.toFloatOrNull()?.coerceIn(0.80f, 0.99f) ?: 0.96f
-                val animUseSpringPhysics = settingsMap["anim_use_spring_physics"] == "true"
+                val animUseSpringPhysics = if (needsMetroDefault) false else (settingsMap["anim_use_spring_physics"] == "true")
                 val animSpringDamping = settingsMap["anim_spring_damping"]?.toFloatOrNull()?.coerceIn(0.45f, 1.0f) ?: 0.88f
                 val animSpringStiffness = settingsMap["anim_spring_stiffness"]?.toFloatOrNull()?.coerceIn(80f, 600f) ?: 170f
-                val animWallpaperDurationMs = settingsMap["anim_wallpaper_duration_ms"]?.toIntOrNull()?.coerceIn(120, 900) ?: 440
+                val animWallpaperDurationMs = if (needsMetroDefault) 480 else (settingsMap["anim_wallpaper_duration_ms"]?.toIntOrNull()?.coerceIn(120, 900) ?: 480)
                 val uniformSwipeToHomeAnim = settingsMap["uniform_swipe_to_home_anim"] == "true"
                 val uniformHomeAnimStyle = settingsMap["uniform_home_anim_style"] ?: "fade_zoom"
                 val selectedTelemetryMetrics = settingsMap["selected_telemetry_metrics"]
@@ -2628,16 +2645,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setPageTransitionPreset(preset: String) {
         var springBool = false
-        var slideDuration = 500
+        var slideDuration = 480
         var slideDistance = 1.0f
-        var fadeDuration = 380
+        var fadeDuration = 340
+        var scaleEnabled = false
         var scaleValue = 0.96f
         when (preset) {
-            "springy" -> { springBool = true; slideDuration = 420; slideDistance = 1.0f; fadeDuration = 340; scaleValue = 0.96f }
-            "silky_quart" -> { springBool = false; slideDuration = 460; slideDistance = 1.0f; fadeDuration = 360; scaleValue = 0.96f }
-            "linear_glide" -> { springBool = false; slideDuration = 480; slideDistance = 1.0f; fadeDuration = 360; scaleValue = 0.97f }
-            "minimal_fade" -> { springBool = false; slideDuration = 440; slideDistance = 0.25f; fadeDuration = 380; scaleValue = 0.98f }
-            "depth_zoom" -> { springBool = false; slideDuration = 520; slideDistance = 1.0f; fadeDuration = 400; scaleValue = 0.90f }
+            "metro_smooth" -> { springBool = false; slideDuration = 480; slideDistance = 1.0f; fadeDuration = 340; scaleEnabled = false; scaleValue = 0.98f }
+            "springy" -> { springBool = true; slideDuration = 420; slideDistance = 1.0f; fadeDuration = 340; scaleEnabled = true; scaleValue = 0.96f }
+            "silky_quart" -> { springBool = false; slideDuration = 460; slideDistance = 1.0f; fadeDuration = 360; scaleEnabled = false; scaleValue = 0.96f }
+            "linear_glide" -> { springBool = false; slideDuration = 480; slideDistance = 1.0f; fadeDuration = 360; scaleEnabled = false; scaleValue = 0.97f }
+            "minimal_fade" -> { springBool = false; slideDuration = 440; slideDistance = 0.25f; fadeDuration = 380; scaleEnabled = false; scaleValue = 0.98f }
+            "depth_zoom" -> { springBool = false; slideDuration = 520; slideDistance = 1.0f; fadeDuration = 400; scaleEnabled = true; scaleValue = 0.90f }
+            else -> { springBool = false; slideDuration = 500; slideDistance = 1.0f; fadeDuration = 380; scaleEnabled = true; scaleValue = 0.96f }
         }
         _uiState.update {
             it.copy(
@@ -2646,6 +2666,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 animSlideDurationMs = slideDuration,
                 animSlideDistanceFraction = slideDistance,
                 animFadeDurationMs = fadeDuration,
+                animScaleEnabled = scaleEnabled,
                 animScaleFactor = scaleValue
             )
         }
@@ -2655,6 +2676,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             repository.updateSetting("anim_slide_duration_ms", slideDuration.toString())
             repository.updateSetting("anim_slide_distance_fraction", slideDistance.toString())
             repository.updateSetting("anim_fade_duration_ms", fadeDuration.toString())
+            repository.updateSetting("anim_scale_enabled", scaleEnabled.toString())
             repository.updateSetting("anim_scale_factor", scaleValue.toString())
         }
     }

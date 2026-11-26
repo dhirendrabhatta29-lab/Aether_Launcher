@@ -8,9 +8,8 @@ import android.os.Bundle
 import android.util.SizeF
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -50,7 +49,6 @@ import com.freelauncher.app.ui.components.LiquidGlassWidgetTransformer
 import com.freelauncher.app.ui.theme.LiquidGlassPreset
 import com.freelauncher.app.ui.viewmodel.LauncherScreen
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
-import kotlin.math.abs
 
 @Composable
 fun WidgetsScreen(
@@ -83,6 +81,8 @@ fun WidgetsScreen(
     val context = LocalContext.current
     var showWidgetCatalogDialog by remember { mutableStateOf(false) }
     var quickNoteInput by remember { mutableStateOf("") }
+    var totalDragX by remember { mutableFloatStateOf(0f) }
+    var isResizingWidget by remember { mutableStateOf(false) }
 
     // Removable, reorderable & resizable state persisted cleanly in SharedPreferences
     val prefs = remember(context) {
@@ -225,33 +225,27 @@ fun WidgetsScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .pointerInput(Unit) {
-                // Only trigger page swipe if no inner resize handle consumed the drag
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var dragX = 0f
-                    var dragY = 0f
-                    var abortedByChild = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.isConsumed) {
-                            abortedByChild = true
-                            break
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        totalDragX = 0f
+                    },
+                    onDragEnd = {
+                        if (!isResizingWidget) {
+                            val threshold = 65f
+                            if (totalDragX > threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
+                            } else if (totalDragX < -threshold) {
+                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                            }
                         }
-                        if (!change.pressed) {
-                            break
-                        }
-                        dragX += change.position.x - change.previousPosition.x
-                        dragY += change.position.y - change.previousPosition.y
-                    }
-                    if (!abortedByChild && abs(dragX) > 65f && abs(dragX) > abs(dragY) * 1.25f) {
-                        if (dragX > 0f) {
-                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
-                        } else {
-                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        if (!isResizingWidget) {
+                            change.consume()
+                            totalDragX += dragAmount
                         }
                     }
-                }
+                )
             }
             .testTag("widgets_screen_root")
     ) {
@@ -367,7 +361,8 @@ fun WidgetsScreen(
                                 canMoveDown = canMoveDown,
                                 onMoveUp = { moveUnifiedWidget(token, -1) },
                                 onMoveDown = { moveUnifiedWidget(token, 1) },
-                                onRemove = { removeDefaultWidget("dashboard") }
+                                onRemove = { removeDefaultWidget("dashboard") },
+                                onResizingChanged = { isResizingWidget = it }
                             ) { targetHeightDp, _ ->
                                 Row(
                                     modifier = Modifier
@@ -502,7 +497,8 @@ fun WidgetsScreen(
                                 canMoveDown = canMoveDown,
                                 onMoveUp = { moveUnifiedWidget(token, -1) },
                                 onMoveDown = { moveUnifiedWidget(token, 1) },
-                                onRemove = { removeDefaultWidget("note") }
+                                onRemove = { removeDefaultWidget("note") },
+                                onResizingChanged = { isResizingWidget = it }
                             ) { targetHeightDp, _ ->
                                 LiquidGlassCard(
                                     modifier = Modifier
@@ -585,7 +581,8 @@ fun WidgetsScreen(
                                 canMoveDown = canMoveDown,
                                 onMoveUp = { moveUnifiedWidget(token, -1) },
                                 onMoveDown = { moveUnifiedWidget(token, 1) },
-                                onRemove = { removeDefaultWidget(defId) }
+                                onRemove = { removeDefaultWidget(defId) },
+                                onResizingChanged = { isResizingWidget = it }
                             ) { targetHeightDp, _ ->
                                 com.freelauncher.app.ui.components.ExtraDefaultWidgetCard(
                                     widgetId = defId,
@@ -614,7 +611,8 @@ fun WidgetsScreen(
                                     onTogglePinToHome = { onTogglePinToHome(widgetItem.appWidgetId) },
                                     onHeightCommitted = { newHeight ->
                                         onUpdateWidgetHeight(widgetItem.appWidgetId, newHeight)
-                                    }
+                                    },
+                                    onResizingChanged = { isResizingWidget = it }
                                 ) { targetHeightDp, widthFrac ->
                                     LiquidGlassAppWidgetCard(
                                         item = widgetItem.copy(heightDp = targetHeightDp),
@@ -651,7 +649,8 @@ fun WidgetsScreen(
                                     onMoveDown = { moveUnifiedWidget(token, 1) },
                                     onRemove = { onRemoveAiWidget(aiSpec.id) },
                                     isPinnedToHome = aiSpec.pinnedToHome,
-                                    onTogglePinToHome = { onToggleAiWidgetLocation(aiSpec.id) }
+                                    onTogglePinToHome = { onToggleAiWidgetLocation(aiSpec.id) },
+                                    onResizingChanged = { isResizingWidget = it }
                                 ) { targetHeightDp, _ ->
                                     com.freelauncher.app.ui.components.LiquidGlassAiWidgetCard(
                                         spec = aiSpec,
@@ -746,6 +745,7 @@ private fun FreeTransformWidgetContainer(
     isPinnedToHome: Boolean? = null,
     onTogglePinToHome: (() -> Unit)? = null,
     onHeightCommitted: (Int) -> Unit = {},
+    onResizingChanged: (Boolean) -> Unit = {},
     content: @Composable (targetHeightDp: Int, widthFraction: Float) -> Unit
 ) {
     val density = LocalDensity.current
@@ -913,7 +913,11 @@ private fun FreeTransformWidgetContainer(
                             .size(28.dp)
                             .pointerInput(widgetKey) {
                                 detectDragGestures(
+                                    onDragStart = {
+                                        onResizingChanged(true)
+                                    },
                                     onDragEnd = {
+                                        onResizingChanged(false)
                                         prefs.edit()
                                             .putFloat("${widgetKey}_w_frac", widthFraction)
                                             .putInt("${widgetKey}_h_dp", heightDp)
@@ -921,6 +925,7 @@ private fun FreeTransformWidgetContainer(
                                         onHeightCommitted(heightDp)
                                     },
                                     onDragCancel = {
+                                        onResizingChanged(false)
                                         prefs.edit()
                                             .putFloat("${widgetKey}_w_frac", widthFraction)
                                             .putInt("${widgetKey}_h_dp", heightDp)

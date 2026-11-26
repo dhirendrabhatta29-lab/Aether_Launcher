@@ -295,7 +295,6 @@ fun HomeScreen(
                     }
                 },
                 onRealtimePulldownTrigger = { startX ->
-                    LauncherHaptics.playClick(context)
                     if (startX < screenWidthPx * state.notificationSplitRatio) {
                         com.freelauncher.app.ui.util.SystemPanelHelper.expandNotificationsPanel(context)
                     } else {
@@ -307,7 +306,6 @@ fun HomeScreen(
                 },
                 onClockAnchorSwipe = { swipeAction ->
                     onClearScribble()
-                    LauncherHaptics.playClick(context)
                     when (swipeAction) {
                         GesturalAction.SWIPE_LEFT -> onSwipeLeftPage()
                         GesturalAction.SWIPE_RIGHT -> onSwipeRightPage()
@@ -333,12 +331,10 @@ fun HomeScreen(
                     if (completedPoints.isNotEmpty()) {
                         when (action) {
                             GesturalAction.SWIPE_UP -> {
-                                LauncherHaptics.playTick(context)
                                 onClearScribble()
                                 onSwipeBottomPage()
                             }
                             GesturalAction.SWIPE_DOWN -> {
-                                LauncherHaptics.playTick(context)
                                 onClearScribble()
                                 if (state.enableSwipeDownSearch) {
                                     onOpenSearch()
@@ -347,7 +343,6 @@ fun HomeScreen(
                                 }
                             }
                             GesturalAction.SWIPE_LEFT -> {
-                                LauncherHaptics.playTick(context)
                                 if (scribbleState.isActive) {
                                     onBackspaceScribble()
                                 } else {
@@ -356,7 +351,6 @@ fun HomeScreen(
                                 }
                             }
                             GesturalAction.SWIPE_RIGHT -> {
-                                LauncherHaptics.playTick(context)
                                 onClearScribble()
                                 if (!scribbleState.isActive) onSwipeRightPage()
                             }
@@ -377,7 +371,6 @@ fun HomeScreen(
                             GesturalAction.SWIPE_DOWN,
                             GesturalAction.SWIPE_LEFT,
                             GesturalAction.SWIPE_RIGHT -> {
-                                LauncherHaptics.playClick(context)
                                 onClearScribble()
                             }
                             else -> { /* List scroll or tap inside results */ }
