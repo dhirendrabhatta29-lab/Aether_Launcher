@@ -410,16 +410,16 @@ class MainActivity : FragmentActivity() {
             val composeWallpaperBlurDp by androidx.compose.animation.core.animateDpAsState(
                 targetValue = if (targetBlurPx > 0) (targetBlurPx / 2.6f).dp else 0.dp,
                 animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 260,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+                    durationMillis = 440,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
                 ),
                 label = "wallpaper_live_blur"
             )
             val blurredOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (shouldBlurBackground) 1f else 0f,
                 animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 240,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+                    durationMillis = 420,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
                 ),
                 label = "blurred_overlay_alpha"
             )
@@ -465,8 +465,8 @@ class MainActivity : FragmentActivity() {
             val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetWallpaperZoom,
                 animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 280,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+                    durationMillis = 460,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
                 ),
                 label = "live_wallpaper_zoom"
             )
@@ -689,24 +689,24 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                         transitionSpec = {
-                            // User-selectable transitions prioritizing silky non-bouncy curves by default
+                            // Ultra-fluid, slower deceleration curves prioritizing silky home-screen swipes
                             val offsetAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> = when (state.pageTransitionPreset) {
-                                "springy" -> androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 360f)
-                                "silky_quart" -> tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 1.0f, 0.5f, 1.0f))
-                                "minimal_fade" -> tween(230, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f))
-                                "depth_zoom" -> tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
-                                else -> tween(290, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)) // "smooth_cubic"
+                                "springy" -> androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 170f)
+                                "silky_quart" -> tween(460, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
+                                "minimal_fade" -> tween(440, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f))
+                                "depth_zoom" -> tween(520, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f))
+                                else -> tween(500, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)) // "smooth_cubic" (ExpoOut)
                             }
                             val floatAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> = when (state.pageTransitionPreset) {
-                                "springy" -> androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 360f)
-                                "silky_quart" -> tween(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 1.0f, 0.5f, 1.0f))
-                                "minimal_fade" -> tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f))
-                                "depth_zoom" -> tween(290, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
-                                else -> tween(270, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
+                                "springy" -> androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 170f)
+                                "silky_quart" -> tween(440, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
+                                "minimal_fade" -> tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f))
+                                "depth_zoom" -> tween(500, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f))
+                                else -> tween(480, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f))
                             }
-                            val fadeSpec = tween<Float>(durationMillis = 220, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
+                            val fadeSpec = tween<Float>(durationMillis = 380, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
 
-                            val initialScaleFactor = if (state.pageTransitionPreset == "depth_zoom") 0.88f else 0.96f
+                            val initialScaleFactor = if (state.pageTransitionPreset == "depth_zoom") 0.91f else 0.97f
                             val zoomIn = if (state.enableWallpaperZoom || state.pageTransitionPreset == "depth_zoom") {
                                 scaleIn(floatAnimSpec, initialScale = initialScaleFactor)
                             } else EnterTransition.None
@@ -893,9 +893,7 @@ class MainActivity : FragmentActivity() {
                                     state = state,
                                     onNavigate = onNavigate,
                                     onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
-                                    onSwipeDirection = { viewModel.handleSwipe(it) },
-                                    onToggleZenAllowedApp = { viewModel.toggleZenModeAllowedApp(it) },
-                                    onStartZenMode = { mins -> viewModel.startZenMode(mins) }
+                                    onSwipeDirection = { viewModel.handleSwipe(it) }
                                 )
                             }
                             LauncherScreen.WIDGETS -> {
@@ -933,9 +931,7 @@ class MainActivity : FragmentActivity() {
                                     state = state,
                                     onNavigate = onNavigate,
                                     onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
-                                    onSwipeDirection = { viewModel.handleSwipe(it) },
-                                    onToggleZenAllowedApp = { viewModel.toggleZenModeAllowedApp(it) },
-                                    onStartZenMode = { mins -> viewModel.startZenMode(mins) }
+                                    onSwipeDirection = { viewModel.handleSwipe(it) }
                                 )
                             }
                         }
@@ -1335,18 +1331,6 @@ class MainActivity : FragmentActivity() {
                             },
                         ) { viewModel.setCategoryManagerSheetVisible(visible = false) }
                     }
-
-                    // Root-Enforced Fullscreen Zen Mode Lock Overlay
-                    if (state.zenModeEndTimeMillis > System.currentTimeMillis()) {
-                        ZenModeOverlay(
-                            endTimeMillis = state.zenModeEndTimeMillis,
-                            allowedAppPackages = state.zenModeAllowedApps,
-                            installedApps = state.installedApps,
-                            onLaunchApp = onLaunchApp,
-                            onOpenDialer = { viewModel.openDialerApp(context) },
-                            onExpired = { viewModel.checkZenModeExpiry() }
-                        )
-                    }
                 }
             }
         }
@@ -1381,7 +1365,6 @@ class MainActivity : FragmentActivity() {
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
         com.freelauncher.app.ui.util.SystemPanelHelper.pingLsposedBridge(this)
-        viewModel.checkZenModeExpiry()
         viewModel.refreshApps(forceRefresh = true)
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()

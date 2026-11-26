@@ -43,13 +43,10 @@ fun TimeAwayScreen(
     onNavigate: (LauncherScreen) -> Unit,
     onOpenUsageSettings: () -> Unit,
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
-    onToggleZenAllowedApp: (String) -> Unit = {},
-    onStartZenMode: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
 
-    var showZenSetupDialog by remember { mutableStateOf(false) }
     var totalDragX by remember { mutableFloatStateOf(0f) }
     var totalDragY by remember { mutableFloatStateOf(0f) }
 
@@ -105,13 +102,6 @@ fun TimeAwayScreen(
                 item {
                     PermissionBanner(onOpenUsageSettings = onOpenUsageSettings)
                 }
-            }
-
-            // OnePlus / Xiaomi CN Inspired Root Zen Mode Card
-            item {
-                ZenModeLaunchBanner(
-                    onOpenSetup = { showZenSetupDialog = true }
-                )
             }
 
             if (isLandscape) {
@@ -257,19 +247,6 @@ fun TimeAwayScreen(
                     }
                 }
             }
-        }
-
-        if (showZenSetupDialog) {
-            ZenModeSetupDialog(
-                installedApps = state.installedApps,
-                selectedAllowedPackages = state.zenModeAllowedApps,
-                onToggleAllowedApp = onToggleZenAllowedApp,
-                onStartZenMode = { mins ->
-                    showZenSetupDialog = false
-                    onStartZenMode(mins)
-                },
-                onDismiss = { showZenSetupDialog = false }
-            )
         }
     }
 }
@@ -435,68 +412,6 @@ private fun TodayHeroCard(
                 color = MaterialTheme.colorScheme.secondary,
                 textAlign = TextAlign.Center
             )
-        }
-    }
-}
-
-@Composable
-private fun ZenModeLaunchBanner(onOpenSetup: () -> Unit) {
-    Surface(
-        onClick = onOpenSetup,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.SelfImprovement,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Root Zen Mode",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Lock phone until timer ends (Phone, Camera + 2 apps)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
-            FilledTonalButton(
-                onClick = onOpenSetup,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text("Start", fontSize = 12.sp)
-            }
         }
     }
 }
