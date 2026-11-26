@@ -193,6 +193,8 @@ fun SettingsSheet(
     onResetStickyNoteFont: () -> Unit = {},
     enableLoopingHomeSwipes: Boolean = false,
     onEnableLoopingHomeSwipesToggled: (Boolean) -> Unit = {},
+    pageTransitionPreset: String = "smooth_cubic",
+    onPageTransitionPresetChanged: (String) -> Unit = {},
     selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
     onToggleTelemetryMetric: (String) -> Unit = {},
     autoLaunchSingleAllAppsMatch: Boolean = false,
@@ -825,7 +827,7 @@ fun SettingsSheet(
                                     if (designElementStyle == DesignElementStyle.GLASSMORPHISM) {
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = "GLASS-UI SHADER PRESET",
+                                            text = "LIQUID GLASS SHADER PRESET",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = FontWeight.Bold,
                                                 letterSpacing = 1.1.sp
@@ -1171,7 +1173,7 @@ fun SettingsSheet(
                                 }
                             }
 
-                            MetroSectionHeader(title = "GLASS-UI WIDGET ENGINE")
+                            MetroSectionHeader(title = "AETHER LIQUID GLASS WIDGET ENGINE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Row(
@@ -1353,26 +1355,29 @@ fun SettingsSheet(
 
                                     if (showHomeStickyNote) {
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            FilterChip(
-                                                selected = stickyNoteStyle == "classy",
-                                                onClick = {
-                                                    LauncherHaptics.playClick(context)
-                                                    onStickyNoteStyleChanged("classy")
-                                                },
-                                                label = { Text("Classy Yellow") }
-                                            )
-                                            FilterChip(
-                                                selected = stickyNoteStyle == "theme",
-                                                onClick = {
-                                                    LauncherHaptics.playClick(context)
-                                                    onStickyNoteStyleChanged("theme")
-                                                },
-                                                label = { Text("Launcher Theme") }
-                                            )
+                                            listOf(
+                                                "liquid" to "Liquid",
+                                                "frosted" to "Frosted",
+                                                "blur" to "Blur",
+                                                "material3" to "Material 3",
+                                                "solid" to "Solid",
+                                                "classy" to "Classy Yellow"
+                                            ).forEach { (sKey, sLabel) ->
+                                                FilterChip(
+                                                    selected = stickyNoteStyle == sKey,
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        onStickyNoteStyleChanged(sKey)
+                                                    },
+                                                    label = { Text(sLabel) }
+                                                )
+                                            }
                                         }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -1417,6 +1422,43 @@ fun SettingsSheet(
                                             Text("Continuously wrap Page 3 → Page 1 → Home → Feeds → Page 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(checked = enableLoopingHomeSwipes, onCheckedChange = onEnableLoopingHomeSwipesToggled)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            "Home Page Transition Curve",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+                                        )
+                                        Text(
+                                            "Choose silky cubic/quart ease-out curves or springy physics",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                "smooth_cubic" to "Smooth Cubic",
+                                                "silky_quart" to "Silky Quart",
+                                                "minimal_fade" to "Minimal Glide",
+                                                "depth_zoom" to "Depth Zoom",
+                                                "springy" to "Springy"
+                                            ).forEach { (pKey, pLabel) ->
+                                                FilterChip(
+                                                    selected = pageTransitionPreset == pKey,
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        onPageTransitionPresetChanged(pKey)
+                                                    },
+                                                    label = { Text(pLabel) }
+                                                )
+                                            }
+                                        }
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
@@ -1807,7 +1849,7 @@ fun SettingsSheet(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Liquid Glass Widgets Deck", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                                            Text("Add any widget with automatic glass-ui liquid glass styling", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Add any widget with automatic Aether liquid glass styling", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Icon(
                                             imageVector = Icons.Outlined.Widgets,
@@ -2579,15 +2621,6 @@ fun SettingsSheet(
                                         title = "Aether Launcher Repository",
                                         subtitle = "github.com/dhirendrabhatta29-lab/noma-Launcher-private",
                                         onClick = { openUrl("https://github.com/dhirendrabhatta29-lab/noma-Launcher-private") }
-                                    )
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
-
-                                    MetroActionRowItem(
-                                        icon = Icons.Outlined.AutoAwesome,
-                                        title = "Liquid Glass Inspiration",
-                                        subtitle = "github.com/AurelioMo/glass-ui",
-                                        onClick = { openUrl("https://github.com/AurelioMo/glass-ui") }
                                     )
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))

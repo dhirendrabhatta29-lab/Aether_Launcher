@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -1417,95 +1418,137 @@ fun NeoMinimalAppDrawer(
             }
         }
 
-        // Floating Bottom Search Bar (Theme-Adaptive Dark Charcoal Pill)
+        // Redesigned Floating Bottom Search Dock (Liquid Glass + Tinted Icon Badge + Expressive Typography)
         if (!state.isScribbleSearchMode) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .imePadding()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-                    .let { MaterialTheme.colorScheme.surface.copy(alpha = 0.88f) },
-                border = androidx.compose.foundation.BorderStroke(
-                    1.1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                ),
-                tonalElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .clickable {
-                        isSearchFocused = true
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
-                    }
-            ) {
-                Row(
+                val pillFill = androidx.compose.ui.graphics.Brush.linearGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                    )
+                )
+                val pillBorder = androidx.compose.ui.graphics.Brush.linearGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                    )
+                )
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (state.searchQuery.isEmpty() && !isSearchFocused) {
-                            Text(
-                                text = "Search apps (fuzzy)...",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-                            )
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(pillFill, RoundedCornerShape(28.dp))
+                        .border(1.2.dp, pillBorder, RoundedCornerShape(28.dp))
+                        .clickable {
+                            isSearchFocused = true
+                            focusRequester.requestFocus()
+                            keyboardController?.show()
                         }
-
-                        BasicTextField(
-                            value = state.searchQuery,
-                            onValueChange = {
-                                onSearchQueryChange(it)
-                                isSearchFocused = true
-                            },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 16.sp
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            singleLine = true,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 10.dp, end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Tinted Circular Search Emblem
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                        )
-                    }
-
-                    if (state.searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                onSearchQueryChange("")
-                                isSearchFocused = false
-                                keyboardController?.hide()
-                                if (state.isSearchOnlyMode) {
-                                    onNavigate(LauncherScreen.HOME)
-                                }
-                            },
-                            modifier = Modifier.size(28.dp)
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f))
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search",
-                                tint = MaterialTheme.colorScheme.secondary,
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search",
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp)
-                        )
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (state.searchQuery.isEmpty() && !isSearchFocused) {
+                                Text(
+                                    text = if (state.isSearchOnlyMode) "Search apps, contacts, files..." else "Search apps (fuzzy enabled)...",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        letterSpacing = 0.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                                    maxLines = 1
+                                )
+                            }
+
+                            BasicTextField(
+                                value = state.searchQuery,
+                                onValueChange = {
+                                    onSearchQueryChange(it)
+                                    isSearchFocused = true
+                                },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                            )
+                        }
+
+                        if (state.searchQuery.isNotEmpty()) {
+                            Surface(
+                                onClick = {
+                                    onSearchQueryChange("")
+                                    isSearchFocused = false
+                                    keyboardController?.hide()
+                                    if (state.isSearchOnlyMode) {
+                                        onNavigate(LauncherScreen.HOME)
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear search",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "${state.installedApps.size}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1522,6 +1565,5 @@ fun NeoMinimalAppDrawer(
             )
         }
     }
-}
 }
 

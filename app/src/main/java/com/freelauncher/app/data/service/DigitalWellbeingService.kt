@@ -32,6 +32,8 @@ data class LongestBreakData(
 
 data class TimeAwayStats(
     val todayPhoneFreeMinutes: Int,
+    val todayScreenTimeMinutes: Int = 0,
+    val todayUnlocks: Int = 0,
     val currentBreakMinutes: Int,
     val todayLongestBreakMinutes: Int,
     val weeklyPhoneFreePercentage: Int,
@@ -302,8 +304,8 @@ object DigitalWellbeingService {
                 totalForegroundMillis += (endTime - distractingStart)
             }
 
-            // Fallback to queryUsageStats if the event stream gave us nothing (some OEMs drop events).
-            if (totalForegroundMillis == 0L) {
+            // Always cross-check with INTERVAL_DAILY usage stats so sessions started before midnight are never lost.
+            try {
                 val statsList = usageStatsManager.queryUsageStats(
                     UsageStatsManager.INTERVAL_DAILY,
                     startTime,
@@ -313,9 +315,12 @@ object DigitalWellbeingService {
                     val filteredSum = statsList
                         .filter { !ignoredPackages.contains(it.packageName) }
                         .sumOf { it.totalTimeInForeground }
-                    totalForegroundMillis = filteredSum.coerceIn(0L, dayMaxMillis)
+                        .coerceIn(0L, dayMaxMillis)
+                    if (filteredSum > totalForegroundMillis) {
+                        totalForegroundMillis = filteredSum
+                    }
                 }
-            }
+            } catch (_: Exception) {}
 
             totalForegroundMillis = totalForegroundMillis.coerceIn(0L, dayMaxMillis)
         } catch (_: Exception) {
@@ -496,6 +501,8 @@ object DigitalWellbeingService {
 
         return TimeAwayStats(
             todayPhoneFreeMinutes = todayPhoneFreeMinutes,
+            todayScreenTimeMinutes = today?.screenTimeMinutes ?: 0,
+            todayUnlocks = today?.unlocks ?: 0,
             currentBreakMinutes = currentBreakMinutes,
             todayLongestBreakMinutes = today?.longestBreakMinutes ?: 0,
             weeklyPhoneFreePercentage = phoneFreePct,

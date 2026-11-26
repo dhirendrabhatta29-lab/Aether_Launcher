@@ -43,10 +43,13 @@ fun TimeAwayScreen(
     onNavigate: (LauncherScreen) -> Unit,
     onOpenUsageSettings: () -> Unit,
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
+    onToggleZenAllowedApp: (String) -> Unit = {},
+    onStartZenMode: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
 
+    var showZenSetupDialog by remember { mutableStateOf(false) }
     var totalDragX by remember { mutableFloatStateOf(0f) }
     var totalDragY by remember { mutableFloatStateOf(0f) }
 
@@ -102,6 +105,13 @@ fun TimeAwayScreen(
                 item {
                     PermissionBanner(onOpenUsageSettings = onOpenUsageSettings)
                 }
+            }
+
+            // OnePlus / Xiaomi CN Inspired Root Zen Mode Card
+            item {
+                ZenModeLaunchBanner(
+                    onOpenSetup = { showZenSetupDialog = true }
+                )
             }
 
             if (isLandscape) {
@@ -184,7 +194,7 @@ fun TimeAwayScreen(
                     )
                 }
 
-                // Stat Grid: Last Break vs Longest Break
+                // Stat Grid: Current Off-Screen Streak vs Longest Break
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -203,7 +213,7 @@ fun TimeAwayScreen(
                     }
                 }
 
-                // Total Weekly Reclaimed Time Card
+                // 7-Day Screen Time Summary Card
                 item {
                     ReclaimedTimeCard(hasPerm = hasPerm, stats = stats)
                 }
@@ -211,7 +221,7 @@ fun TimeAwayScreen(
                 // Weekly History Section Header & Card
                 item {
                     Text(
-                        text = "Weekly Overview",
+                        text = "Weekly Screen Time",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.padding(top = 4.dp)
@@ -225,7 +235,7 @@ fun TimeAwayScreen(
                 // Recent Longest Breaks Section Header
                 item {
                     Text(
-                        text = "Recent Longest Breaks",
+                        text = "Longest Daily Screen-Off Gaps",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.padding(top = 4.dp)
@@ -247,6 +257,19 @@ fun TimeAwayScreen(
                     }
                 }
             }
+        }
+
+        if (showZenSetupDialog) {
+            ZenModeSetupDialog(
+                installedApps = state.installedApps,
+                selectedAllowedPackages = state.zenModeAllowedApps,
+                onToggleAllowedApp = onToggleZenAllowedApp,
+                onStartZenMode = { mins ->
+                    showZenSetupDialog = false
+                    onStartZenMode(mins)
+                },
+                onDismiss = { showZenSetupDialog = false }
+            )
         }
     }
 }
@@ -345,14 +368,21 @@ private fun TodayHeroCard(
     isLandscape: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val formattedTime = if (hasPerm && stats != null) {
-        val todayMins = stats.todayPhoneFreeMinutes
-        val hours = todayMins / 60
-        val mins = todayMins % 60
+    val screenMins = if (hasPerm && stats != null) stats.todayScreenTimeMinutes else -1
+    val formattedScreenTime = if (screenMins >= 0) {
+        val hours = screenMins / 60
+        val mins = screenMins % 60
         if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
     } else {
         "--"
     }
+    val freeMins = if (hasPerm && stats != null) stats.todayPhoneFreeMinutes else -1
+    val formattedFree = if (freeMins >= 0) {
+        val fh = freeMins / 60
+        val fm = freeMins % 60
+        if (fh > 0) "${fh}h ${fm}m" else "${fm}m"
+    } else "--"
+    val unlocksStr = if (hasPerm && stats != null) "${stats.todayUnlocks}" else "--"
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -368,7 +398,7 @@ private fun TodayHeroCard(
                 .fillMaxWidth()
                 .padding(if (isLandscape) 14.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 12.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -381,7 +411,7 @@ private fun TodayHeroCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "PHONE-FREE TODAY",
+                    text = "SCREEN TIME TODAY",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.0.sp
@@ -391,7 +421,7 @@ private fun TodayHeroCard(
             }
 
             Text(
-                text = formattedTime,
+                text = formattedScreenTime,
                 style = MaterialTheme.typography.displayMedium.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = if (isLandscape) 32.sp else 42.sp
@@ -400,11 +430,73 @@ private fun TodayHeroCard(
             )
 
             Text(
-                text = "Phone-free time today",
+                text = "Active time inside apps since midnight • $unlocksStr unlocks • $formattedFree screen-off",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
                 textAlign = TextAlign.Center
             )
+        }
+    }
+}
+
+@Composable
+private fun ZenModeLaunchBanner(onOpenSetup: () -> Unit) {
+    Surface(
+        onClick = onOpenSetup,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SelfImprovement,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Root Zen Mode",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Lock phone until timer ends (Phone, Camera + 2 apps)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = onOpenSetup,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text("Start", fontSize = 12.sp)
+            }
         }
     }
 }
@@ -448,7 +540,7 @@ private fun LastBreakCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Last Break",
+                    text = "Current Idle Streak",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -459,7 +551,7 @@ private fun LastBreakCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Most recent off-phone time",
+                text = "Idle since last lock",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
                 fontSize = 10.sp
@@ -507,7 +599,7 @@ private fun LongestBreakCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Longest Break",
+                    text = "Longest Break Today",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -518,7 +610,7 @@ private fun LongestBreakCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Continuous today",
+                text = "Longest screen-off gap today",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
                 fontSize = 10.sp
@@ -533,14 +625,20 @@ private fun ReclaimedTimeCard(
     stats: TimeAwayStats?,
     modifier: Modifier = Modifier
 ) {
+    val totalWeeklyScreenMins = if (hasPerm && stats != null) {
+        stats.weeklyHistory.sumOf { it.screenTimeMinutes }
+    } else 0
     val weeklyFormatted = if (hasPerm && stats != null) {
-        val totalWeeklyMins = stats.totalWeeklyReclaimedMinutes
-        val weeklyHrs = totalWeeklyMins / 60
-        val weeklyRemMins = totalWeeklyMins % 60
+        val weeklyHrs = totalWeeklyScreenMins / 60
+        val weeklyRemMins = totalWeeklyScreenMins % 60
         if (weeklyHrs > 0) "${weeklyHrs}h ${weeklyRemMins}m" else "${weeklyRemMins}m"
     } else {
         "--"
     }
+    val avgDailyMins = if (hasPerm && stats != null && stats.weeklyHistory.isNotEmpty()) {
+        totalWeeklyScreenMins / stats.weeklyHistory.size.coerceAtLeast(1)
+    } else 0
+    val avgFormatted = if (hasPerm && stats != null) "${avgDailyMins / 60}h ${avgDailyMins % 60}m/day avg" else "Usage access needed"
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -577,7 +675,7 @@ private fun ReclaimedTimeCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Reclaimed This Week",
+                    text = "7-DAY SCREEN TIME",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp
@@ -590,7 +688,7 @@ private fun ReclaimedTimeCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Total offline focus time (past 7 days)",
+                    text = "$avgFormatted across past 7 days",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                     fontSize = 11.sp
@@ -631,15 +729,8 @@ private fun WeeklyOverviewCard(
             } else {
                 history.forEach { dayData ->
                     val screenMins = dayData.screenTimeMinutes
-                    val totalDayMins = DigitalWellbeingService.DAILY_MINUTES
-                    val elapsedMinutesToday = DigitalWellbeingService.getElapsedMinutesToday()
-                    val freeMins = if (dayData.isToday) {
-                        (elapsedMinutesToday - screenMins).coerceAtLeast(0)
-                    } else {
-                        (totalDayMins - screenMins).coerceAtLeast(0)
-                    }
-                    val maxWindowMins = if (dayData.isToday) elapsedMinutesToday.coerceAtLeast(1) else totalDayMins
-                    val freeRatio = (freeMins.toFloat() / maxWindowMins.toFloat()).coerceIn(0f, 1f)
+                    val maxChartMins = history.maxOfOrNull { it.screenTimeMinutes }?.coerceAtLeast(120) ?: 360
+                    val usageRatio = (screenMins.toFloat() / maxChartMins.toFloat()).coerceIn(0f, 1f)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -656,7 +747,7 @@ private fun WeeklyOverviewCard(
                         )
 
                         LinearProgressIndicator(
-                            progress = { freeRatio },
+                            progress = { usageRatio },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(8.dp)
@@ -665,15 +756,9 @@ private fun WeeklyOverviewCard(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
 
-                        val hrs = freeMins / 60
-                        val remMins = freeMins % 60
-                        val formatted = if (hrs > 0 && remMins > 0) {
-                            "${hrs}h ${remMins}m"
-                        } else if (hrs > 0) {
-                            "${hrs}h free"
-                        } else {
-                            "${remMins}m free"
-                        }
+                        val hrs = screenMins / 60
+                        val remMins = screenMins % 60
+                        val formatted = if (hrs > 0) "${hrs}h ${remMins}m" else "${remMins}m"
                         Text(
                             text = formatted,
                             style = MaterialTheme.typography.labelSmall.copy(

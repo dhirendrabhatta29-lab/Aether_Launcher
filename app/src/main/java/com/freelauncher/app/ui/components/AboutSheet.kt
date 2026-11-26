@@ -192,18 +192,6 @@ fun AboutSheet(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                         AboutActionItem(
-                            icon = Icons.Outlined.AutoAwesome,
-                            title = "Liquid Glass Inspiration",
-                            subtitle = "github.com/AurelioMo/glass-ui",
-                            onClick = {
-                                LauncherHaptics.playClick(context)
-                                onOpenUrl("https://github.com/AurelioMo/glass-ui")
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                        AboutActionItem(
                             icon = Icons.Outlined.Groups,
                             title = "Upstream NOMA Launcher",
                             subtitle = "github.com/amalsnair535/noma-Launcher",

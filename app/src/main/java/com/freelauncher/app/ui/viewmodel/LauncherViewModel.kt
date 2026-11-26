@@ -181,9 +181,13 @@ data class LauncherUiState(
     val homeQuickIconKeys: List<String> = listOf("music", "phone"),
     val showHomeStickyNote: Boolean = false,
     val homeStickyNoteText: String = "",
-    val stickyNoteStyle: String = "classy", // "classy" or "theme"
+    val stickyNoteStyle: String = "liquid", // "liquid", "frosted", "blur", "material3", "solid", "classy"
     val stickyNoteFontPath: String = "",
     val enableLoopingHomeSwipes: Boolean = false,
+    val pageTransitionPreset: String = "smooth_cubic", // "smooth_cubic", "silky_quart", "minimal_fade", "depth_zoom", "springy"
+    val lastSwipeDirection: SwipeDirection = SwipeDirection.LEFT,
+    val zenModeEndTimeMillis: Long = 0L,
+    val zenModeAllowedApps: List<String> = emptyList(),
     val selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
     val autoLaunchSingleAllAppsMatch: Boolean = false,
     val enableSplitNotificationSwipe: Boolean = true,
@@ -378,9 +382,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     ?: listOf("music", "phone")
                 val showHomeStickyNote = settingsMap["show_home_sticky_note"] == "true"
                 val homeStickyNoteText = settingsMap["home_sticky_note_text"] ?: ""
-                val stickyNoteStyle = settingsMap["sticky_note_style"] ?: "classy"
+                val stickyNoteStyle = settingsMap["sticky_note_style"] ?: "liquid"
                 val stickyNoteFontPath = settingsMap["sticky_note_font_path"] ?: ""
                 val enableLoopingHomeSwipes = settingsMap["enable_looping_home_swipes"] == "true"
+                val pageTransitionPreset = settingsMap["page_transition_preset"] ?: "smooth_cubic"
+                val zenModeEndTimeMillis = settingsMap["zen_mode_end_time_millis"]?.toLongOrNull() ?: 0L
+                val zenModeAllowedApps = settingsMap["zen_mode_allowed_apps"]
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotBlank() }
+                    ?.take(2)
+                    ?: emptyList()
                 val selectedTelemetryMetrics = settingsMap["selected_telemetry_metrics"]
                     ?.split(",")
                     ?.map { it.trim() }
@@ -474,6 +486,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         stickyNoteStyle = stickyNoteStyle,
                         stickyNoteFontPath = stickyNoteFontPath,
                         enableLoopingHomeSwipes = enableLoopingHomeSwipes,
+                        pageTransitionPreset = pageTransitionPreset,
+                        zenModeEndTimeMillis = zenModeEndTimeMillis,
+                        zenModeAllowedApps = zenModeAllowedApps,
                         selectedTelemetryMetrics = selectedTelemetryMetrics,
                         autoLaunchSingleAllAppsMatch = autoLaunchSingleAllAppsMatch,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
@@ -2212,6 +2227,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      */
     fun handleSwipe(direction: SwipeDirection) {
         val state = _uiState.value
+        _uiState.update { it.copy(lastSwipeDirection = direction) }
         val currentSlotKey = when {
             state.currentScreen == LauncherScreen.ALL_APPS && state.isSearchOnlyMode -> "SEARCH"
             else -> state.currentScreen.name
@@ -2530,6 +2546,42 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setEnableLoopingHomeSwipes(enabled: Boolean) {
         _uiState.update { it.copy(enableLoopingHomeSwipes = enabled) }
         viewModelScope.launch { repository.updateSetting("enable_looping_home_swipes", enabled.toString()) }
+    }
+
+    fun setPageTransitionPreset(preset: String) {
+        _uiState.update { it.copy(pageTransitionPreset = preset) }
+        viewModelScope.launch { repository.updateSetting("page_transition_preset", preset) }
+    }
+
+    fun toggleZenModeAllowedApp(packageName: String) {
+        val current = _uiState.value.zenModeAllowedApps.toMutableList()
+        if (packageName in current) {
+            current.remove(packageName)
+        } else if (current.size < 2) {
+            current.add(packageName)
+        } else {
+            current.removeAt(0)
+            current.add(packageName)
+        }
+        _uiState.update { it.copy(zenModeAllowedApps = current) }
+        viewModelScope.launch { repository.updateSetting("zen_mode_allowed_apps", current.joinToString(",")) }
+    }
+
+    fun startZenMode(durationMinutes: Int) {
+        val mins = durationMinutes.coerceIn(1, 240)
+        val endMs = System.currentTimeMillis() + mins * 60_000L
+        _uiState.update { it.copy(zenModeEndTimeMillis = endMs, currentScreen = LauncherScreen.HOME) }
+        viewModelScope.launch {
+            repository.updateSetting("zen_mode_end_time_millis", endMs.toString())
+        }
+    }
+
+    fun checkZenModeExpiry() {
+        val endMs = _uiState.value.zenModeEndTimeMillis
+        if (endMs > 0L && System.currentTimeMillis() >= endMs) {
+            _uiState.update { it.copy(zenModeEndTimeMillis = 0L) }
+            viewModelScope.launch { repository.updateSetting("zen_mode_end_time_millis", "0") }
+        }
     }
 
     fun toggleTelemetryMetric(metricKey: String) {

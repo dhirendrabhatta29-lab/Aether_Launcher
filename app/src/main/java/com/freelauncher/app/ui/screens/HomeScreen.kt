@@ -868,16 +868,16 @@ fun HomeScreen(
                             .testTag("contextual_greeting_text")
                     )
 
-                    // Phone-Free Today Time Indicator
+                    // Active Screen Time Today Indicator
                     if (state.showTimeAway && state.hasUsagePermission && state.timeAwayStats != null) {
-                        val todayMins = state.timeAwayStats.todayPhoneFreeMinutes
+                        val todayMins = state.timeAwayStats.todayScreenTimeMinutes
                         val hrs = todayMins / 60
                         val mins = todayMins % 60
                         val timeFormatted = if (hrs > 0) "${hrs}h ${mins}m" else "${mins}m"
 
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "$timeFormatted phone-free today",
+                            text = "$timeFormatted screen time today",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Medium,
                                 letterSpacing = 0.5.sp
@@ -1180,27 +1180,78 @@ fun HomeScreen(
                     }
                 } else null
             }
-            val isThemeSticky = state.stickyNoteStyle == "theme"
-            val stickyBg = if (isThemeSticky) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f) else Color(0xFFFFF3B0).copy(alpha = 0.88f)
-            val stickyBorder = if (isThemeSticky) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else Color(0xFFE0C568).copy(alpha = 0.7f)
-            val stickyHeaderColor = if (isThemeSticky) MaterialTheme.colorScheme.primary else Color(0xFF5D4700)
-            val stickyTextColor = if (isThemeSticky) MaterialTheme.colorScheme.onSurface else Color(0xFF2A2100)
-            val stickyHintColor = if (isThemeSticky) MaterialTheme.colorScheme.secondary else Color(0xFF6B5A20)
+            val style = state.stickyNoteStyle
+            val isClassy = style == "classy"
+            val stickyModifierBg = when (style) {
+                "classy" -> Modifier
+                    .background(Color(0xFFFFF3B0).copy(alpha = 0.88f), RoundedCornerShape(18.dp))
+                    .border(1.dp, Color(0xFFE0C568).copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                "solid" -> Modifier
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.90f), RoundedCornerShape(18.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+                "material3", "theme" -> Modifier
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f), RoundedCornerShape(18.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                "blur" -> Modifier
+                    .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    .border(0.9.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(18.dp))
+                "frosted" -> Modifier
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.44f), RoundedCornerShape(18.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
+                else -> Modifier // "liquid" matching exact Home Clock Liquid Glass
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.26f),
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                                Color.White.copy(alpha = 0.10f)
+                            )
+                        ),
+                        RoundedCornerShape(18.dp)
+                    )
+                    .border(
+                        1.2.dp,
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.60f),
+                                Color.White.copy(alpha = 0.12f),
+                                Color.White.copy(alpha = 0.38f)
+                            )
+                        ),
+                        RoundedCornerShape(18.dp)
+                    )
+            }
+            val stickyHeaderColor = when (style) {
+                "classy" -> Color(0xFF5D4700)
+                "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer
+                "solid" -> MaterialTheme.colorScheme.primary
+                else -> Color.White.copy(alpha = 0.85f)
+            }
+            val stickyTextColor = when (style) {
+                "classy" -> Color(0xFF2A2100)
+                "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer
+                "solid" -> MaterialTheme.colorScheme.onSurface
+                else -> Color.White.copy(alpha = 0.96f)
+            }
+            val stickyHintColor = when (style) {
+                "classy" -> Color(0xFF6B5A20)
+                "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                "solid" -> MaterialTheme.colorScheme.secondary
+                else -> Color.White.copy(alpha = 0.65f)
+            }
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = stickyBg,
-                border = androidx.compose.foundation.BorderStroke(1.dp, stickyBorder),
-                shadowElevation = 4.dp,
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
                     .padding(end = 16.dp, top = 12.dp)
-                    .widthIn(min = 136.dp, max = 188.dp)
+                    .widthIn(min = 138.dp, max = 192.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .then(stickyModifierBg)
                     .clickable { if (!isEditingSticky) isEditingSticky = true }
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
@@ -1223,14 +1274,14 @@ fun HomeScreen(
                                     text = "✓",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isThemeSticky) MaterialTheme.colorScheme.primary else Color(0xFF2E7D32),
+                                    color = if (isClassy) Color(0xFF2E7D32) else Color(0xFF81C784),
                                     modifier = Modifier.clickable { saveAndCloseSticky() }
                                 )
                                 Text(
                                     text = "✕",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isThemeSticky) MaterialTheme.colorScheme.error else Color(0xFFB71C1C),
+                                    color = if (isClassy) Color(0xFFB71C1C) else Color(0xFFFF8A80),
                                     modifier = Modifier.clickable {
                                         stickyDraft = ""
                                         onUpdateStickyNote("")

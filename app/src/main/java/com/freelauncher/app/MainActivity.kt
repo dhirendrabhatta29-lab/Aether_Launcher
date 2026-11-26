@@ -409,17 +409,17 @@ class MainActivity : FragmentActivity() {
             val targetBlurPx = (baseBlurPx * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
             val composeWallpaperBlurDp by androidx.compose.animation.core.animateDpAsState(
                 targetValue = if (targetBlurPx > 0) (targetBlurPx / 2.6f).dp else 0.dp,
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = 0.85f,
-                    stiffness = 340f
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 260,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
                 ),
                 label = "wallpaper_live_blur"
             )
             val blurredOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (shouldBlurBackground) 1f else 0f,
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = 0.88f,
-                    stiffness = 320f
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 240,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
                 ),
                 label = "blurred_overlay_alpha"
             )
@@ -464,9 +464,9 @@ class MainActivity : FragmentActivity() {
             val targetWallpaperZoom = if (state.enableWallpaperZoom && (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME)) 0.55f else 0f
             val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetWallpaperZoom,
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = 0.82f,
-                    stiffness = 320f
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 280,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
                 ),
                 label = "live_wallpaper_zoom"
             )
@@ -689,67 +689,101 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                         transitionSpec = {
-                            // Balanced Material 3 Expressive / Pixel Spring Physics (springy & bouncy, not too slow or snappy)
-                            val animSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
-                                dampingRatio = 0.78f,
-                                stiffness = 360f
-                            )
-                            val scaleSpec = androidx.compose.animation.core.spring<Float>(
-                                dampingRatio = 0.80f,
-                                stiffness = 360f
-                            )
-                            val fadeSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
-
-                            val zoomIn = if (state.enableWallpaperZoom) scaleIn(scaleSpec, initialScale = 0.94f) else EnterTransition.None
-                            val zoomOut = if (state.enableWallpaperZoom) scaleOut(scaleSpec, targetScale = 0.94f) else ExitTransition.None
-
-                            fun slotFor(screen: LauncherScreen): String? {
-                                val name = screen.name
-                                return when {
-                                    state.leftPage == name || (screen == LauncherScreen.ALL_APPS && state.leftPage == "SEARCH") -> "LEFT"
-                                    state.rightPage == name || (screen == LauncherScreen.ALL_APPS && state.rightPage == "SEARCH") -> "RIGHT"
-                                    state.topPage == name || (screen == LauncherScreen.ALL_APPS && state.topPage == "SEARCH") -> "TOP"
-                                    state.bottomPage == name || (screen == LauncherScreen.ALL_APPS && state.bottomPage == "SEARCH") -> "BOTTOM"
-                                    else -> null
-                                }
+                            // User-selectable transitions prioritizing silky non-bouncy curves by default
+                            val offsetAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> = when (state.pageTransitionPreset) {
+                                "springy" -> androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 360f)
+                                "silky_quart" -> tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 1.0f, 0.5f, 1.0f))
+                                "minimal_fade" -> tween(230, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f))
+                                "depth_zoom" -> tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
+                                else -> tween(290, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)) // "smooth_cubic"
                             }
+                            val floatAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> = when (state.pageTransitionPreset) {
+                                "springy" -> androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 360f)
+                                "silky_quart" -> tween(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 1.0f, 0.5f, 1.0f))
+                                "minimal_fade" -> tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f))
+                                "depth_zoom" -> tween(290, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
+                                else -> tween(270, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
+                            }
+                            val fadeSpec = tween<Float>(durationMillis = 220, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
 
-                            val targetSlot = if (targetState == LauncherScreen.HOME) null else slotFor(targetState)
-                            val initialSlot = if (initialState == LauncherScreen.HOME) null else slotFor(initialState)
+                            val initialScaleFactor = if (state.pageTransitionPreset == "depth_zoom") 0.88f else 0.96f
+                            val zoomIn = if (state.enableWallpaperZoom || state.pageTransitionPreset == "depth_zoom") {
+                                scaleIn(floatAnimSpec, initialScale = initialScaleFactor)
+                            } else EnterTransition.None
+                            val zoomOut = if (state.enableWallpaperZoom || state.pageTransitionPreset == "depth_zoom") {
+                                scaleOut(floatAnimSpec, targetScale = initialScaleFactor)
+                            } else ExitTransition.None
 
+                            val slideFactor = if (state.pageTransitionPreset == "minimal_fade") 4 else 1
+
+                            // Follow actual physical swipe direction (fixes looping wrap animation coming from the wrong side!)
                             when {
-                                targetState == LauncherScreen.PAGE_3 ->
-                                    (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec) + zoomOut)
-                                initialState == LauncherScreen.PAGE_3 ->
-                                    (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
-                                targetSlot == "LEFT" ->
-                                    (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
-                                initialSlot == "LEFT" ->
-                                    (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec) + zoomOut)
-                                targetSlot == "RIGHT" ->
-                                    (slideInHorizontally(animSpec) { it } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutHorizontally(animSpec) { -it } + fadeOut(fadeSpec) + zoomOut)
-                                initialSlot == "RIGHT" ->
-                                    (slideInHorizontally(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutHorizontally(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
-                                targetSlot == "TOP" ->
-                                    (slideInVertically(animSpec) { -it } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutVertically(animSpec) { it / 3 } + fadeOut(fadeSpec) + zoomOut)
-                                initialSlot == "TOP" ->
-                                    (slideInVertically(animSpec) { it / 3 } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutVertically(animSpec) { -it } + fadeOut(fadeSpec) + zoomOut)
-                                targetSlot == "BOTTOM" ->
-                                    (slideInVertically(animSpec) { it } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutVertically(animSpec) { -it / 3 } + fadeOut(fadeSpec) + zoomOut)
-                                initialSlot == "BOTTOM" ->
-                                    (slideInVertically(animSpec) { -it / 3 } + fadeIn(fadeSpec) + zoomIn)
-                                        .togetherWith(slideOutVertically(animSpec) { it } + fadeOut(fadeSpec) + zoomOut)
-                                else ->
-                                    (fadeIn(fadeSpec) + zoomIn).togetherWith(fadeOut(fadeSpec) + zoomOut)
+                                targetState != LauncherScreen.HOME && initialState != LauncherScreen.HOME -> {
+                                    when (state.lastSwipeDirection) {
+                                        com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT ->
+                                            (slideInHorizontally(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT ->
+                                            (slideInHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        com.freelauncher.app.ui.viewmodel.SwipeDirection.UP ->
+                                            (slideInVertically(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutVertically(offsetAnimSpec) { -it / 3 } + fadeOut(fadeSpec) + zoomOut)
+                                        com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN ->
+                                            (slideInVertically(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutVertically(offsetAnimSpec) { it / 3 } + fadeOut(fadeSpec) + zoomOut)
+                                    }
+                                }
+                                else -> {
+                                    fun slotFor(screen: LauncherScreen): String? {
+                                        val name = screen.name
+                                        return when {
+                                            state.leftPage == name || (screen == LauncherScreen.ALL_APPS && state.leftPage == "SEARCH") -> "LEFT"
+                                            state.rightPage == name || (screen == LauncherScreen.ALL_APPS && state.rightPage == "SEARCH") -> "RIGHT"
+                                            state.topPage == name || (screen == LauncherScreen.ALL_APPS && state.topPage == "SEARCH") -> "TOP"
+                                            state.bottomPage == name || (screen == LauncherScreen.ALL_APPS && state.bottomPage == "SEARCH") -> "BOTTOM"
+                                            else -> null
+                                        }
+                                    }
+
+                                    val targetSlot = if (targetState == LauncherScreen.HOME) null else slotFor(targetState)
+                                    val initialSlot = if (initialState == LauncherScreen.HOME) null else slotFor(initialState)
+
+                                    when {
+                                        targetState == LauncherScreen.PAGE_3 ->
+                                            (slideInHorizontally(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        initialState == LauncherScreen.PAGE_3 ->
+                                            (slideInHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        targetSlot == "LEFT" ->
+                                            (slideInHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        initialSlot == "LEFT" ->
+                                            (slideInHorizontally(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        targetSlot == "RIGHT" ->
+                                            (slideInHorizontally(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        initialSlot == "RIGHT" ->
+                                            (slideInHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        targetSlot == "TOP" ->
+                                            (slideInVertically(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutVertically(offsetAnimSpec) { it / 3 } + fadeOut(fadeSpec) + zoomOut)
+                                        initialSlot == "TOP" ->
+                                            (slideInVertically(offsetAnimSpec) { it / 3 } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutVertically(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        targetSlot == "BOTTOM" ->
+                                            (slideInVertically(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutVertically(offsetAnimSpec) { -it / 3 } + fadeOut(fadeSpec) + zoomOut)
+                                        initialSlot == "BOTTOM" ->
+                                            (slideInVertically(offsetAnimSpec) { -it / 3 } + fadeIn(fadeSpec) + zoomIn)
+                                                .togetherWith(slideOutVertically(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
+                                        else ->
+                                            (fadeIn(fadeSpec) + zoomIn).togetherWith(fadeOut(fadeSpec) + zoomOut)
+                                    }
+                                }
                             }
                         },
                         label = "screen_navigation_animation",
@@ -859,7 +893,9 @@ class MainActivity : FragmentActivity() {
                                     state = state,
                                     onNavigate = onNavigate,
                                     onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
-                                    onSwipeDirection = { viewModel.handleSwipe(it) }
+                                    onSwipeDirection = { viewModel.handleSwipe(it) },
+                                    onToggleZenAllowedApp = { viewModel.toggleZenModeAllowedApp(it) },
+                                    onStartZenMode = { mins -> viewModel.startZenMode(mins) }
                                 )
                             }
                             LauncherScreen.WIDGETS -> {
@@ -897,7 +933,9 @@ class MainActivity : FragmentActivity() {
                                     state = state,
                                     onNavigate = onNavigate,
                                     onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
-                                    onSwipeDirection = { viewModel.handleSwipe(it) }
+                                    onSwipeDirection = { viewModel.handleSwipe(it) },
+                                    onToggleZenAllowedApp = { viewModel.toggleZenModeAllowedApp(it) },
+                                    onStartZenMode = { mins -> viewModel.startZenMode(mins) }
                                 )
                             }
                         }
@@ -1110,6 +1148,8 @@ class MainActivity : FragmentActivity() {
                             onResetStickyNoteFont = { viewModel.setStickyNoteFontPath("") },
                             enableLoopingHomeSwipes = state.enableLoopingHomeSwipes,
                             onEnableLoopingHomeSwipesToggled = { viewModel.setEnableLoopingHomeSwipes(it) },
+                            pageTransitionPreset = state.pageTransitionPreset,
+                            onPageTransitionPresetChanged = { viewModel.setPageTransitionPreset(it) },
                             selectedTelemetryMetrics = state.selectedTelemetryMetrics,
                             onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
                             autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,
@@ -1295,6 +1335,18 @@ class MainActivity : FragmentActivity() {
                             },
                         ) { viewModel.setCategoryManagerSheetVisible(visible = false) }
                     }
+
+                    // Root-Enforced Fullscreen Zen Mode Lock Overlay
+                    if (state.zenModeEndTimeMillis > System.currentTimeMillis()) {
+                        ZenModeOverlay(
+                            endTimeMillis = state.zenModeEndTimeMillis,
+                            allowedAppPackages = state.zenModeAllowedApps,
+                            installedApps = state.installedApps,
+                            onLaunchApp = onLaunchApp,
+                            onOpenDialer = { viewModel.openDialerApp(context) },
+                            onExpired = { viewModel.checkZenModeExpiry() }
+                        )
+                    }
                 }
             }
         }
@@ -1329,6 +1381,7 @@ class MainActivity : FragmentActivity() {
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
         com.freelauncher.app.ui.util.SystemPanelHelper.pingLsposedBridge(this)
+        viewModel.checkZenModeExpiry()
         viewModel.refreshApps(forceRefresh = true)
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()
