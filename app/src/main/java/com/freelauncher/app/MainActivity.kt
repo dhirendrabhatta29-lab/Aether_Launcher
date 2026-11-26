@@ -410,7 +410,7 @@ class MainActivity : FragmentActivity() {
             val composeWallpaperBlurDp by androidx.compose.animation.core.animateDpAsState(
                 targetValue = if (targetBlurPx > 0) (targetBlurPx / 2.6f).dp else 0.dp,
                 animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 440,
+                    durationMillis = state.animWallpaperDurationMs,
                     easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
                 ),
                 label = "wallpaper_live_blur"
@@ -418,7 +418,7 @@ class MainActivity : FragmentActivity() {
             val blurredOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (shouldBlurBackground) 1f else 0f,
                 animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 420,
+                    durationMillis = state.animWallpaperDurationMs,
                     easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
                 ),
                 label = "blurred_overlay_alpha"
@@ -465,7 +465,7 @@ class MainActivity : FragmentActivity() {
             val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetWallpaperZoom,
                 animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 460,
+                    durationMillis = state.animWallpaperDurationMs,
                     easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
                 ),
                 label = "live_wallpaper_zoom"
@@ -689,100 +689,120 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                         transitionSpec = {
-                            // Ultra-fluid, slower deceleration curves prioritizing silky home-screen swipes
-                            val offsetAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> = when (state.pageTransitionPreset) {
-                                "springy" -> androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 170f)
-                                "silky_quart" -> tween(460, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
-                                "minimal_fade" -> tween(440, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f))
-                                "depth_zoom" -> tween(520, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f))
-                                else -> tween(500, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)) // "smooth_cubic" (ExpoOut)
+                            val easingCurve = when (state.pageTransitionPreset) {
+                                "silky_quart" -> androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+                                "linear_glide" -> androidx.compose.animation.core.LinearOutSlowInEasing
+                                "minimal_fade" -> androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
+                                else -> androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f) // "smooth_cubic" / "depth_zoom"
                             }
-                            val floatAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> = when (state.pageTransitionPreset) {
-                                "springy" -> androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 170f)
-                                "silky_quart" -> tween(440, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
-                                "minimal_fade" -> tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f))
-                                "depth_zoom" -> tween(500, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f))
-                                else -> tween(480, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f))
-                            }
-                            val fadeSpec = tween<Float>(durationMillis = 380, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f))
 
-                            val initialScaleFactor = if (state.pageTransitionPreset == "depth_zoom") 0.91f else 0.97f
-                            val zoomIn = if (state.enableWallpaperZoom || state.pageTransitionPreset == "depth_zoom") {
-                                scaleIn(floatAnimSpec, initialScale = initialScaleFactor)
+                            val offsetAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> =
+                                if (state.animUseSpringPhysics) {
+                                    androidx.compose.animation.core.spring(
+                                        dampingRatio = state.animSpringDamping,
+                                        stiffness = state.animSpringStiffness
+                                    )
+                                } else {
+                                    tween(durationMillis = state.animSlideDurationMs, easing = easingCurve)
+                                }
+
+                            val floatAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
+                                if (state.animUseSpringPhysics) {
+                                    androidx.compose.animation.core.spring(
+                                        dampingRatio = state.animSpringDamping,
+                                        stiffness = state.animSpringStiffness
+                                    )
+                                } else {
+                                    tween(durationMillis = state.animSlideDurationMs, easing = easingCurve)
+                                }
+
+                            val fadeInPart: EnterTransition = if (state.animFadeEnabled) {
+                                fadeIn(tween(durationMillis = state.animFadeDurationMs, easing = easingCurve))
                             } else EnterTransition.None
-                            val zoomOut = if (state.enableWallpaperZoom || state.pageTransitionPreset == "depth_zoom") {
-                                scaleOut(floatAnimSpec, targetScale = initialScaleFactor)
+                            val fadeOutPart: ExitTransition = if (state.animFadeEnabled) {
+                                fadeOut(tween(durationMillis = state.animFadeDurationMs, easing = easingCurve))
                             } else ExitTransition.None
 
-                            val slideFactor = if (state.pageTransitionPreset == "minimal_fade") 4 else 1
+                            val zoomIn: EnterTransition = if (state.animScaleEnabled) {
+                                scaleIn(floatAnimSpec, initialScale = state.animScaleFactor)
+                            } else EnterTransition.None
+                            val zoomOut: ExitTransition = if (state.animScaleEnabled) {
+                                scaleOut(floatAnimSpec, targetScale = state.animScaleFactor)
+                            } else ExitTransition.None
 
-                            // Follow actual physical swipe direction (fixes looping wrap animation coming from the wrong side!)
-                            when {
-                                targetState != LauncherScreen.HOME && initialState != LauncherScreen.HOME -> {
-                                    when (state.lastSwipeDirection) {
-                                        com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT ->
-                                            (slideInHorizontally(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT ->
-                                            (slideInHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        com.freelauncher.app.ui.viewmodel.SwipeDirection.UP ->
-                                            (slideInVertically(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutVertically(offsetAnimSpec) { -it / 3 } + fadeOut(fadeSpec) + zoomOut)
-                                        com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN ->
-                                            (slideInVertically(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutVertically(offsetAnimSpec) { it / 3 } + fadeOut(fadeSpec) + zoomOut)
+                            val slideFrac = state.animSlideDistanceFraction.coerceIn(0.15f, 1.0f)
+                            fun dist(full: Int): Int = (full * slideFrac).toInt()
+
+                            fun directionalHorizontal(enterFromRight: Boolean): ContentTransform {
+                                val slideIn = if (state.animSlideEnabled) {
+                                    slideInHorizontally(offsetAnimSpec) { if (enterFromRight) dist(it) else -dist(it) }
+                                } else EnterTransition.None
+                                val slideOut = if (state.animSlideEnabled) {
+                                    slideOutHorizontally(offsetAnimSpec) { if (enterFromRight) -dist(it) else dist(it) }
+                                } else ExitTransition.None
+                                return (slideIn + fadeInPart + zoomIn).togetherWith(slideOut + fadeOutPart + zoomOut)
+                            }
+
+                            fun directionalVertical(enterFromBottom: Boolean): ContentTransform {
+                                val slideIn = if (state.animSlideEnabled) {
+                                    slideInVertically(offsetAnimSpec) { if (enterFromBottom) dist(it) else -dist(it) }
+                                } else EnterTransition.None
+                                val slideOut = if (state.animSlideEnabled) {
+                                    slideOutVertically(offsetAnimSpec) { if (enterFromBottom) -dist(it) / 3 else dist(it) / 3 }
+                                } else ExitTransition.None
+                                return (slideIn + fadeInPart + zoomIn).togetherWith(slideOut + fadeOutPart + zoomOut)
+                            }
+
+                            // Uniform Swipe-to-Home Animation override when enabled (identical return animation from ANY screen)
+                            if (state.uniformSwipeToHomeAnim && targetState == LauncherScreen.HOME && initialState != LauncherScreen.HOME) {
+                                when (state.uniformHomeAnimStyle) {
+                                    "slide_up" -> (slideInVertically(offsetAnimSpec) { dist(it) } + fadeInPart + zoomIn)
+                                        .togetherWith(slideOutVertically(offsetAnimSpec) { -dist(it) } + fadeOutPart + zoomOut)
+                                    "slide_down" -> (slideInVertically(offsetAnimSpec) { -dist(it) } + fadeInPart + zoomIn)
+                                        .togetherWith(slideOutVertically(offsetAnimSpec) { dist(it) } + fadeOutPart + zoomOut)
+                                    "crossfade" -> fadeIn(tween(state.animFadeDurationMs, easing = easingCurve))
+                                        .togetherWith(fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)))
+                                    else -> (fadeIn(tween(state.animFadeDurationMs, easing = easingCurve)) +
+                                        scaleIn(floatAnimSpec, initialScale = state.animScaleFactor.coerceAtMost(0.94f)))
+                                        .togetherWith(
+                                            fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)) +
+                                                scaleOut(floatAnimSpec, targetScale = 1.05f)
+                                        )
+                                }
+                            } else if (targetState != LauncherScreen.HOME && initialState != LauncherScreen.HOME) {
+                                when (state.lastSwipeDirection) {
+                                    com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT -> directionalHorizontal(enterFromRight = true)
+                                    com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT -> directionalHorizontal(enterFromRight = false)
+                                    com.freelauncher.app.ui.viewmodel.SwipeDirection.UP -> directionalVertical(enterFromBottom = true)
+                                    com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN -> directionalVertical(enterFromBottom = false)
+                                }
+                            } else {
+                                fun slotFor(screen: LauncherScreen): String? {
+                                    val name = screen.name
+                                    return when {
+                                        state.leftPage == name || (screen == LauncherScreen.ALL_APPS && state.leftPage == "SEARCH") -> "LEFT"
+                                        state.rightPage == name || (screen == LauncherScreen.ALL_APPS && state.rightPage == "SEARCH") -> "RIGHT"
+                                        state.topPage == name || (screen == LauncherScreen.ALL_APPS && state.topPage == "SEARCH") -> "TOP"
+                                        state.bottomPage == name || (screen == LauncherScreen.ALL_APPS && state.bottomPage == "SEARCH") -> "BOTTOM"
+                                        else -> null
                                     }
                                 }
-                                else -> {
-                                    fun slotFor(screen: LauncherScreen): String? {
-                                        val name = screen.name
-                                        return when {
-                                            state.leftPage == name || (screen == LauncherScreen.ALL_APPS && state.leftPage == "SEARCH") -> "LEFT"
-                                            state.rightPage == name || (screen == LauncherScreen.ALL_APPS && state.rightPage == "SEARCH") -> "RIGHT"
-                                            state.topPage == name || (screen == LauncherScreen.ALL_APPS && state.topPage == "SEARCH") -> "TOP"
-                                            state.bottomPage == name || (screen == LauncherScreen.ALL_APPS && state.bottomPage == "SEARCH") -> "BOTTOM"
-                                            else -> null
-                                        }
-                                    }
 
-                                    val targetSlot = if (targetState == LauncherScreen.HOME) null else slotFor(targetState)
-                                    val initialSlot = if (initialState == LauncherScreen.HOME) null else slotFor(initialState)
+                                val targetSlot = if (targetState == LauncherScreen.HOME) null else slotFor(targetState)
+                                val initialSlot = if (initialState == LauncherScreen.HOME) null else slotFor(initialState)
 
-                                    when {
-                                        targetState == LauncherScreen.PAGE_3 ->
-                                            (slideInHorizontally(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        initialState == LauncherScreen.PAGE_3 ->
-                                            (slideInHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        targetSlot == "LEFT" ->
-                                            (slideInHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        initialSlot == "LEFT" ->
-                                            (slideInHorizontally(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        targetSlot == "RIGHT" ->
-                                            (slideInHorizontally(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        initialSlot == "RIGHT" ->
-                                            (slideInHorizontally(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutHorizontally(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        targetSlot == "TOP" ->
-                                            (slideInVertically(offsetAnimSpec) { -it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutVertically(offsetAnimSpec) { it / 3 } + fadeOut(fadeSpec) + zoomOut)
-                                        initialSlot == "TOP" ->
-                                            (slideInVertically(offsetAnimSpec) { it / 3 } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutVertically(offsetAnimSpec) { -it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        targetSlot == "BOTTOM" ->
-                                            (slideInVertically(offsetAnimSpec) { it / slideFactor } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutVertically(offsetAnimSpec) { -it / 3 } + fadeOut(fadeSpec) + zoomOut)
-                                        initialSlot == "BOTTOM" ->
-                                            (slideInVertically(offsetAnimSpec) { -it / 3 } + fadeIn(fadeSpec) + zoomIn)
-                                                .togetherWith(slideOutVertically(offsetAnimSpec) { it / slideFactor } + fadeOut(fadeSpec) + zoomOut)
-                                        else ->
-                                            (fadeIn(fadeSpec) + zoomIn).togetherWith(fadeOut(fadeSpec) + zoomOut)
-                                    }
+                                when {
+                                    targetState == LauncherScreen.PAGE_3 -> directionalHorizontal(enterFromRight = true)
+                                    initialState == LauncherScreen.PAGE_3 -> directionalHorizontal(enterFromRight = false)
+                                    targetSlot == "LEFT" -> directionalHorizontal(enterFromRight = false)
+                                    initialSlot == "LEFT" -> directionalHorizontal(enterFromRight = true)
+                                    targetSlot == "RIGHT" -> directionalHorizontal(enterFromRight = true)
+                                    initialSlot == "RIGHT" -> directionalHorizontal(enterFromRight = false)
+                                    targetSlot == "TOP" -> directionalVertical(enterFromBottom = false)
+                                    initialSlot == "TOP" -> directionalVertical(enterFromBottom = true)
+                                    targetSlot == "BOTTOM" -> directionalVertical(enterFromBottom = true)
+                                    initialSlot == "BOTTOM" -> directionalVertical(enterFromBottom = false)
+                                    else -> (fadeInPart + zoomIn).togetherWith(fadeOutPart + zoomOut)
                                 }
                             }
                         },
@@ -1146,6 +1166,32 @@ class MainActivity : FragmentActivity() {
                             onEnableLoopingHomeSwipesToggled = { viewModel.setEnableLoopingHomeSwipes(it) },
                             pageTransitionPreset = state.pageTransitionPreset,
                             onPageTransitionPresetChanged = { viewModel.setPageTransitionPreset(it) },
+                            animSlideEnabled = state.animSlideEnabled,
+                            onAnimSlideEnabledToggled = { viewModel.setAnimSlideEnabled(it) },
+                            animSlideDurationMs = state.animSlideDurationMs,
+                            onAnimSlideDurationMsChanged = { viewModel.setAnimSlideDurationMs(it) },
+                            animSlideDistanceFraction = state.animSlideDistanceFraction,
+                            onAnimSlideDistanceFractionChanged = { viewModel.setAnimSlideDistanceFraction(it) },
+                            animFadeEnabled = state.animFadeEnabled,
+                            onAnimFadeEnabledToggled = { viewModel.setAnimFadeEnabled(it) },
+                            animFadeDurationMs = state.animFadeDurationMs,
+                            onAnimFadeDurationMsChanged = { viewModel.setAnimFadeDurationMs(it) },
+                            animScaleEnabled = state.animScaleEnabled,
+                            onAnimScaleEnabledToggled = { viewModel.setAnimScaleEnabled(it) },
+                            animScaleFactor = state.animScaleFactor,
+                            onAnimScaleFactorChanged = { viewModel.setAnimScaleFactor(it) },
+                            animUseSpringPhysics = state.animUseSpringPhysics,
+                            onAnimUseSpringPhysicsToggled = { viewModel.setAnimUseSpringPhysics(it) },
+                            animSpringDamping = state.animSpringDamping,
+                            onAnimSpringDampingChanged = { viewModel.setAnimSpringDamping(it) },
+                            animSpringStiffness = state.animSpringStiffness,
+                            onAnimSpringStiffnessChanged = { viewModel.setAnimSpringStiffness(it) },
+                            animWallpaperDurationMs = state.animWallpaperDurationMs,
+                            onAnimWallpaperDurationMsChanged = { viewModel.setAnimWallpaperDurationMs(it) },
+                            uniformSwipeToHomeAnim = state.uniformSwipeToHomeAnim,
+                            onUniformSwipeToHomeAnimToggled = { viewModel.setUniformSwipeToHomeAnim(it) },
+                            uniformHomeAnimStyle = state.uniformHomeAnimStyle,
+                            onUniformHomeAnimStyleChanged = { viewModel.setUniformHomeAnimStyle(it) },
                             selectedTelemetryMetrics = state.selectedTelemetryMetrics,
                             onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
                             autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,
