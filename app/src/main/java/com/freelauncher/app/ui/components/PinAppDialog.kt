@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,7 +44,9 @@ fun PinAppDialog(
     onConfirmUnpin: (AppItem) -> Unit,
     onSetCategory: (packageName: String, categoryId: String) -> Unit = { _, _ -> },
     allAppsAlignment: com.freelauncher.app.data.models.AllAppsAlignment = com.freelauncher.app.data.models.AllAppsAlignment.CENTER,
-    onAllAppsAlignmentChanged: (com.freelauncher.app.data.models.AllAppsAlignment) -> Unit = {}
+    onAllAppsAlignmentChanged: (com.freelauncher.app.data.models.AllAppsAlignment) -> Unit = {},
+    isAppLocked: Boolean = false,
+    onToggleAppLocked: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var selectedCategoryId by remember(app) { mutableStateOf(app.categoryId.ifBlank { app.category.name }) }
@@ -400,6 +404,46 @@ fun PinAppDialog(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
                         ) { Text("App Info", fontSize = 11.sp, maxLines = 1) }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    onClick = {
+                        LauncherHaptics.playClick(context)
+                        onToggleAppLocked()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isAppLocked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(
+                                imageVector = if (isAppLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (isAppLocked) "App Locked (PIN / Biometrics)" else "Lock This App",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Switch(
+                            checked = isAppLocked,
+                            onCheckedChange = {
+                                LauncherHaptics.playClick(context)
+                                onToggleAppLocked()
+                            }
+                        )
                     }
                 }
 

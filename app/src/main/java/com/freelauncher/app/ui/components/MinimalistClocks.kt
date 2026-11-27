@@ -61,7 +61,12 @@ enum class ClockStyle(val id: String, val displayName: String) {
     BUBBLY_3D("bubbly_3d", "Bubbly 3D"),
     FLIP("flip", "Flip Split-Flap"),
     TIMELINE("timeline", "Timeline Progress"),
-    ROTATING_WHEELS("rotating_wheels", "Rotating Wheels")
+    ROTATING_WHEELS("rotating_wheels", "Rotating Wheels"),
+    EDITORIAL_SPLIT("editorial_split", "Editorial Split"),
+    ONEUI_STACK("oneui_stack", "OneUI Bold Stack"),
+    ANALOG_MINIMAL("analog_minimal", "Minimalist Analog"),
+    GLASS_PILL("glass_pill", "Liquid Glass Capsule"),
+    SWISS_RAILWAY("swiss_railway", "Swiss Railway")
 }
 
 enum class TimeCardVerticalAlign(val id: String, val displayName: String) {
@@ -110,6 +115,11 @@ fun MinimalistClock(
                 ClockStyle.FLIP -> FlipClock(currentTime)
                 ClockStyle.TIMELINE -> TimelineClock(currentTime)
                 ClockStyle.ROTATING_WHEELS -> RotatingWheelsClock(currentTime)
+                ClockStyle.EDITORIAL_SPLIT -> EditorialSplitClock(currentTime)
+                ClockStyle.ONEUI_STACK -> OneUiBoldStackClock(currentTime)
+                ClockStyle.ANALOG_MINIMAL -> MinimalistAnalogClock(currentTime)
+                ClockStyle.GLASS_PILL -> LiquidGlassCapsuleClock(currentTime)
+                ClockStyle.SWISS_RAILWAY -> SwissRailwayClock(currentTime)
             }
         }
     }
@@ -938,5 +948,258 @@ fun getContextualGreeting(cal: Calendar = Calendar.getInstance()): String {
         in 12..16 -> "Good afternoon"
         in 17..21 -> "Good evening"
         else -> "Stay present"
+    }
+}
+
+@Composable
+fun EditorialSplitClock(time: Date) {
+    val locale = Locale.getDefault()
+    val h = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HOUR, locale)
+    val m = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_MINUTE, locale)
+    val amPm = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_AM_PM, locale)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(horizontal = 8.dp)
+    ) {
+        Text(
+            text = h,
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontFamily = FontFamily.Serif,
+                fontSize = 68.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(26.dp)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Text(
+                text = amPm.uppercase(Locale.ROOT),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.sp
+                ),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Text(
+            text = m,
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = 68.sp,
+                fontWeight = FontWeight.ExtraLight
+            ),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+        )
+    }
+}
+
+@Composable
+fun OneUiBoldStackClock(time: Date) {
+    val locale = Locale.getDefault()
+    val h = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HOUR, locale).padStart(2, '0')
+    val m = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_MINUTE, locale).padStart(2, '0')
+    val sec = DateTimeUtils.format(time, "ss", locale)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy((-14).dp)
+    ) {
+        Text(
+            text = h,
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = 72.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-2).sp
+            ),
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = m,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 72.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-2).sp
+                ),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = sec,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun MinimalistAnalogClock(time: Date) {
+    val cal = remember(time) { Calendar.getInstance().apply { this.time = time } }
+    val hr = cal.get(Calendar.HOUR)
+    val min = cal.get(Calendar.MINUTE)
+    val sec = cal.get(Calendar.SECOND)
+    val ringColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+    val mainColor = MaterialTheme.colorScheme.onBackground
+    val accentColor = MaterialTheme.colorScheme.primary
+
+    androidx.compose.foundation.Canvas(modifier = Modifier.size(168.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension / 2f - 6.dp.toPx()
+        drawCircle(color = ringColor, radius = radius, center = center, style = Stroke(2.dp.toPx()))
+        for (i in 0 until 12) {
+            val ang = Math.toRadians((i * 30 - 90).toDouble())
+            val startR = radius - (if (i % 3 == 0) 11.dp.toPx() else 6.dp.toPx())
+            drawLine(
+                color = if (i % 3 == 0) accentColor else ringColor,
+                start = Offset(center.x + (startR * Math.cos(ang)).toFloat(), center.y + (startR * Math.sin(ang)).toFloat()),
+                end = Offset(center.x + (radius * Math.cos(ang)).toFloat(), center.y + (radius * Math.sin(ang)).toFloat()),
+                strokeWidth = if (i % 3 == 0) 2.5.dp.toPx() else 1.5.dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
+        val hrAng = Math.toRadians(((hr + min / 60.0) * 30.0 - 90.0))
+        val minAng = Math.toRadians(((min + sec / 60.0) * 6.0 - 90.0))
+        val secAng = Math.toRadians((sec * 6.0 - 90.0))
+        drawLine(
+            color = mainColor,
+            start = center,
+            end = Offset(center.x + (radius * 0.50f * Math.cos(hrAng)).toFloat(), center.y + (radius * 0.50f * Math.sin(hrAng)).toFloat()),
+            strokeWidth = 4.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawLine(
+            color = mainColor,
+            start = center,
+            end = Offset(center.x + (radius * 0.74f * Math.cos(minAng)).toFloat(), center.y + (radius * 0.74f * Math.sin(minAng)).toFloat()),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawLine(
+            color = accentColor,
+            start = center,
+            end = Offset(center.x + (radius * 0.84f * Math.cos(secAng)).toFloat(), center.y + (radius * 0.84f * Math.sin(secAng)).toFloat()),
+            strokeWidth = 1.4.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawCircle(color = accentColor, radius = 4.dp.toPx(), center = center)
+    }
+}
+
+@Composable
+fun LiquidGlassCapsuleClock(time: Date) {
+    val locale = Locale.getDefault()
+    val t = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HM, locale)
+    val a = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_AM_PM, locale)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(34.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.22f),
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
+                        Color.White.copy(alpha = 0.10f)
+                    )
+                )
+            )
+            .border(
+                1.2.dp,
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.60f),
+                        Color.White.copy(alpha = 0.15f),
+                        Color.White.copy(alpha = 0.42f)
+                    )
+                ),
+                RoundedCornerShape(34.dp)
+            )
+            .padding(horizontal = 28.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = t,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 54.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.sp
+                ),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = a.uppercase(Locale.ROOT),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun SwissRailwayClock(time: Date) {
+    val cal = remember(time) { Calendar.getInstance().apply { this.time = time } }
+    val hr = cal.get(Calendar.HOUR)
+    val min = cal.get(Calendar.MINUTE)
+    val sec = cal.get(Calendar.SECOND)
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val tickSubtle = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)
+
+    androidx.compose.foundation.Canvas(modifier = Modifier.size(168.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension / 2f - 4.dp.toPx()
+        for (i in 0 until 60) {
+            val isHour = i % 5 == 0
+            val ang = Math.toRadians((i * 6 - 90).toDouble())
+            val startR = radius - (if (isHour) 14.dp.toPx() else 6.dp.toPx())
+            drawLine(
+                color = if (isHour) onBg else tickSubtle,
+                start = Offset(center.x + (startR * Math.cos(ang)).toFloat(), center.y + (startR * Math.sin(ang)).toFloat()),
+                end = Offset(center.x + (radius * Math.cos(ang)).toFloat(), center.y + (radius * Math.sin(ang)).toFloat()),
+                strokeWidth = if (isHour) 3.2.dp.toPx() else 1.2.dp.toPx()
+            )
+        }
+        val hrAng = Math.toRadians(((hr + min / 60.0) * 30.0 - 90.0))
+        val minAng = Math.toRadians((min * 6.0 - 90.0))
+        val secAng = Math.toRadians((sec * 6.0 - 90.0))
+        drawLine(
+            color = onBg,
+            start = center,
+            end = Offset(center.x + (radius * 0.52f * Math.cos(hrAng)).toFloat(), center.y + (radius * 0.52f * Math.sin(hrAng)).toFloat()),
+            strokeWidth = 5.5.dp.toPx()
+        )
+        drawLine(
+            color = onBg,
+            start = center,
+            end = Offset(center.x + (radius * 0.78f * Math.cos(minAng)).toFloat(), center.y + (radius * 0.78f * Math.sin(minAng)).toFloat()),
+            strokeWidth = 3.8.dp.toPx()
+        )
+        val tipX = center.x + (radius * 0.72f * Math.cos(secAng)).toFloat()
+        val tipY = center.y + (radius * 0.72f * Math.sin(secAng)).toFloat()
+        drawLine(
+            color = Color(0xFFE53935),
+            start = center,
+            end = Offset(tipX, tipY),
+            strokeWidth = 1.8.dp.toPx()
+        )
+        drawCircle(color = Color(0xFFE53935), radius = 5.dp.toPx(), center = Offset(tipX, tipY))
     }
 }

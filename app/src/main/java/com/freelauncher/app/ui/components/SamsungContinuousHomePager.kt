@@ -14,6 +14,7 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import com.freelauncher.app.data.models.AppItem
 import com.freelauncher.app.data.service.IconPackManager
 import com.freelauncher.app.data.service.ScribbleRecognizer
@@ -214,7 +215,37 @@ fun SamsungContinuousHomePager(
             modifier = modifier.fillMaxSize()
         ) { page ->
             val slotKey = ringSlots[Math.floorMod(page, slotCount)]
-            when (slotToScreen(slotKey)) {
+            val pageScreen = slotToScreen(slotKey)
+            val targetMod = Math.floorMod(pagerState.targetPage, slotCount)
+            val targetScreen = slotToScreen(ringSlots[targetMod])
+            val uniformModifier = if (state.uniformSwipeToHomeAnim && pagerState.currentPageOffsetFraction != 0f && targetScreen == LauncherScreen.HOME) {
+                val frac = abs(pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                val progress = if (pageScreen == LauncherScreen.HOME) (1f - frac) else frac
+                Modifier.graphicsLayer {
+                    when (state.uniformHomeAnimStyle) {
+                        "slide_up" -> {
+                            translationY = if (pageScreen == LauncherScreen.HOME) size.height * (1f - progress) * 0.25f else -size.height * progress * 0.25f
+                            alpha = if (pageScreen == LauncherScreen.HOME) progress else 1f - progress
+                        }
+                        "slide_down" -> {
+                            translationY = if (pageScreen == LauncherScreen.HOME) -size.height * (1f - progress) * 0.25f else size.height * progress * 0.25f
+                            alpha = if (pageScreen == LauncherScreen.HOME) progress else 1f - progress
+                        }
+                        "crossfade" -> {
+                            alpha = if (pageScreen == LauncherScreen.HOME) progress else 1f - progress
+                        }
+                        else -> { // "fade_zoom"
+                            val s = if (pageScreen == LauncherScreen.HOME) 0.90f + 0.10f * progress else 1f + 0.05f * progress
+                            scaleX = s
+                            scaleY = s
+                            alpha = if (pageScreen == LauncherScreen.HOME) progress else 1f - progress
+                        }
+                    }
+                }
+            } else Modifier
+
+            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize().then(uniformModifier)) {
+            when (pageScreen) {
                 LauncherScreen.HOME -> {
                     HomeScreen(
                         state = state,
@@ -339,6 +370,7 @@ fun SamsungContinuousHomePager(
                     )
                 }
                 else -> {}
+            }
             }
         }
     }

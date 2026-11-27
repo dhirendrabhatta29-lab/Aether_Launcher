@@ -91,16 +91,16 @@ class ScribbleSearchTest {
 
     @Test
     fun testBackspaceGesture_ShortensQuery() {
-        var query = "ABC"
+        var query = "AQZ"
         query = query.dropLast(1)
-        assertEquals("AB", query)
+        assertEquals("AQ", query)
 
-        val resultsAB = InstalledAppMatcher.matchAppsWithHighlight(
+        val resultsAQ = InstalledAppMatcher.matchAppsWithHighlight(
             installedApps = sampleApps,
             query = query,
             isScribbleSearch = true
         )
-        assertTrue(resultsAB.isEmpty()) // No app starting with AB in sampleApps
+        assertTrue(resultsAQ.isEmpty()) // No app matching AQ in sampleApps
 
         val queryA = query.dropLast(1)
         assertEquals("A", queryA)

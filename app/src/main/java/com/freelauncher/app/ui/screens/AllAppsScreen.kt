@@ -77,20 +77,58 @@ fun AllAppsScreen(
     onExitSearchOnlyMode: () -> Unit = {},
     onOpenCategoryManager: () -> Unit = {}
 ) {
-    NeoMinimalAppDrawer(
-        state = state,
-        onLaunchApp = onLaunchApp,
-        onLongPressApp = onLongPressApp,
-        onNavigate = onNavigate,
-        onSearchQueryChange = onSearchQueryChange,
-        modifier = modifier,
-        iconPackManager = iconPackManager,
-        onRequestFinderPermissions = onRequestFinderPermissions,
-        onRequestRootAccess = onRequestRootAccess,
-        onOpenSettings = onOpenSettings,
-        onExitSearchOnlyMode = onExitSearchOnlyMode,
-        onOpenCategoryManager = onOpenCategoryManager
-    )
+    when (state.appDrawerStyle) {
+        com.freelauncher.app.data.models.AppDrawerStyle.IOS_LIBRARY -> IosAppLibraryDrawer(
+            state = state,
+            onLaunchApp = onLaunchApp,
+            onLongPressApp = onLongPressApp,
+            onNavigate = onNavigate,
+            onSearchQueryChange = onSearchQueryChange,
+            onOpenSettings = onOpenSettings,
+            iconPackManager = iconPackManager,
+            modifier = modifier
+        )
+        com.freelauncher.app.data.models.AppDrawerStyle.PIXEL_DRAWER -> PixelAppDrawer(
+            state = state,
+            onLaunchApp = onLaunchApp,
+            onLongPressApp = onLongPressApp,
+            onNavigate = onNavigate,
+            onSearchQueryChange = onSearchQueryChange,
+            onOpenSettings = onOpenSettings,
+            iconPackManager = iconPackManager,
+            modifier = modifier
+        )
+        com.freelauncher.app.data.models.AppDrawerStyle.CLASSIC -> NeoMinimalAppDrawer(
+            state = state,
+            onLaunchApp = onLaunchApp,
+            onLongPressApp = onLongPressApp,
+            onNavigate = onNavigate,
+            onSearchQueryChange = onSearchQueryChange,
+            modifier = modifier,
+            isCompact = true,
+            iconPackManager = iconPackManager,
+            onRequestFinderPermissions = onRequestFinderPermissions,
+            onRequestRootAccess = onRequestRootAccess,
+            onOpenSettings = onOpenSettings,
+            onExitSearchOnlyMode = onExitSearchOnlyMode,
+            onOpenCategoryManager = onOpenCategoryManager
+        )
+        com.freelauncher.app.data.models.AppDrawerStyle.NEO_MINIMAL -> NeoMinimalAppDrawer(
+            state = state,
+            onLaunchApp = onLaunchApp,
+            onLongPressApp = onLongPressApp,
+            onNavigate = onNavigate,
+            onSearchQueryChange = onSearchQueryChange,
+            modifier = modifier,
+            isCompact = false,
+            iconPackManager = iconPackManager,
+            onRequestFinderPermissions = onRequestFinderPermissions,
+            onRequestRootAccess = onRequestRootAccess,
+            onOpenSettings = onOpenSettings,
+            onExitSearchOnlyMode = onExitSearchOnlyMode,
+            onOpenCategoryManager = onOpenCategoryManager
+        )
+    }
 }
 
 

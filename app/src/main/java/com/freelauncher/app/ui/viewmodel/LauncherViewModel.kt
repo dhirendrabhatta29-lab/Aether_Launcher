@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.Settings
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -212,7 +213,10 @@ data class LauncherUiState(
     val cachedGeminiGreeting: String = "",
     val aiWidgets: List<com.freelauncher.app.data.service.AiWidgetSpec> = emptyList(),
     val showAiWidgetCreator: Boolean = false,
-    val isGeneratingAiWidget: Boolean = false
+    val isGeneratingAiWidget: Boolean = false,
+    val lockedAppPackages: Set<String> = emptySet(),
+    val appPendingUnlock: AppItem? = null,
+    val mindfulPauseDurationSec: Int = 5
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -442,18 +446,50 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 val enableSamsungPagerCanvas = if (needsV710Defaults) true else (settingsMap["enable_samsung_pager_canvas"] != "false")
+                val buttonClicks = settingsMap["haptics_button_clicks"] != "false"
+                val appLaunchH = settingsMap["haptics_app_launch"] != "false"
+                val longPressH = settingsMap["haptics_long_press"] != "false"
+                val scrollTicksH = if (needsV710Defaults) true else (settingsMap["haptics_scroll_ticks"] != "false")
+                val swipeDetentH = settingsMap["haptics_swipe_detent"] == "true"
+                val scribbleConfirmH = settingsMap["haptics_scribble_confirm"] != "false"
+                val profileH = settingsMap["haptics_profile"] ?: "crisp"
+                val intensityH = settingsMap["haptics_intensity"]?.toFloatOrNull()?.coerceIn(0.2f, 1.0f) ?: 0.85f
+                val fallbackActions = com.freelauncher.app.ui.util.HapticsConfig.defaultActions(
+                    buttonClicks = buttonClicks,
+                    appLaunch = appLaunchH,
+                    longPress = longPressH,
+                    scrollTicks = scrollTicksH,
+                    swipeDetent = swipeDetentH,
+                    scribbleConfirm = scribbleConfirmH,
+                    defaultProfile = profileH,
+                    defaultIntensity = intensityH
+                )
+                val parsedActions = com.freelauncher.app.ui.util.HapticsConfig.parseActionsJson(
+                    settingsMap["haptics_actions_json"],
+                    fallbackActions
+                )
                 val hapticsConfig = com.freelauncher.app.ui.util.HapticsConfig(
                     masterEnabled = settingsMap["haptics_master_enabled"] != "false",
-                    intensity = settingsMap["haptics_intensity"]?.toFloatOrNull()?.coerceIn(0.2f, 1.0f) ?: 0.85f,
-                    profile = settingsMap["haptics_profile"] ?: "crisp",
-                    buttonClicks = settingsMap["haptics_button_clicks"] != "false",
-                    appLaunch = settingsMap["haptics_app_launch"] != "false",
-                    longPress = settingsMap["haptics_long_press"] != "false",
-                    scrollTicks = if (needsV710Defaults) true else (settingsMap["haptics_scroll_ticks"] != "false"),
-                    swipeDetent = settingsMap["haptics_swipe_detent"] == "true",
-                    scribbleConfirm = settingsMap["haptics_scribble_confirm"] != "false"
+                    intensity = intensityH,
+                    profile = profileH,
+                    buttonClicks = buttonClicks,
+                    appLaunch = appLaunchH,
+                    longPress = longPressH,
+                    scrollTicks = scrollTicksH,
+                    swipeDetent = swipeDetentH,
+                    scribbleConfirm = scribbleConfirmH,
+                    actions = parsedActions
                 )
                 com.freelauncher.app.ui.util.LauncherHaptics.config = hapticsConfig
+                val lockedAppPackages = settingsMap["locked_app_packages"]
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotBlank() }
+                    ?.toSet()
+                    ?: emptySet()
+                val mindfulPauseDurationSec = settingsMap["mindful_pause_duration_sec"]?.toIntOrNull()?.let {
+                    if (it in listOf(5, 10, 15)) it else 5
+                } ?: 5
                 val selectedTelemetryMetrics = settingsMap["selected_telemetry_metrics"]
                     ?.split(",")
                     ?.map { it.trim() }
@@ -569,7 +605,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         notificationSplitRatio = notificationSplitRatio,
                         geminiApiKey = geminiApiKey,
                         cachedGeminiGreeting = cachedGeminiGreeting,
-                        aiWidgets = aiWidgets
+                        aiWidgets = aiWidgets,
+                        lockedAppPackages = lockedAppPackages,
+                        mindfulPauseDurationSec = mindfulPauseDurationSec
                     )
                 }
             }
@@ -915,35 +953,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(pinnedLockFeedbackMessage = "UltraFocus Mode Locked • Triple-tap to exit") }
             return
         }
-        if (_uiState.value.isBiometricLockEnabled) {
-            pendingSearchUnlock = true
-            pendingDisableBiometric = false
-            _uiState.update {
-                it.copy(
-                    finderQuery = "",
-                    finderSearchBundle = FinderGlobalSearchBundle(),
-                    isScribbleSearchMode = false
-                )
-            }
-            if (_uiState.value.lockMethod == "pin") {
-                if (!_uiState.value.hasPinSet) {
-                    _uiState.update { it.copy(showSetPinDialog = true) }
-                } else {
-                    _uiState.update { it.copy(showPinUnlockSheet = true) }
-                }
-            } else {
-                _uiState.update { it.copy(pendingBiometricUnlock = true, biometricAuthTrigger = it.biometricAuthTrigger + 1) }
-            }
-        } else {
-            _uiState.update {
-                it.copy(
-                    isSearchOnlyMode = false,
-                    isScribbleSearchMode = false,
-                    finderQuery = "",
-                    finderSearchBundle = FinderGlobalSearchBundle(),
-                    currentScreen = LauncherScreen.FINDER,
-                )
-            }
+        _uiState.update {
+            it.copy(
+                isSearchOnlyMode = false,
+                isScribbleSearchMode = false,
+                finderQuery = "",
+                finderSearchBundle = FinderGlobalSearchBundle(),
+                currentScreen = LauncherScreen.FINDER,
+            )
         }
     }
 
@@ -952,31 +969,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(pinnedLockFeedbackMessage = "UltraFocus Mode Locked • Triple-tap to exit") }
             return
         }
-        if (_uiState.value.isBiometricLockEnabled) {
-            pendingSearchUnlock = true
-            pendingDisableBiometric = false
-            _uiState.update { it.copy(finderQuery = query, isScribbleSearchMode = true) }
-            if (_uiState.value.lockMethod == "pin") {
-                if (!_uiState.value.hasPinSet) {
-                    _uiState.update { it.copy(showSetPinDialog = true) }
-                } else {
-                    _uiState.update { it.copy(showPinUnlockSheet = true) }
-                }
-            } else {
-                _uiState.update { it.copy(pendingBiometricUnlock = true, biometricAuthTrigger = it.biometricAuthTrigger + 1) }
-            }
-        } else {
-            _uiState.update {
-                it.copy(
-                    isSearchOnlyMode = false,
-                    isScribbleSearchMode = true,
-                    finderQuery = query,
-                    currentScreen = LauncherScreen.FINDER,
-                )
-            }
-            if (query.isNotBlank()) {
-                setFinderQuery(query)
-            }
+        _uiState.update {
+            it.copy(
+                isSearchOnlyMode = false,
+                isScribbleSearchMode = true,
+                finderQuery = query,
+                currentScreen = LauncherScreen.FINDER,
+            )
+        }
+        if (query.isNotBlank()) {
+            setFinderQuery(query)
         }
     }
 
@@ -1066,11 +1068,52 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun launchApp(context: Context, app: AppItem) {
+        if (_uiState.value.isBiometricLockEnabled && app.packageName in _uiState.value.lockedAppPackages) {
+            pendingSearchUnlock = false
+            pendingDisableBiometric = false
+            _uiState.update { it.copy(appPendingUnlock = app) }
+            if (_uiState.value.lockMethod == "pin") {
+                if (!_uiState.value.hasPinSet) {
+                    _uiState.update { it.copy(showSetPinDialog = true) }
+                } else {
+                    _uiState.update { it.copy(showPinUnlockSheet = true) }
+                }
+            } else {
+                _uiState.update { it.copy(pendingBiometricUnlock = true, biometricAuthTrigger = it.biometricAuthTrigger + 1) }
+            }
+            return
+        }
         if (_uiState.value.enableMindfulPause && isDistractingApp(app)) {
             _uiState.update { it.copy(appPendingMindfulPause = app) }
             return
         }
         executeAppLaunch(context, app)
+    }
+
+    fun toggleAppLocked(packageName: String) {
+        val updated = _uiState.value.lockedAppPackages.toMutableSet()
+        if (packageName in updated) updated.remove(packageName) else updated.add(packageName)
+        val shouldEnableMaster = if (updated.isNotEmpty() && !_uiState.value.isBiometricLockEnabled) true else _uiState.value.isBiometricLockEnabled
+        _uiState.update {
+            it.copy(
+                lockedAppPackages = updated,
+                isBiometricLockEnabled = shouldEnableMaster
+            )
+        }
+        viewModelScope.launch {
+            repository.updateSetting("locked_app_packages", updated.joinToString(","))
+            if (shouldEnableMaster) {
+                repository.updateSetting("biometric_lock_enabled", "true")
+            }
+        }
+    }
+
+    fun setMindfulPauseDurationSec(seconds: Int) {
+        val valid = if (seconds in listOf(5, 10, 15)) seconds else 5
+        _uiState.update { it.copy(mindfulPauseDurationSec = valid) }
+        viewModelScope.launch {
+            repository.updateSetting("mindful_pause_duration_sec", valid.toString())
+        }
     }
 
     fun confirmMindfulPause(context: Context) {
@@ -1419,6 +1462,67 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _uiState.update { it.copy(wallpaperId = id) }
             repository.updateSetting("wallpaper_id", id)
+            if (id != "system_wallpaper" && id != "custom_gallery") {
+                withContext(Dispatchers.IO) {
+                    val wp = _uiState.value.customWallpapers.find { it.id == id }
+                        ?: LauncherWallpaper.getById(id)
+                    val bmp = if (wp.drawableResId != null) {
+                        android.graphics.BitmapFactory.decodeResource(getApplication<Application>().resources, wp.drawableResId)
+                    } else {
+                        renderGradientWallpaperBitmap(wp.colors)
+                    }
+                    if (bmp != null) {
+                        applySystemHomeAndLockWallpaper(bmp)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderGradientWallpaperBitmap(colors: List<androidx.compose.ui.graphics.Color>): android.graphics.Bitmap {
+        val width = 1080
+        val height = 2400
+        val bmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        val argbColors = when {
+            colors.size >= 2 -> colors.map { it.toArgb() }.toIntArray()
+            colors.size == 1 -> intArrayOf(colors[0].toArgb(), colors[0].toArgb())
+            else -> intArrayOf(android.graphics.Color.BLACK, android.graphics.Color.BLACK)
+        }
+        val paint = android.graphics.Paint().apply {
+            shader = android.graphics.LinearGradient(
+                0f, 0f, 0f, height.toFloat(),
+                argbColors, null,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        return bmp
+    }
+
+    private suspend fun applySystemHomeAndLockWallpaper(bitmap: android.graphics.Bitmap) {
+        try {
+            val context = getApplication<Application>()
+            val wm = android.app.WallpaperManager.getInstance(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                wm.setBitmap(
+                    bitmap,
+                    null,
+                    true,
+                    android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK
+                )
+            } else {
+                wm.setBitmap(bitmap)
+            }
+            withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(
+                    context,
+                    "Wallpaper set for Home & Lock screen",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        } catch (e: Exception) {
+            com.freelauncher.app.ui.util.SafeCrashlytics.logException(e)
         }
     }
 
@@ -1487,6 +1591,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 val savedPath = destinationFile.absolutePath
+                try {
+                    val bmp = android.graphics.BitmapFactory.decodeFile(savedPath)
+                    if (bmp != null) {
+                        applySystemHomeAndLockWallpaper(bmp)
+                    }
+                } catch (_: Exception) {}
                 withContext(Dispatchers.Main) {
                     _uiState.update {
                         it.copy(
@@ -1636,7 +1746,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         pendingSearchUnlock = false
         pendingDisableBiometric = false
         pendingSwitchLockMethod = null
-        _uiState.update { it.copy(pendingBiometricUnlock = false, showPinUnlockSheet = false) }
+        _uiState.update { it.copy(pendingBiometricUnlock = false, showPinUnlockSheet = false, appPendingUnlock = null) }
     }
 
     fun setOnboardingGuideVisible(visible: Boolean) {
@@ -1677,31 +1787,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun requestAccessToAllApps() {
-        if (_uiState.value.isBiometricLockEnabled) {
-            pendingSearchUnlock = false
-            pendingDisableBiometric = false
-            if (_uiState.value.lockMethod == "pin") {
-                if (!_uiState.value.hasPinSet) {
-                    _uiState.update { it.copy(showSetPinDialog = true) }
-                } else {
-                    _uiState.update { it.copy(showPinUnlockSheet = true) }
-                }
-            } else {
-                _uiState.update { it.copy(pendingBiometricUnlock = true, biometricAuthTrigger = it.biometricAuthTrigger + 1) }
-            }
-        } else {
-            _uiState.update {
-                it.copy(
-                    currentScreen = LauncherScreen.ALL_APPS,
-                    searchQuery = "",
-                    isSearchOnlyMode = false,
-                    isScribbleSearchMode = false
-                )
-            }
+        _uiState.update {
+            it.copy(
+                currentScreen = LauncherScreen.ALL_APPS,
+                searchQuery = "",
+                isSearchOnlyMode = false,
+                isScribbleSearchMode = false
+            )
         }
     }
 
-    fun unlockAllApps() {
+    fun unlockAllApps(context: Context = getApplication()) {
         if (pendingSwitchLockMethod != null) {
             val targetMethod = pendingSwitchLockMethod!!
             pendingSwitchLockMethod = null
@@ -1711,6 +1807,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     pendingBiometricUnlock = false,
                     showPinUnlockSheet = false,
+                    appPendingUnlock = null,
                     lockMethod = targetMethod,
                 )
             }
@@ -1725,37 +1822,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         pendingBiometricUnlock = false,
                         showPinUnlockSheet = false,
+                        appPendingUnlock = null,
                         isBiometricLockEnabled = false,
                     )
                 }
                 repository.updateSetting("biometric_lock_enabled", "false")
             }
         } else {
-            val wasSearchUnlock = pendingSearchUnlock
+            val lockedTargetApp = _uiState.value.appPendingUnlock
             pendingSearchUnlock = false
-            if (wasSearchUnlock) {
-                val pendingQuery = _uiState.value.finderQuery
-                _uiState.update {
-                    it.copy(
-                        pendingBiometricUnlock = false,
-                        showPinUnlockSheet = false,
-                        isSearchOnlyMode = false,
-                        currentScreen = LauncherScreen.FINDER,
-                    )
-                }
-                if (pendingQuery.isNotBlank()) {
-                    setFinderQuery(pendingQuery)
-                }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        pendingBiometricUnlock = false,
-                        showPinUnlockSheet = false,
-                        isSearchOnlyMode = false,
-                        isScribbleSearchMode = false,
-                        searchQuery = "",
-                        currentScreen = LauncherScreen.ALL_APPS,
-                    )
+            _uiState.update {
+                it.copy(
+                    pendingBiometricUnlock = false,
+                    showPinUnlockSheet = false,
+                    appPendingUnlock = null
+                )
+            }
+            if (lockedTargetApp != null) {
+                if (_uiState.value.enableMindfulPause && isDistractingApp(lockedTargetApp)) {
+                    _uiState.update { it.copy(appPendingMindfulPause = lockedTargetApp) }
+                } else {
+                    executeAppLaunch(context, lockedTargetApp)
                 }
             }
         }
@@ -2843,20 +2930,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun updateHapticsConfig(newConfig: com.freelauncher.app.ui.util.HapticsConfig) {
-        val clamped = newConfig.copy(intensity = newConfig.intensity.coerceIn(0.2f, 1.0f))
-        com.freelauncher.app.ui.util.LauncherHaptics.config = clamped
-        _uiState.update { it.copy(hapticsConfig = clamped) }
+        val synced = newConfig.copy(
+            intensity = newConfig.intensity.coerceIn(0.2f, 1.0f),
+            buttonClicks = newConfig.actions["click"]?.enabled ?: newConfig.buttonClicks,
+            appLaunch = newConfig.actions["launch"]?.enabled ?: newConfig.appLaunch,
+            longPress = newConfig.actions["long_press"]?.enabled ?: newConfig.longPress,
+            scrollTicks = newConfig.actions["scroll"]?.enabled ?: newConfig.scrollTicks,
+            swipeDetent = newConfig.actions["swipe"]?.enabled ?: newConfig.swipeDetent,
+            scribbleConfirm = newConfig.actions["scribble"]?.enabled ?: newConfig.scribbleConfirm
+        )
+        com.freelauncher.app.ui.util.LauncherHaptics.config = synced
+        _uiState.update { it.copy(hapticsConfig = synced) }
         viewModelScope.launch {
-            repository.updateSetting("haptics_master_enabled", clamped.masterEnabled.toString())
-            repository.updateSetting("haptics_intensity", clamped.intensity.toString())
-            repository.updateSetting("haptics_profile", clamped.profile)
-            repository.updateSetting("haptics_button_clicks", clamped.buttonClicks.toString())
-            repository.updateSetting("haptics_app_launch", clamped.appLaunch.toString())
-            repository.updateSetting("haptics_long_press", clamped.longPress.toString())
-            repository.updateSetting("haptics_scroll_ticks", clamped.scrollTicks.toString())
-            repository.updateSetting("haptics_swipe_detent", clamped.swipeDetent.toString())
-            repository.updateSetting("haptics_scribble_confirm", clamped.scribbleConfirm.toString())
+            repository.updateSetting("haptics_master_enabled", synced.masterEnabled.toString())
+            repository.updateSetting("haptics_intensity", synced.intensity.toString())
+            repository.updateSetting("haptics_profile", synced.profile)
+            repository.updateSetting("haptics_button_clicks", synced.buttonClicks.toString())
+            repository.updateSetting("haptics_app_launch", synced.appLaunch.toString())
+            repository.updateSetting("haptics_long_press", synced.longPress.toString())
+            repository.updateSetting("haptics_scroll_ticks", synced.scrollTicks.toString())
+            repository.updateSetting("haptics_swipe_detent", synced.swipeDetent.toString())
+            repository.updateSetting("haptics_scribble_confirm", synced.scribbleConfirm.toString())
+            repository.updateSetting("haptics_actions_json", synced.serializeActionsJson())
         }
+    }
+
+    fun resetHapticsToDefaults() {
+        updateHapticsConfig(com.freelauncher.app.ui.util.HapticsConfig())
     }
 
     fun toggleTelemetryMetric(metricKey: String) {

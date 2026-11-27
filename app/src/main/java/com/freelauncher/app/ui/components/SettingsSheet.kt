@@ -71,7 +71,6 @@ fun SettingsSheet(
     currentWallpaperId: String = "oled_void",
     customWallpaperUri: String? = null,
     userWallpapers: List<com.freelauncher.app.ui.theme.LauncherWallpaper> = emptyList(),
-    showMonograms: Boolean = false,
     showGestureHints: Boolean = false,
     showNewsFeed: Boolean = true,
     showTimeAway: Boolean = true,
@@ -82,23 +81,24 @@ fun SettingsSheet(
     isBiometricLockEnabled: Boolean = false,
     lockMethod: String = "pin",
     customPin: String = "",
+    lockedAppPackages: Set<String> = emptySet(),
+    onToggleAppLocked: (String) -> Unit = {},
     onClockStyleChanged: (ClockStyle) -> Unit,
     onFontChanged: (LauncherFont) -> Unit,
     onThemeChanged: (LauncherThemeMode) -> Unit,
     onOpenWallpaperPicker: () -> Unit = {},
-    onMonogramsToggled: (Boolean) -> Unit = {},
     onGestureHintsToggled: (Boolean) -> Unit = {},
     onSixAppsScaleChanged: (Float) -> Unit = {},
     onNewsFeedToggled: (Boolean) -> Unit = {},
     onTimeAwayToggled: (Boolean) -> Unit = {},
-    enableSwipeDownSearch: Boolean = false,
-    onSwipeDownSearchToggled: (Boolean) -> Unit = {},
     enableScribbleSearch: Boolean = true,
     onScribbleSearchToggled: (Boolean) -> Unit = {},
     scribbleSpeedMs: Int = 480,
     onScribbleSpeedChanged: (Int) -> Unit = {},
     enableMindfulPause: Boolean = false,
     onMindfulPauseToggled: (Boolean) -> Unit = {},
+    mindfulPauseDurationSec: Int = 5,
+    onMindfulPauseDurationChanged: (Int) -> Unit = {},
     onWeatherBatteryGlanceToggled: (Boolean) -> Unit = {},
     onTemperatureUnitChanged: (String) -> Unit = {},
     onGreetingChanged: (String) -> Unit,
@@ -112,6 +112,8 @@ fun SettingsSheet(
     onOpenBackupSheet: () -> Unit = {},
     enableLandscapeMode: Boolean = false,
     onLandscapeModeToggled: (Boolean) -> Unit = {},
+    appDrawerStyle: com.freelauncher.app.data.models.AppDrawerStyle = com.freelauncher.app.data.models.AppDrawerStyle.NEO_MINIMAL,
+    onAppDrawerStyleChanged: (com.freelauncher.app.data.models.AppDrawerStyle) -> Unit = {},
     iconDisplayMode: com.freelauncher.app.data.models.IconDisplayMode = com.freelauncher.app.data.models.IconDisplayMode.TEXT_ONLY,
     selectedIconPackPackage: String = "",
     installedIconPacks: List<com.freelauncher.app.data.service.IconPackInfo> = emptyList(),
@@ -123,10 +125,8 @@ fun SettingsSheet(
     onHideEverythingOnHomeToggled: (Boolean) -> Unit = {},
     disableSixAppsView: Boolean = false,
     onDisableSixAppsViewToggled: (Boolean) -> Unit = {},
-    homeCustomShortcut: String = "music",
     installedApps: List<com.freelauncher.app.data.models.AppItem> = emptyList(),
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
-    onHomeCustomShortcutChanged: (String) -> Unit = {},
     designElementStyle: DesignElementStyle = DesignElementStyle.GLASSMORPHISM,
     liquidGlassPreset: LiquidGlassPreset = LiquidGlassPreset.LIQUID,
     onDesignElementStyleChanged: (DesignElementStyle) -> Unit = {},
@@ -172,8 +172,6 @@ fun SettingsSheet(
     onEnableRootDoubleTapSleepToggled: (Boolean) -> Unit = {},
     showTelemetryHomeWidget: Boolean = false,
     onShowTelemetryHomeWidgetToggled: (Boolean) -> Unit = {},
-    hideStatusBarClockOnHome: Boolean = false,
-    onHideStatusBarClockOnHomeToggled: (Boolean) -> Unit = {},
     enableWallpaperZoom: Boolean = true,
     onEnableWallpaperZoomToggled: (Boolean) -> Unit = {},
     clockBackgroundStyle: String = "none",
@@ -226,6 +224,7 @@ fun SettingsSheet(
     onResetAnimationsToDefaults: () -> Unit = {},
     hapticsConfig: com.freelauncher.app.ui.util.HapticsConfig = com.freelauncher.app.ui.util.HapticsConfig(),
     onUpdateHapticsConfig: (com.freelauncher.app.ui.util.HapticsConfig) -> Unit = {},
+    onResetHapticsToDefaults: () -> Unit = {},
     selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
     onToggleTelemetryMetric: (String) -> Unit = {},
     autoLaunchSingleAllAppsMatch: Boolean = false,
@@ -236,8 +235,6 @@ fun SettingsSheet(
     val previewTime = remember { Date() }
     val lazyListState = rememberLazyListState()
     var showIconPackSheet by remember { mutableStateOf(false) }
-    var showScribbleConfirmationDialog by remember { mutableStateOf(false) }
-    var showShortcutPicker by remember { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf("index") }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -291,6 +288,7 @@ fun SettingsSheet(
         "animations" -> "Animations & Transitions"
         "layout" -> "Home Screen"
         "apps" -> "Apps & Icons"
+        "app_screen_styles" -> "App Screen Styles"
         "gestures" -> "Gestures"
         "haptics" -> "Haptics & Tactile"
         "focus" -> "Focus & Privacy"
@@ -610,9 +608,10 @@ fun SettingsSheet(
                                 SettingsNavItem("layout", "Home, Blur, Widgets & AI", "Live blur, clock, Gemini AI, greetings & widgets", Icons.Outlined.Widgets)
                             ),
                             "INTERACTION & APPS" to listOf(
-                                SettingsNavItem("apps", "Apps & Quick Access", "Icon packs, recommendations & drawer options", Icons.Outlined.Apps),
+                                SettingsNavItem("app_screen_styles", "App Screen Styles", "Neo Minimal, iOS App Library, Pixel Grid & search behavior", Icons.Outlined.ViewModule),
+                                SettingsNavItem("apps", "Apps & Icons", "Icon packs, categories & Quick Access recommendations", Icons.Outlined.Apps),
                                 SettingsNavItem("gestures", "Gestures & Navigation", "Page manager, split shade & scribble search", Icons.Outlined.TouchApp),
-                                SettingsNavItem("haptics", "Haptics & Tactile Engine", "Rich vibration profiles, strength & per-action controls", Icons.Outlined.Vibration)
+                                SettingsNavItem("haptics", "Haptics & Tactile Engine", "Per-action vibration styles, strength & profiles", Icons.Outlined.Vibration)
                             ),
                             "CONTENT & PRIVACY" to listOf(
                                 SettingsNavItem("feeds", "News Feeds & Reader", "Nepali RSS feeds & native article reader", Icons.Outlined.Newspaper),
@@ -1155,7 +1154,7 @@ fun SettingsSheet(
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("Add App to Quick Icons (Letter Monogram)")
+                                        Text("Add App to Quick Icons (Smart App Icon)")
                                     }
 
                                     if (showQuickIconAppPicker) {
@@ -1438,25 +1437,6 @@ fun SettingsSheet(
                                                 }
                                             }
                                         }
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onAutoLaunchSingleAllAppsMatchToggled(!autoLaunchSingleAllAppsMatch)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Auto-Open Single Match in All Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Automatically launch the app when only one fuzzy match remains", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = autoLaunchSingleAllAppsMatch, onCheckedChange = onAutoLaunchSingleAllAppsMatchToggled)
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
@@ -1749,43 +1729,6 @@ fun SettingsSheet(
                                             }
                                         )
                                     }
-
-                                    // Custom Home Shortcut Button
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                showShortcutPicker = true
-                                            }
-                                            .padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Custom Home Shortcut", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text(
-                                                text = when (homeCustomShortcut) {
-                                                    "search" -> "Search Lens • Opens universal search"
-                                                    "music" -> "Music (Default) • Opens floating player"
-                                                    "whatsapp" -> "WhatsApp • Opens WhatsApp messaging"
-                                                    "camera" -> "Camera • Opens Camera app"
-                                                    else -> "Music (Default) • Opens floating player"
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                        }
-
-                                        Icon(
-                                            imageVector = Icons.Outlined.ChevronRight,
-                                            contentDescription = "Change Home Shortcut",
-                                            tint = MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
 
                                     // Pages Style Editor (Arrange Home, All Apps, Feed, Time Away, Widgets)
                                     Row(
@@ -2194,10 +2137,11 @@ fun SettingsSheet(
                 }
 
                 // -------------------------------------------------------------
-                // DEDICATED HAPTICS & TACTILE ENGINE SUB-PAGE
+                // DEDICATED HAPTICS & TACTILE ENGINE SUB-PAGE (PER-ACTION CUSTOMIZABLE)
                 // -------------------------------------------------------------
                 if (selectedCategory == "haptics") {
                     item(key = "page_haptics_engine") {
+                        var expandedActionKey by remember { mutableStateOf<String?>("click") }
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             MetroSectionHeader(title = "MASTER TACTILE ENGINE")
                             MaterialYouCard {
@@ -2229,37 +2173,8 @@ fun SettingsSheet(
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
 
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("Tactile Feel Profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            listOf(
-                                                "crisp" to "Crisp Click",
-                                                "mechanical" to "Mechanical Switch",
-                                                "soft_glass" to "Soft Glass",
-                                                "heavy_thud" to "Deep Thud"
-                                            ).forEach { (pId, pLabel) ->
-                                                FilterChip(
-                                                    selected = hapticsConfig.profile == pId,
-                                                    onClick = {
-                                                        val next = hapticsConfig.copy(profile = pId)
-                                                        onUpdateHapticsConfig(next)
-                                                        LauncherHaptics.playPreview(context, "click", next)
-                                                    },
-                                                    label = { Text(pLabel) }
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
-
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("Vibration Strength", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Text("Master Vibration Strength", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                         Text("${(hapticsConfig.intensity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Slider(
@@ -2271,60 +2186,250 @@ fun SettingsSheet(
                                 }
                             }
 
-                            MetroSectionHeader(title = "PER-INTERACTION HAPTIC CONTROLS")
+                            MetroSectionHeader(title = "PER-ACTION CUSTOMIZER (TAP TO TUNE STYLE & STRENGTH)")
                             MaterialYouCard {
                                 Column {
-                                    data class HapticChannelRow(
-                                        val title: String,
-                                        val subtitle: String,
-                                        val enabled: Boolean,
-                                        val previewKind: String,
-                                        val update: (Boolean) -> com.freelauncher.app.ui.util.HapticsConfig
+                                    val actionSpecs = listOf(
+                                        Triple("click", "Buttons & UI Chips", "Settings switches, quick icons & menus"),
+                                        Triple("launch", "App Launch Confirm", "Rising confirmation feel when opening an app"),
+                                        Triple("long_press", "Long-Press Detent", "Firm pulse when pinning or opening menus"),
+                                        Triple("scroll", "List, Feed & Alphabet Scroll", "Tactile ticks while scrolling News, Finder & All Apps"),
+                                        Triple("swipe", "Page Swipe Detent", "Detent pulse when switching spatial pages"),
+                                        Triple("scribble", "Scribble Ink Confirm", "Crisp confirmation when handwritten letter matches")
                                     )
-                                    val channels = listOf(
-                                        HapticChannelRow("Buttons & UI Chips", "Settings toggles, quick icons & menus", hapticsConfig.buttonClicks, "click") { hapticsConfig.copy(buttonClicks = it) },
-                                        HapticChannelRow("App Launch Confirm", "Rising crisp pulse when opening an app", hapticsConfig.appLaunch, "launch") { hapticsConfig.copy(appLaunch = it) },
-                                        HapticChannelRow("Long-Press Detent", "Firm dual thud when pinning or opening Home menu", hapticsConfig.longPress, "long_press") { hapticsConfig.copy(longPress = it) },
-                                        HapticChannelRow("List & Alphabet Scroll", "Subtle micro-ticks while scrolling All Apps & News", hapticsConfig.scrollTicks, "scroll") { hapticsConfig.copy(scrollTicks = it) },
-                                        HapticChannelRow("Page Swipe Detent", "Soft thud when switching Home & side pages", hapticsConfig.swipeDetent, "swipe") { hapticsConfig.copy(swipeDetent = it) },
-                                        HapticChannelRow("Scribble Ink Confirm", "High-precision tick when a letter deciphers", hapticsConfig.scribbleConfirm, "scribble") { hapticsConfig.copy(scribbleConfirm = it) }
-                                    )
-                                    channels.forEachIndexed { idx, ch ->
-                                        Row(
+                                    actionSpecs.forEachIndexed { idx, (actionKey, title, subtitle) ->
+                                        val actionCfg = hapticsConfig.configFor(actionKey)
+                                        val isExpanded = expandedActionKey == actionKey
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        LauncherHaptics.playTick(context)
+                                                        expandedActionKey = if (isExpanded) null else actionKey
+                                                    }
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                    Text(
+                                                        text = "$subtitle • ${actionCfg.style.replace("_", " ")} (${(actionCfg.intensity * 100).toInt()}%)",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.secondary
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { LauncherHaptics.playActionPreview(context, actionCfg, hapticsConfig.intensity) },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                    modifier = Modifier.height(30.dp)
+                                                ) { Text("Test", fontSize = 11.sp) }
+                                                Switch(
+                                                    checked = actionCfg.enabled,
+                                                    onCheckedChange = { enabled ->
+                                                        val updatedMap = hapticsConfig.actions.toMutableMap().apply {
+                                                            put(actionKey, actionCfg.copy(enabled = enabled))
+                                                        }
+                                                        val next = hapticsConfig.copy(actions = updatedMap)
+                                                        onUpdateHapticsConfig(next)
+                                                        if (enabled) LauncherHaptics.playActionPreview(context, actionCfg.copy(enabled = true), next.intensity)
+                                                    }
+                                                )
+                                            }
+
+                                            if (isExpanded) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
+                                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text("Action Style", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .horizontalScroll(rememberScrollState()),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        com.freelauncher.app.ui.util.HapticsConfig.ALL_STYLES.forEach { (styleId, styleLabel) ->
+                                                            FilterChip(
+                                                                selected = actionCfg.style == styleId,
+                                                                onClick = {
+                                                                    val updatedAction = actionCfg.copy(style = styleId)
+                                                                    val updatedMap = hapticsConfig.actions.toMutableMap().apply { put(actionKey, updatedAction) }
+                                                                    val next = hapticsConfig.copy(actions = updatedMap)
+                                                                    onUpdateHapticsConfig(next)
+                                                                    LauncherHaptics.playActionPreview(context, updatedAction, next.intensity)
+                                                                },
+                                                                label = { Text(styleLabel, fontSize = 11.sp) }
+                                                            )
+                                                        }
+                                                    }
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                        Text("Action Strength", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                                        Text("${(actionCfg.intensity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                    }
+                                                    Slider(
+                                                        value = actionCfg.intensity,
+                                                        onValueChange = { v ->
+                                                            val updatedAction = actionCfg.copy(intensity = v)
+                                                            val updatedMap = hapticsConfig.actions.toMutableMap().apply { put(actionKey, updatedAction) }
+                                                            onUpdateHapticsConfig(hapticsConfig.copy(actions = updatedMap))
+                                                        },
+                                                        onValueChangeFinished = {
+                                                            LauncherHaptics.playActionPreview(context, hapticsConfig.configFor(actionKey), hapticsConfig.intensity)
+                                                        },
+                                                        valueRange = 0.2f..1.0f
+                                                    )
+                                                }
+                                            }
+
+                                            if (idx < actionSpecs.lastIndex) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            FilledTonalButton(
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    onResetHapticsToDefaults()
+                                    android.widget.Toast.makeText(context, "Haptics reset to defaults", android.widget.Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Reset Haptics to Default")
+                            }
+                        }
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // APP SCREEN STYLES SUB-PAGE (iOS App Library / Pixel Grid / Neo Minimal)
+                // -------------------------------------------------------------
+                if (selectedCategory == "app_screen_styles") {
+                    item(key = "page_app_screen_styles") {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            MetroSectionHeader(title = "CHOOSE APP SCREEN LAYOUT STYLE")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    com.freelauncher.app.data.models.AppDrawerStyle.entries.forEach { drawerOpt ->
+                                        val isSelected = appDrawerStyle == drawerOpt
+                                        Surface(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
                                                 .clickable {
-                                                    val next = ch.update(!ch.enabled)
-                                                    onUpdateHapticsConfig(next)
-                                                    if (!ch.enabled) LauncherHaptics.playPreview(context, ch.previewKind, next)
-                                                }
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    LauncherHaptics.playClick(context)
+                                                    onAppDrawerStyleChanged(drawerOpt)
+                                                },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(ch.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                                Text(ch.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                            }
-                                            OutlinedButton(
-                                                onClick = { LauncherHaptics.playPreview(context, ch.previewKind, hapticsConfig) },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                                modifier = Modifier.height(30.dp)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Text("Test", fontSize = 11.sp)
-                                            }
-                                            Switch(
-                                                checked = ch.enabled,
-                                                onCheckedChange = { v ->
-                                                    val next = ch.update(v)
-                                                    onUpdateHapticsConfig(next)
-                                                    if (v) LauncherHaptics.playPreview(context, ch.previewKind, next)
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = drawerOpt.displayName,
+                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
+                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        text = drawerOpt.subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = (if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.78f)
+                                                    )
                                                 }
-                                            )
+                                                if (isSelected) {
+                                                    Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                                                }
+                                            }
                                         }
-                                        if (idx < channels.lastIndex) {
-                                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    }
+                                }
+                            }
+
+                            MetroSectionHeader(title = "ICON PACK INTEGRATION & SEARCH BEHAVIOR")
+                            MaterialYouCard {
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                showIconPackSheet = true
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Active Icon Style (Tandem with Layout)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                            Text("${iconDisplayMode.label} • Applies cleanly to iOS folders, Pixel grid & Minimal list", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
+                                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Icon Packs", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoShowKeyboardInAllAppsToggled(!autoShowKeyboardInAllApps)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Auto-Expand Bottom-Right Search", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Automatically expand the search pill and pop up keyboard on open", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = autoShowKeyboardInAllApps,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoShowKeyboardInAllAppsToggled(it)
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoLaunchSingleAllAppsMatchToggled(!autoLaunchSingleAllAppsMatch)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Auto-Open Single Fuzzy Match", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Launch automatically when only 1 app remains in search", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = autoLaunchSingleAllAppsMatch,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoLaunchSingleAllAppsMatchToggled(it)
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -2665,44 +2770,13 @@ fun SettingsSheet(
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
 
-                                    // Swipe Down for Search
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onSwipeDownSearchToggled(!enableSwipeDownSearch)
-                                            }
-                                            .padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Swipe Down to Search", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Swipe down on home screen to open universal search immediately", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(
-                                            checked = enableSwipeDownSearch,
-                                            onCheckedChange = {
-                                                LauncherHaptics.playClick(context)
-                                                onSwipeDownSearchToggled(it)
-                                            }
-                                        )
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
-
                                     // Scribble to Search
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
-                                                if (!enableScribbleSearch) {
-                                                    showScribbleConfirmationDialog = true
-                                                } else {
-                                                    onScribbleSearchToggled(false)
-                                                }
+                                                onScribbleSearchToggled(!enableScribbleSearch)
                                             }
                                             .padding(16.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2716,11 +2790,7 @@ fun SettingsSheet(
                                             checked = enableScribbleSearch,
                                             onCheckedChange = { isChecked ->
                                                 LauncherHaptics.playClick(context)
-                                                if (isChecked) {
-                                                    showScribbleConfirmationDialog = true
-                                                } else {
-                                                    onScribbleSearchToggled(false)
-                                                }
+                                                onScribbleSearchToggled(isChecked)
                                             }
                                         )
                                     }
@@ -2818,8 +2888,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "focus") {
                     item(key = "page_focus_privacy") {
+                        var showLockedAppsPicker by remember { mutableStateOf(false) }
+                        var lockedSearchQuery by remember { mutableStateOf("") }
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            MetroSectionHeader(title = "APP LOCK & SECURITY")
+                            MetroSectionHeader(title = "INDIVIDUAL APP LOCK & SECURITY")
                             MaterialYouCard {
                                 Column {
                                     Row(
@@ -2834,8 +2906,8 @@ fun SettingsSheet(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("App Lock Protection", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Require PIN/Biometrics to unlock All Apps and Settings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Individual App Lock", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Require PIN/Biometrics only when launching selected locked apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(
                                             checked = isBiometricLockEnabled,
@@ -2885,6 +2957,18 @@ fun SettingsSheet(
                                                     Text(if (customPin.isBlank()) "Set 4-Digit Secret PIN" else "Change 4-Digit PIN (PIN Set)", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
                                                 }
                                             }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    showLockedAppsPicker = true
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Choose Locked Apps (${lockedAppPackages.size} locked)")
+                                            }
                                         }
                                     }
 
@@ -2904,7 +2988,7 @@ fun SettingsSheet(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Mindful Pause for Distracting Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Forces a 5-second breathing pause before launching social or gaming apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Shows breathing guide & soothing audio before launching distracting apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(
                                             checked = enableMindfulPause,
@@ -2914,8 +2998,82 @@ fun SettingsSheet(
                                             }
                                         )
                                     }
+
+                                    if (enableMindfulPause) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text("Pause Duration", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(5, 10, 15).forEach { sec ->
+                                                    FilterChip(
+                                                        selected = mindfulPauseDurationSec == sec,
+                                                        onClick = {
+                                                            LauncherHaptics.playClick(context)
+                                                            onMindfulPauseDurationChanged(sec)
+                                                        },
+                                                        label = { Text("${sec}s", fontWeight = FontWeight.SemiBold) },
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                        }
+
+                        if (showLockedAppsPicker) {
+                            val filteredLockApps = remember(installedApps, lockedSearchQuery) {
+                                if (lockedSearchQuery.isBlank()) installedApps
+                                else installedApps.filter { it.label.contains(lockedSearchQuery, ignoreCase = true) }
+                            }
+                            AlertDialog(
+                                onDismissRequest = { showLockedAppsPicker = false },
+                                title = { Text("Choose Locked Apps") },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = lockedSearchQuery,
+                                            onValueChange = { lockedSearchQuery = it },
+                                            placeholder = { Text("Filter apps...") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                                            items(filteredLockApps, key = { it.packageName }) { app ->
+                                                val isLocked = app.packageName in lockedAppPackages
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            LauncherHaptics.playClick(context)
+                                                            onToggleAppLocked(app.packageName)
+                                                        }
+                                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                                                    Checkbox(
+                                                        checked = isLocked,
+                                                        onCheckedChange = {
+                                                            LauncherHaptics.playClick(context)
+                                                            onToggleAppLocked(app.packageName)
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { showLockedAppsPicker = false }) { Text("Done") }
+                                }
+                            )
                         }
                     }
                 }
@@ -2965,7 +3123,7 @@ fun SettingsSheet(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text("RSS News Feeds Manager", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                                Text("Add, remove, or customize tech and Malayalam RSS news feeds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                                Text("Add, remove, or customize your Nepali, tech, and global RSS news feeds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                             }
                                             Icon(Icons.Outlined.ChevronRight, contentDescription = "Open Feeds Manager", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
                                         }
@@ -3164,232 +3322,6 @@ fun SettingsSheet(
             onSelectedIconPackChanged = onSelectedIconPackChanged,
             onOpenMinimalIconPackCreator = onOpenMinimalIconPackCreator,
             onDismiss = { showIconPackSheet = false }
-        )
-    }
-
-    if (showScribbleConfirmationDialog) {
-        AlertDialog(
-            onDismissRequest = { showScribbleConfirmationDialog = false },
-            title = {
-                Text(
-                    text = "Enable Scribble to Search?",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Text(
-                    text = "Turning on Scribble to Search will automatically turn off 'Swipe Down to Search' to prevent gesture conflicts on the home screen.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        LauncherHaptics.playClick(context)
-                        showScribbleConfirmationDialog = false
-                        onScribbleSearchToggled(true)
-                        onSwipeDownSearchToggled(false)
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Turn On")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showScribbleConfirmationDialog = false
-                    }
-                ) {
-                    Text("Cancel")
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
-        )
-    }
-
-    if (showShortcutPicker) {
-        AlertDialog(
-            onDismissRequest = { showShortcutPicker = false },
-            title = {
-                Text(
-                    text = "Choose Home Shortcut",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "SHORTCUT OPTIONS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    // Search
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                LauncherHaptics.playClick(context)
-                                onHomeCustomShortcutChanged("search")
-                                showShortcutPicker = false
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Search", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                            Text("Opens universal search interface", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        }
-                        if (homeCustomShortcut == "search") {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    // Music
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                LauncherHaptics.playClick(context)
-                                onHomeCustomShortcutChanged("music")
-                                showShortcutPicker = false
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MusicNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Music (Default)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                            Text("Opens floating Minimalist Music Player", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        }
-                        if (homeCustomShortcut == "music") {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    // WhatsApp
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                LauncherHaptics.playClick(context)
-                                onHomeCustomShortcutChanged("whatsapp")
-                                showShortcutPicker = false
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Chat,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("WhatsApp", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                            Text("Opens WhatsApp messaging", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        }
-                        if (homeCustomShortcut == "whatsapp") {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    // Camera
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                LauncherHaptics.playClick(context)
-                                onHomeCustomShortcutChanged("camera")
-                                showShortcutPicker = false
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CameraAlt,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Camera", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                            Text("Opens Camera app", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        }
-                        if (homeCustomShortcut == "camera") {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showShortcutPicker = false }) {
-                    Text("Cancel")
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
         )
     }
 }

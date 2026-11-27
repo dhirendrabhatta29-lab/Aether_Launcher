@@ -25,6 +25,7 @@ import kotlin.math.hypot
 fun Modifier.scribbleInputHandler(
     enabled: Boolean,
     screenWidthPx: Float,
+    scribbleEnabled: Boolean = true,
     isResultViewActive: Boolean = false,
     smartSwipeFilter: Boolean = true,
     scribbleZoneTopPx: Float = 0f,
@@ -44,6 +45,7 @@ fun Modifier.scribbleInputHandler(
 ): Modifier {
     if (!enabled) return this
 
+    val currentScribbleEnabled by rememberUpdatedState(scribbleEnabled)
     val currentIsResultViewActive by rememberUpdatedState(isResultViewActive)
     val currentSmartSwipeFilter by rememberUpdatedState(smartSwipeFilter)
     val currentScribbleZoneTopPx by rememberUpdatedState(scribbleZoneTopPx)
@@ -89,6 +91,8 @@ fun Modifier.scribbleInputHandler(
                 val startedAboveScribbleZone = !currentIsResultViewActive && startPt.y < currentScribbleZoneTopPx
                 val startedOnClockAnchor = !currentIsResultViewActive &&
                     (currentClockBounds?.contains(Offset(startPt.x, startPt.y)) == true)
+                val startedNearHorizontalEdge = startPt.x < screenWidthPx * 0.16f || startPt.x > screenWidthPx * 0.84f
+                val downUptimeMs = System.currentTimeMillis()
                 // Always allow handwriting everywhere below the top notification/control zone!
                 val allowHandwriting = !startedAboveScribbleZone
 
@@ -102,15 +106,24 @@ fun Modifier.scribbleInputHandler(
                         val deltaX = currentX - startPt.x
                         val deltaY = currentY - startPt.y
                         val totalDist = hypot(deltaX, deltaY)
+                        val elapsedMs = (System.currentTimeMillis() - downUptimeMs).coerceAtLeast(1L)
+                        val speedPxPerMs = totalDist / elapsedMs
 
-                        if (currentAllowPagerPassThrough &&
+                        val canYieldToPager = currentAllowPagerPassThrough &&
                             !currentHasPendingStrokes &&
                             !currentIsResultViewActive &&
                             !isStrokeActive &&
                             !hasEmittedInkToUi &&
-                            totalDist > 6f &&
-                            abs(deltaX) > abs(deltaY) * 1.1f
-                        ) {
+                            when {
+                                !currentScribbleEnabled -> totalDist > 8f && abs(deltaX) > abs(deltaY) * 1.15f
+                                startedNearHorizontalEdge || startedAboveScribbleZone || startedOnClockAnchor ->
+                                    totalDist > 10f && abs(deltaX) > abs(deltaY) * 1.25f
+                                else ->
+                                    // From center canvas while scribble is active, only yield fast pure-horizontal swipes
+                                    abs(deltaX) > 28f && abs(deltaX) > abs(deltaY) * 2.35f && speedPxPerMs > 0.72f && elapsedMs < 140L
+                            }
+
+                        if (canYieldToPager) {
                             passedToPager = true
                             break
                         }
@@ -168,7 +181,7 @@ fun Modifier.scribbleInputHandler(
                             lastX = currentX
                             lastY = currentY
 
-                            val strokeStartThreshold = if (currentAllowPagerPassThrough && !currentHasPendingStrokes) 18f else 12f
+                            val strokeStartThreshold = if (currentAllowPagerPassThrough && !currentHasPendingStrokes && currentScribbleEnabled) 10f else 12f
                             if (totalDist > strokeStartThreshold || isStrokeActive) {
                                 isStrokeActive = true
                                 dragChange.consume()

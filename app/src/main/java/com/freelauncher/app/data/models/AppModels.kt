@@ -51,8 +51,10 @@ enum class AppCategory(val title: String) {
 }
 
 enum class AppDrawerStyle(val id: String, val displayName: String, val subtitle: String) {
-    NEO_MINIMAL("neo_minimal", "Neo Minimal", "Centered text list with swipe categories & floating search"),
-    CLASSIC("classic", "Classic", "Original text list with top category tabs");
+    NEO_MINIMAL("neo_minimal", "Neo Minimal List", "Swipeable categories with Niagara A–Z wave rail"),
+    IOS_LIBRARY("ios_library", "iOS App Library", "Smart 2×2 Liquid Glass category folders with expandable sheets"),
+    PIXEL_DRAWER("pixel_drawer", "Pixel App Drawer", "Material You icon grid with top Suggested Apps row"),
+    CLASSIC("classic", "Classic Compact", "Compact alphabetical list with quick index");
 
     companion object {
         fun fromName(name: String): AppDrawerStyle {

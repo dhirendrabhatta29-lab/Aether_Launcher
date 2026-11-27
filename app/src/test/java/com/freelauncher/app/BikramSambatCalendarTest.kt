@@ -1,0 +1,28 @@
+package com.freelauncher.app
+
+import com.freelauncher.app.ui.util.BikramSambatCalendar
+import com.freelauncher.app.ui.util.BsDate
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BikramSambatCalendarTest {
+
+    @Test
+    fun `round trip adToBs and bsToAd is exact across years`() {
+        val anchorBs = BikramSambatCalendar.adToBs(1943, 4, 14)
+        assertEquals(BsDate(2000, 1, 1), anchorBs)
+        assertEquals(Triple(1943, 4, 14), BikramSambatCalendar.bsToAd(2000, 1, 1))
+
+        val adDates = listOf(
+            Triple(2024, 4, 13),
+            Triple(2025, 1, 1),
+            Triple(2026, 11, 27),
+            Triple(2030, 6, 15)
+        )
+        for ((y, m, d) in adDates) {
+            val bs = BikramSambatCalendar.adToBs(y, m, d)
+            val backAd = BikramSambatCalendar.bsToAd(bs.year, bs.month, bs.day)
+            assertEquals("Round trip failed for $y-$m-$d", Triple(y, m, d), backAd)
+        }
+    }
+}

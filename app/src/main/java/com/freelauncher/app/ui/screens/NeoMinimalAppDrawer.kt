@@ -107,6 +107,7 @@ fun NeoMinimalAppDrawer(
     onNavigate: (LauncherScreen) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    isCompact: Boolean = false,
     onOpenSettings: () -> Unit = {},
     onExitSearchOnlyMode: () -> Unit = {},
     onOpenCategoryManager: () -> Unit = {},
@@ -122,6 +123,7 @@ fun NeoMinimalAppDrawer(
     }
 
     var isSearchFocused by remember { mutableStateOf(false) }
+    var isSearchExpanded by remember { mutableStateOf(false) }
     // Pure All Apps Search: clearing the search bar immediately shows the full All Apps list.
     val isSearching = state.searchQuery.isNotBlank()
 
@@ -136,6 +138,7 @@ fun NeoMinimalAppDrawer(
             state.autoShowKeyboardInAllApps
         if (shouldShowKeyboard) {
             isSearchFocused = true
+            isSearchExpanded = true
             focusRequester.requestFocus()
             delay(120.milliseconds)
             if (state.currentScreen == LauncherScreen.ALL_APPS &&
@@ -145,6 +148,7 @@ fun NeoMinimalAppDrawer(
             }
         } else {
             isSearchFocused = false
+            isSearchExpanded = false
             keyboardController?.hide()
         }
     }
@@ -503,18 +507,15 @@ fun NeoMinimalAppDrawer(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 44.dp)
+                                            .heightIn(min = if (isCompact) 36.dp else 44.dp)
                                             .combinedClickable(
-                                                onClick = {
-                                                    LauncherHaptics.playClick(context)
-                                                    onLaunchApp(app)
-                                                },
+                                                onClick = { onLaunchApp(app) },
                                                 onLongClick = {
-                                                    LauncherHaptics.playClick(context)
+                                                    LauncherHaptics.playLongPress(context)
                                                     onLongPressApp(app)
                                                 }
                                             )
-                                            .padding(vertical = 5.dp, horizontal = 24.dp),
+                                            .padding(vertical = if (isCompact) 3.dp else 5.dp, horizontal = 24.dp),
                                         contentAlignment = boxContentAlignment
                                     ) {
                                         Row(
@@ -532,7 +533,7 @@ fun NeoMinimalAppDrawer(
                                                     iconPackPackage = state.selectedIconPackPackage,
                                                     iconPackManager = effectiveIconPackManager,
                                                     minimalConfig = state.minimalIconPackConfig,
-                                                    size = (22.sp.value * state.sixAppsScale).dp
+                                                    size = ((if (isCompact) 19f else 22f) * state.sixAppsScale).dp
                                                 )
                                                 Spacer(modifier = Modifier.width(12.dp))
                                             }
@@ -540,7 +541,7 @@ fun NeoMinimalAppDrawer(
                                             Text(
                                                 text = app.label,
                                                 style = MaterialTheme.typography.headlineMedium.copy(
-                                                    fontSize = 22.sp * state.sixAppsScale,
+                                                    fontSize = (if (isCompact) 18.sp else 22.sp) * state.sixAppsScale,
                                                     fontWeight = FontWeight.Normal,
                                                     letterSpacing = 0.3.sp,
                                                     textAlign = appTextAlignment
@@ -782,12 +783,11 @@ fun NeoMinimalAppDrawer(
                                     .heightIn(min = 44.dp)
                                     .combinedClickable(
                                         onClick = {
-                                            LauncherHaptics.playClick(context)
                                             keyboardController?.hide()
                                             onLaunchApp(app)
                                         },
                                         onLongClick = {
-                                            LauncherHaptics.playClick(context)
+                                            LauncherHaptics.playLongPress(context)
                                             onLongPressApp(app)
                                         }
                                     )
@@ -834,135 +834,25 @@ fun NeoMinimalAppDrawer(
             }
         }
 
-        // Redesigned Floating Bottom All Apps Filter Dock
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            val pillFill = androidx.compose.ui.graphics.Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                )
-            )
-            val pillBorder = androidx.compose.ui.graphics.Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                )
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(pillFill, RoundedCornerShape(28.dp))
-                    .border(1.2.dp, pillBorder, RoundedCornerShape(28.dp))
-                    .clickable {
-                        isSearchFocused = true
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
-                    }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 10.dp, end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search apps",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (state.searchQuery.isEmpty() && !isSearchFocused) {
-                            Text(
-                                text = "Search apps (fuzzy enabled)...",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    letterSpacing = 0.2.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
-                                maxLines = 1
-                            )
-                        }
-
-                        BasicTextField(
-                            value = state.searchQuery,
-                            onValueChange = {
-                                onSearchQueryChange(it)
-                                isSearchFocused = true
-                            },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                        )
-                    }
-
-                    if (state.searchQuery.isNotEmpty()) {
-                        Surface(
-                            onClick = {
-                                onSearchQueryChange("")
-                                isSearchFocused = false
-                                keyboardController?.hide()
-                            },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear search",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = "${state.installedApps.size}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
+        // Cute Bottom-Right Search Icon that expands into a floating search bar & pops keyboard
+        ExpandableBottomRightSearchDock(
+            query = state.searchQuery,
+            isExpanded = isSearchExpanded,
+            appCount = state.installedApps.size,
+            focusRequester = focusRequester,
+            onExpand = {
+                isSearchExpanded = true
+                isSearchFocused = true
+            },
+            onQueryChange = {
+                onSearchQueryChange(it)
+                isSearchFocused = true
+            },
+            onCollapse = {
+                isSearchExpanded = false
+                isSearchFocused = false
             }
-        }
+        )
 
         // Live Smooth Ink Drawing Canvas Overlay for Scribble Search
         if (state.enableScribbleSearch) {

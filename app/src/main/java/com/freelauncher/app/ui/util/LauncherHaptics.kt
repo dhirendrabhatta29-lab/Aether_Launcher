@@ -15,18 +15,116 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+data class HapticActionConfig(
+    val enabled: Boolean = true,
+    val style: String = "crisp",      // "crisp", "mechanical", "soft_glass", "heavy_thud", "double_pulse", "sharp_tick"
+    val intensity: Float = 0.85f      // 0.2f..1.0f
+)
 
 data class HapticsConfig(
     val masterEnabled: Boolean = true,
-    val intensity: Float = 0.85f,            // 0.2f..1.0f
-    val profile: String = "crisp",           // "crisp", "mechanical", "soft_glass", "heavy_thud"
+    val intensity: Float = 0.85f,            // Global multiplier 0.2f..1.0f
+    val profile: String = "crisp",           // Global default style preset
     val buttonClicks: Boolean = true,
     val appLaunch: Boolean = true,
     val longPress: Boolean = true,
     val scrollTicks: Boolean = true,
     val swipeDetent: Boolean = false,        // OFF by default per user preference
-    val scribbleConfirm: Boolean = true
-)
+    val scribbleConfirm: Boolean = true,
+    val actions: Map<String, HapticActionConfig> = defaultActions()
+) {
+    fun configFor(kind: String): HapticActionConfig {
+        val base = actions[kind]
+        if (base != null) return base
+        return when (kind) {
+            "click", "tick" -> HapticActionConfig(buttonClicks, profile, intensity)
+            "launch" -> HapticActionConfig(appLaunch, "double_pulse", intensity)
+            "long_press" -> HapticActionConfig(longPress, "heavy_thud", intensity)
+            "scroll" -> HapticActionConfig(scrollTicks, "sharp_tick", (intensity * 0.82f).coerceIn(0.2f, 1f))
+            "swipe" -> HapticActionConfig(swipeDetent, "soft_glass", (intensity * 0.72f).coerceIn(0.2f, 1f))
+            "scribble" -> HapticActionConfig(scribbleConfirm, "sharp_tick", intensity)
+            else -> HapticActionConfig(true, profile, intensity)
+        }
+    }
+
+    fun isChannelEnabled(kind: String): Boolean = when (kind) {
+        "click", "tick" -> actions["click"]?.enabled ?: buttonClicks
+        "launch" -> actions["launch"]?.enabled ?: appLaunch
+        "long_press" -> actions["long_press"]?.enabled ?: longPress
+        "scroll" -> actions["scroll"]?.enabled ?: scrollTicks
+        "swipe" -> actions["swipe"]?.enabled ?: swipeDetent
+        "scribble" -> actions["scribble"]?.enabled ?: scribbleConfirm
+        else -> true
+    }
+
+    fun serializeActionsJson(): String {
+        val root = JSONObject()
+        actions.forEach { (k, v) ->
+            val obj = JSONObject()
+            obj.put("enabled", v.enabled)
+            obj.put("style", v.style)
+            obj.put("intensity", v.intensity.toDouble())
+            root.put(k, obj)
+        }
+        return root.toString()
+    }
+
+    companion object {
+        val ALL_STYLES: List<Pair<String, String>> = listOf(
+            "crisp" to "Crisp Click",
+            "mechanical" to "Mechanical",
+            "soft_glass" to "Soft Glass",
+            "heavy_thud" to "Deep Thud",
+            "double_pulse" to "Double Pulse",
+            "sharp_tick" to "Sharp Tick"
+        )
+
+        fun defaultActions(
+            buttonClicks: Boolean = true,
+            appLaunch: Boolean = true,
+            longPress: Boolean = true,
+            scrollTicks: Boolean = true,
+            swipeDetent: Boolean = false,
+            scribbleConfirm: Boolean = true,
+            defaultProfile: String = "crisp",
+            defaultIntensity: Float = 0.85f
+        ): Map<String, HapticActionConfig> = mapOf(
+            "click" to HapticActionConfig(buttonClicks, defaultProfile, defaultIntensity),
+            "launch" to HapticActionConfig(appLaunch, "double_pulse", (defaultIntensity * 0.95f).coerceIn(0.2f, 1f)),
+            "long_press" to HapticActionConfig(longPress, "heavy_thud", defaultIntensity),
+            "scroll" to HapticActionConfig(scrollTicks, "sharp_tick", (defaultIntensity * 0.78f).coerceIn(0.2f, 1f)),
+            "swipe" to HapticActionConfig(swipeDetent, "soft_glass", (defaultIntensity * 0.72f).coerceIn(0.2f, 1f)),
+            "scribble" to HapticActionConfig(scribbleConfirm, "sharp_tick", (defaultIntensity * 0.82f).coerceIn(0.2f, 1f))
+        )
+
+        fun parseActionsJson(
+            rawJson: String?,
+            fallback: Map<String, HapticActionConfig>
+        ): Map<String, HapticActionConfig> {
+            if (rawJson.isNullOrBlank()) return fallback
+            return try {
+                val obj = JSONObject(rawJson)
+                val out = fallback.toMutableMap()
+                fallback.keys.forEach { key ->
+                    val child = obj.optJSONObject(key)
+                    if (child != null) {
+                        val base = fallback[key] ?: HapticActionConfig()
+                        out[key] = HapticActionConfig(
+                            enabled = child.optBoolean("enabled", base.enabled),
+                            style = child.optString("style", base.style),
+                            intensity = child.optDouble("intensity", base.intensity.toDouble()).toFloat().coerceIn(0.2f, 1f)
+                        )
+                    }
+                }
+                out
+            } catch (_: Throwable) {
+                fallback
+            }
+        }
+    }
+}
 
 object LauncherHaptics {
 
@@ -37,152 +135,159 @@ object LauncherHaptics {
 
     fun playTick(context: Context) {
         val cfg = config
-        if (!cfg.masterEnabled || !cfg.buttonClicks) return
-        triggerPattern(context, cfg, kind = "tick")
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("click")) return
+        triggerAction(context, cfg.configFor("click"), cfg.intensity)
     }
 
     fun playClick(context: Context) {
         val cfg = config
-        if (!cfg.masterEnabled || !cfg.buttonClicks) return
-        triggerPattern(context, cfg, kind = "click")
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("click")) return
+        triggerAction(context, cfg.configFor("click"), cfg.intensity)
     }
 
     fun playAppLaunch(context: Context) {
         val cfg = config
-        if (!cfg.masterEnabled || !cfg.appLaunch) return
-        triggerPattern(context, cfg, kind = "launch")
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("launch")) return
+        triggerAction(context, cfg.configFor("launch"), cfg.intensity)
     }
 
     fun playLongPress(context: Context) {
         val cfg = config
-        if (!cfg.masterEnabled || !cfg.longPress) return
-        triggerPattern(context, cfg, kind = "long_press")
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("long_press")) return
+        triggerAction(context, cfg.configFor("long_press"), cfg.intensity)
     }
 
     fun playScrollTick(context: Context) {
         val cfg = config
-        if (!cfg.masterEnabled || !cfg.scrollTicks) return
-        triggerPattern(context, cfg, kind = "scroll")
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("scroll")) return
+        triggerAction(context, cfg.configFor("scroll"), cfg.intensity)
     }
 
     fun playSwipeDetent(context: Context) {
         val cfg = config
-        if (!cfg.masterEnabled || !cfg.swipeDetent) return
-        triggerPattern(context, cfg, kind = "swipe")
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("swipe")) return
+        triggerAction(context, cfg.configFor("swipe"), cfg.intensity)
     }
 
     fun playScribbleConfirm(context: Context) {
         val cfg = config
-        if (!cfg.masterEnabled || !cfg.scribbleConfirm) return
-        triggerPattern(context, cfg, kind = "scribble")
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("scribble")) return
+        triggerAction(context, cfg.configFor("scribble"), cfg.intensity)
     }
 
     /**
-     * Plays a live preview inside Haptics Settings even when testing individual channels.
+     * Plays a live preview inside Haptics Settings even if master/channel toggles are off.
      */
     fun playPreview(context: Context, kind: String, overrideConfig: HapticsConfig = config) {
-        triggerPattern(context, overrideConfig, kind = kind)
+        triggerAction(context, overrideConfig.configFor(kind), overrideConfig.intensity)
     }
 
-    private fun triggerPattern(context: Context, cfg: HapticsConfig, kind: String) {
+    fun playActionPreview(context: Context, actionConfig: HapticActionConfig, globalIntensity: Float) {
+        triggerAction(context, actionConfig, globalIntensity)
+    }
+
+    private fun triggerAction(
+        context: Context,
+        actionCfg: HapticActionConfig,
+        globalIntensity: Float
+    ) {
         hapticsScope.launch {
             try {
                 val vibrator = getVibrator(context) ?: return@launch
                 if (!vibrator.hasVibrator()) return@launch
-                val strength = cfg.intensity.coerceIn(0.2f, 1.0f)
-                val profile = cfg.profile
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.arePrimitivesSupported(
-                        VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        VibrationEffect.Composition.PRIMITIVE_TICK
-                    ).all { it }
-                ) {
-                    val comp = VibrationEffect.startComposition()
-                    val hasSPrimitives = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    val clickPrim = VibrationEffect.Composition.PRIMITIVE_CLICK
-                    val tickPrim = VibrationEffect.Composition.PRIMITIVE_TICK
-                    val lowTickPrim = if (hasSPrimitives) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else tickPrim
-                    val thudPrim = if (hasSPrimitives) VibrationEffect.Composition.PRIMITIVE_THUD else clickPrim
-                    val risePrim = VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+                val effectiveStrength = (actionCfg.intensity * globalIntensity).coerceIn(0.20f, 1.0f)
+                val style = actionCfg.style
 
-                    when (kind) {
-                        "launch" -> {
-                            comp.addPrimitive(risePrim, (strength * 0.70f).coerceIn(0.15f, 1f))
-                            comp.addPrimitive(clickPrim, (strength * 0.95f).coerceIn(0.2f, 1f), 14)
-                        }
-                        "long_press" -> {
-                            comp.addPrimitive(thudPrim, (strength * 0.85f).coerceIn(0.2f, 1f))
-                            comp.addPrimitive(clickPrim, (strength * 0.90f).coerceIn(0.2f, 1f), 18)
-                        }
-                        "scroll" -> {
-                            comp.addPrimitive(tickPrim, (strength * 0.72f).coerceIn(0.28f, 1.0f))
-                        }
-                        "swipe" -> {
-                            comp.addPrimitive(thudPrim, (strength * 0.55f).coerceIn(0.12f, 0.9f))
-                        }
-                        "scribble" -> {
-                            comp.addPrimitive(tickPrim, (strength * 0.65f).coerceIn(0.15f, 0.95f))
-                        }
-                        "tick" -> {
-                            val prim = if (profile == "soft_glass") lowTickPrim else tickPrim
-                            comp.addPrimitive(prim, (strength * 0.60f).coerceIn(0.12f, 0.95f))
-                        }
-                        else -> { // "click"
-                            when (profile) {
-                                "mechanical" -> {
-                                    comp.addPrimitive(clickPrim, (strength * 0.85f).coerceIn(0.2f, 1f))
-                                    comp.addPrimitive(tickPrim, (strength * 0.60f).coerceIn(0.15f, 0.9f), 10)
-                                }
-                                "soft_glass" -> {
-                                    comp.addPrimitive(lowTickPrim, (strength * 0.72f).coerceIn(0.18f, 1f))
-                                }
-                                "heavy_thud" -> {
-                                    comp.addPrimitive(thudPrim, (strength * 0.95f).coerceIn(0.25f, 1f))
-                                    comp.addPrimitive(clickPrim, (strength * 0.70f).coerceIn(0.2f, 1f), 12)
-                                }
-                                else -> { // "crisp"
-                                    comp.addPrimitive(clickPrim, (strength * 0.88f).coerceIn(0.2f, 1f))
-                                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val hasClick = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_CLICK)
+                    val hasTick = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_TICK)
+                    if (hasClick || hasTick) {
+                        val clickPrim = if (hasClick) VibrationEffect.Composition.PRIMITIVE_CLICK else VibrationEffect.Composition.PRIMITIVE_TICK
+                        val tickPrim = if (hasTick) VibrationEffect.Composition.PRIMITIVE_TICK else VibrationEffect.Composition.PRIMITIVE_CLICK
+                        val hasLowTick = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+                        val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_THUD)
+                        val hasRise = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)
+
+                        val lowTickPrim = if (hasLowTick) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else tickPrim
+                        val thudPrim = if (hasThud) VibrationEffect.Composition.PRIMITIVE_THUD else clickPrim
+                        val risePrim = if (hasRise) VibrationEffect.Composition.PRIMITIVE_QUICK_RISE else tickPrim
+
+                        val comp = VibrationEffect.startComposition()
+                        when (style) {
+                            "mechanical" -> {
+                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.90f).coerceIn(0.25f, 1f))
+                                comp.addPrimitive(tickPrim, (effectiveStrength * 0.65f).coerceIn(0.20f, 1f), 10)
+                            }
+                            "soft_glass" -> {
+                                comp.addPrimitive(lowTickPrim, (effectiveStrength * 0.78f).coerceIn(0.22f, 1f))
+                            }
+                            "heavy_thud" -> {
+                                comp.addPrimitive(thudPrim, (effectiveStrength * 0.96f).coerceIn(0.28f, 1f))
+                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.72f).coerceIn(0.22f, 1f), 14)
+                            }
+                            "double_pulse" -> {
+                                comp.addPrimitive(risePrim, (effectiveStrength * 0.72f).coerceIn(0.22f, 1f))
+                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.95f).coerceIn(0.28f, 1f), 14)
+                            }
+                            "sharp_tick" -> {
+                                comp.addPrimitive(tickPrim, (effectiveStrength * 0.80f).coerceIn(0.25f, 1f))
+                            }
+                            else -> { // "crisp"
+                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.88f).coerceIn(0.24f, 1f))
                             }
                         }
+                        vibrator.vibrate(comp.compose())
+                        return@launch
                     }
-                    vibrator.vibrate(comp.compose())
-                    return@launch
                 }
 
-                // Crafted waveform / amplitude fallback for API 26-29 or devices lacking primitives
+                // Crafted waveform fallback for API 26-29 or devices without primitives
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val baseAmp = when (kind) {
-                        "launch" -> (190 * strength).toInt().coerceIn(25, 255)
-                        "long_press" -> (210 * strength).toInt().coerceIn(30, 255)
-                        "scroll" -> (125 * strength).toInt().coerceIn(45, 220)
-                        "swipe" -> (110 * strength).toInt().coerceIn(20, 200)
-                        "scribble" -> (95 * strength).toInt().coerceIn(20, 180)
-                        "tick" -> (80 * strength).toInt().coerceIn(15, 180)
-                        else -> when (profile) {
-                            "heavy_thud" -> (220 * strength).toInt().coerceIn(30, 255)
-                            "soft_glass" -> (95 * strength).toInt().coerceIn(20, 190)
-                            else -> (150 * strength).toInt().coerceIn(25, 255)
-                        }
+                    val baseAmp = when (style) {
+                        "heavy_thud" -> (225 * effectiveStrength).toInt().coerceIn(40, 255)
+                        "double_pulse" -> (195 * effectiveStrength).toInt().coerceIn(35, 255)
+                        "soft_glass" -> (110 * effectiveStrength).toInt().coerceIn(30, 200)
+                        "sharp_tick" -> (135 * effectiveStrength).toInt().coerceIn(45, 225)
+                        "mechanical" -> (180 * effectiveStrength).toInt().coerceIn(35, 255)
+                        else -> (160 * effectiveStrength).toInt().coerceIn(35, 255)
                     }
-                    val effect = when (kind) {
-                        "launch" -> VibrationEffect.createWaveform(longArrayOf(0, 14, 16, 20), intArrayOf(0, (baseAmp * 0.65f).toInt().coerceAtLeast(15), 0, baseAmp), -1)
-                        "long_press" -> VibrationEffect.createWaveform(longArrayOf(0, 22, 14, 16), intArrayOf(0, baseAmp, 0, (baseAmp * 0.8f).toInt().coerceAtLeast(20)), -1)
-                        "scroll" -> VibrationEffect.createOneShot(12L, baseAmp)
-                        "scribble", "tick" -> VibrationEffect.createOneShot(10L, baseAmp)
-                        "swipe" -> VibrationEffect.createOneShot(16L, baseAmp)
-                        else -> if (profile == "mechanical") {
-                            VibrationEffect.createWaveform(longArrayOf(0, 12, 10, 8), intArrayOf(0, baseAmp, 0, (baseAmp * 0.7f).toInt().coerceAtLeast(15)), -1)
-                        } else {
-                            VibrationEffect.createOneShot(if (profile == "heavy_thud") 24L else 15L, baseAmp)
-                        }
+                    val effect = when (style) {
+                        "mechanical" -> VibrationEffect.createWaveform(
+                            longArrayOf(0, 11, 10, 8),
+                            intArrayOf(0, baseAmp, 0, (baseAmp * 0.7f).toInt().coerceAtLeast(25)),
+                            -1
+                        )
+                        "double_pulse" -> VibrationEffect.createWaveform(
+                            longArrayOf(0, 14, 15, 20),
+                            intArrayOf(0, (baseAmp * 0.65f).toInt().coerceAtLeast(25), 0, baseAmp),
+                            -1
+                        )
+                        "heavy_thud" -> VibrationEffect.createWaveform(
+                            longArrayOf(0, 22, 12, 14),
+                            intArrayOf(0, baseAmp, 0, (baseAmp * 0.75f).toInt().coerceAtLeast(30)),
+                            -1
+                        )
+                        "sharp_tick" -> VibrationEffect.createOneShot(11L, baseAmp)
+                        else -> VibrationEffect.createOneShot(14L, baseAmp)
                     }
                     vibrator.vibrate(effect)
                 } else {
                     @Suppress("DEPRECATION")
-                    vibrator.vibrate(if (kind == "long_press" || kind == "launch") 24L else 14L)
+                    vibrator.vibrate(if (style == "heavy_thud" || style == "double_pulse") 22L else 12L)
                 }
             } catch (_: Exception) {}
+        }
+    }
+
+    private fun safeSupportsPrimitive(vibrator: Vibrator, primitiveId: Int): Boolean {
+        return try {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                vibrator.arePrimitivesSupported(primitiveId).firstOrNull() == true
+        } catch (_: Throwable) {
+            false
         }
     }
 

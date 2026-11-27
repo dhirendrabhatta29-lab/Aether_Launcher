@@ -13,9 +13,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import com.freelauncher.app.ui.util.TrackScrollHaptics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -158,6 +163,27 @@ fun FinderScreen(
         RootPowerToolkit.searchQuickCommands(state.finderQuery)
     }
     val rootCmdScope = rememberCoroutineScope()
+    val finderListState = rememberLazyListState()
+    TrackScrollHaptics(finderListState)
+
+    // Auto-open queries ending with '?' directly in Chrome
+    var lastAutoChromeQuery by remember { mutableStateOf("") }
+    LaunchedEffect(state.finderQuery) {
+        val trimmed = state.finderQuery.trim()
+        if (trimmed.length >= 2 && trimmed.endsWith("?") && trimmed != lastAutoChromeQuery) {
+            delay(360.milliseconds)
+            val latest = state.finderQuery.trim()
+            if (latest == trimmed && latest.endsWith("?")) {
+                lastAutoChromeQuery = latest
+                val searchQuery = latest.dropLast(1).trim().ifBlank { latest }
+                LauncherHaptics.playClick(context)
+                keyboardController?.hide()
+                UniversalSearchManager.openGoogleSearchInChrome(context, searchQuery)
+            }
+        } else if (!trimmed.endsWith("?")) {
+            lastAutoChromeQuery = ""
+        }
+    }
 
     Box(
         modifier = modifier
@@ -165,41 +191,6 @@ fun FinderScreen(
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()
-            .pointerInput(isImeVisible, screenHeightPx) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val startY = down.position.y
-                        val startX = down.position.x
-                        val pointerId = down.id
-                        var handled = false
-
-                        while (true) {
-                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                            val change = event.changes.find { it.id == pointerId } ?: break
-                            if (change.pressed) {
-                                val totalDy = change.position.y - startY
-                                val totalDx = change.position.x - startX
-                                if (!handled && totalDy > 95f && abs(totalDy) > abs(totalDx) * 1.6f) {
-                                    handled = true
-                                    if (isImeVisible && startY > screenHeightPx * 0.42f) {
-                                        keyboardController?.hide()
-                                        focusManager.clearFocus()
-                                        isInputFocused = false
-                                    } else if (startY <= screenHeightPx * 0.42f) {
-                                        keyboardController?.hide()
-                                        focusManager.clearFocus()
-                                        onFinderQueryChange("")
-                                        onNavigate(LauncherScreen.HOME)
-                                    }
-                                }
-                            } else {
-                                break
-                            }
-                        }
-                    }
-                }
-            }
             .testTag("finder_screen_root")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -273,6 +264,7 @@ fun FinderScreen(
             }
 
             LazyColumn(
+                state = finderListState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -1068,6 +1060,20 @@ fun FinderScreen(
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    val trimmed = state.finderQuery.trim()
+                                    if (trimmed.isNotBlank()) {
+                                        val clean = if (trimmed.endsWith("?")) trimmed.dropLast(1).trim().ifBlank { trimmed } else trimmed
+                                        if (trimmed.endsWith("?") || matchingApps.isEmpty()) {
+                                            LauncherHaptics.playClick(context)
+                                            keyboardController?.hide()
+                                            UniversalSearchManager.openGoogleSearchInChrome(context, clean)
+                                        }
+                                    }
+                                }
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)

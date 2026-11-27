@@ -25,12 +25,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.FlashlightOn
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -278,6 +273,7 @@ fun HomeScreen(
             .scribbleInputHandler(
                 enabled = !isEditMode && !showHomeLongPressMenu,
                 screenWidthPx = screenWidthPx,
+                scribbleEnabled = state.enableScribbleSearch,
                 isResultViewActive = scribbleState.isActive,
                 smartSwipeFilter = state.scribbleTunerConfig.smartSwipeFilter,
                 scribbleZoneTopPx = screenHeightPx * state.scribbleZoneTopRatio,
@@ -825,24 +821,17 @@ fun HomeScreen(
                                         .clickable(onClick = onActionClick)
                                         .testTag("home_quick_icon_$key")
                                 ) {
-                                    if (key.startsWith("app:")) {
-                                        val letter = (customApp?.label?.firstOrNull() ?: key.removePrefix("app:").firstOrNull() ?: 'A').uppercaseChar().toString()
-                                        Text(
-                                            text = letter,
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = (quickSizeDp * 0.40f).sp
-                                            ),
-                                            color = iconGlyphColor
-                                        )
+                                    val quickIconVec = if (key.startsWith("app:")) {
+                                        resolveQuickActionIconForApp(customApp, key.removePrefix("app:"))
                                     } else {
-                                        Icon(
-                                            imageVector = iconVec,
-                                            contentDescription = contentDesc,
-                                            tint = iconGlyphColor,
-                                            modifier = Modifier.size((quickSizeDp * 0.47f).dp)
-                                        )
+                                        iconVec
                                     }
+                                    Icon(
+                                        imageVector = quickIconVec,
+                                        contentDescription = contentDesc,
+                                        tint = iconGlyphColor,
+                                        modifier = Modifier.size((quickSizeDp * 0.47f).dp)
+                                    )
                                 }
                             }
                         }
@@ -1810,4 +1799,66 @@ fun HomeScreen(
             }
         }
     } // end outer root box
+}
+
+private fun resolveQuickActionIconForApp(
+    app: com.freelauncher.app.data.models.AppItem?,
+    packageName: String
+): androidx.compose.ui.graphics.vector.ImageVector {
+    val pkg = (app?.packageName ?: packageName).lowercase(Locale.ROOT)
+    val label = (app?.label ?: "").lowercase(Locale.ROOT)
+    return when {
+        pkg.contains("chrome") || pkg.contains("browser") || pkg.contains("firefox") || pkg.contains("brave") || pkg.contains("opera") || label.contains("browser") ->
+            Icons.Outlined.Language
+        pkg.contains("whatsapp") || pkg.contains("telegram") || pkg.contains("signal") || pkg.contains("messenger") || pkg.contains("viber") || pkg.contains("discord") || pkg.contains("sms") || pkg.contains("mms") || label.contains("chat") ->
+            Icons.AutoMirrored.Outlined.Chat
+        pkg.contains("gmail") || pkg.contains("mail") || pkg.contains("outlook") || label.contains("mail") ->
+            Icons.Outlined.Email
+        pkg.contains("spotify") || pkg.contains("music") || pkg.contains("ytm") || pkg.contains("apple.android.music") || pkg.contains("soundcloud") ->
+            Icons.Outlined.Headphones
+        pkg.contains("youtube") || pkg.contains("netflix") || pkg.contains("vlc") || pkg.contains("mxtech") || pkg.contains("video") ->
+            Icons.Outlined.PlayCircle
+        pkg.contains("camera") -> Icons.Outlined.CameraAlt
+        pkg.contains("gallery") || pkg.contains("photos") || pkg.contains("lightroom") ->
+            Icons.Outlined.PhotoLibrary
+        pkg.contains("keep") || pkg.contains("notion") || pkg.contains("obsidian") || pkg.contains("notes") ->
+            Icons.Outlined.EditNote
+        pkg.contains("maps") || pkg.contains("uber") || pkg.contains("pathao") || pkg.contains("indrive") || label.contains("map") ->
+            Icons.Outlined.Map
+        pkg.contains("esewa") || pkg.contains("khalti") || pkg.contains("imepay") || pkg.contains("fonepay") || pkg.contains("bank") || pkg.contains("pay") || pkg.contains("wallet") ->
+            Icons.Outlined.AccountBalanceWallet
+        pkg.contains("daraz") || pkg.contains("amazon") || pkg.contains("flipkart") || pkg.contains("shop") ->
+            Icons.Outlined.ShoppingBag
+        pkg.contains("files") || pkg.contains("documentsui") || pkg.contains("solidexplorer") ->
+            Icons.Outlined.Folder
+        pkg.contains("calculator") || label.contains("calc") ->
+            Icons.Outlined.Calculate
+        pkg.contains("clock") || pkg.contains("deskclock") || pkg.contains("alarm") ->
+            Icons.Outlined.Alarm
+        pkg.contains("calendar") ->
+            Icons.Outlined.CalendarToday
+        pkg.contains("termux") || pkg.contains("terminal") || pkg.contains("ssh") ->
+            Icons.Outlined.Terminal
+        pkg.contains("openai") || pkg.contains("gemini") || pkg.contains("claude") || pkg.contains("bard") ->
+            Icons.Outlined.AutoAwesome
+        else -> when (app?.category) {
+            com.freelauncher.app.data.models.AppCategory.COMMUNICATION -> Icons.AutoMirrored.Outlined.Chat
+            com.freelauncher.app.data.models.AppCategory.SOCIAL -> Icons.Outlined.Forum
+            com.freelauncher.app.data.models.AppCategory.PRODUCTIVITY -> Icons.Outlined.EditNote
+            com.freelauncher.app.data.models.AppCategory.WORK -> Icons.Outlined.WorkOutline
+            com.freelauncher.app.data.models.AppCategory.FINANCE -> Icons.Outlined.AccountBalanceWallet
+            com.freelauncher.app.data.models.AppCategory.SHOPPING -> Icons.Outlined.ShoppingBag
+            com.freelauncher.app.data.models.AppCategory.MEDIA -> Icons.Outlined.Headphones
+            com.freelauncher.app.data.models.AppCategory.PHOTOGRAPHY -> Icons.Outlined.PhotoLibrary
+            com.freelauncher.app.data.models.AppCategory.TRAVEL -> Icons.Outlined.Flight
+            com.freelauncher.app.data.models.AppCategory.FOOD -> Icons.Outlined.Restaurant
+            com.freelauncher.app.data.models.AppCategory.GAMES -> Icons.Outlined.SportsEsports
+            com.freelauncher.app.data.models.AppCategory.HEALTH_FITNESS -> Icons.Outlined.FitnessCenter
+            com.freelauncher.app.data.models.AppCategory.EDUCATION -> Icons.Outlined.School
+            com.freelauncher.app.data.models.AppCategory.NEWS -> Icons.Outlined.Newspaper
+            com.freelauncher.app.data.models.AppCategory.ENTERTAINMENT -> Icons.Outlined.PlayCircle
+            com.freelauncher.app.data.models.AppCategory.SYSTEM -> Icons.Outlined.Settings
+            else -> Icons.Outlined.Apps
+        }
+    }
 }

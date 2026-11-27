@@ -583,7 +583,7 @@ class MainActivity : FragmentActivity() {
                                     title = "Authentication Required",
                                     subtitle = "Use fingerprint or screen lock to verify identity",
                                     onSuccess = {
-                                        viewModel.unlockAllApps()
+                                        viewModel.unlockAllApps(this@MainActivity)
                                     },
                                     onError = {
                                         viewModel.onBiometricPromptHandled()
@@ -717,12 +717,23 @@ class MainActivity : FragmentActivity() {
                             transitionSpec = {
                                 val easingCurve = androidx.compose.animation.core.CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
                                 val animSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = state.animSlideDurationMs, easing = easingCurve)
+                                val floatSpec = tween<Float>(durationMillis = state.animFadeDurationMs, easing = easingCurve)
                                 if (targetState) {
-                                    (slideInVertically(animSpec) { (it * 0.35f).toInt() } + fadeIn(tween(state.animFadeDurationMs, easing = easingCurve)))
-                                        .togetherWith(fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)))
+                                    (slideInVertically(animSpec) { (it * 0.35f).toInt() } + fadeIn(floatSpec))
+                                        .togetherWith(fadeOut(floatSpec))
+                                } else if (state.uniformSwipeToHomeAnim) {
+                                    when (state.uniformHomeAnimStyle) {
+                                        "slide_up" -> (slideInVertically(animSpec) { it } + fadeIn(floatSpec))
+                                            .togetherWith(slideOutVertically(animSpec) { -it } + fadeOut(floatSpec))
+                                        "slide_down" -> (slideInVertically(animSpec) { -it } + fadeIn(floatSpec))
+                                            .togetherWith(slideOutVertically(animSpec) { it } + fadeOut(floatSpec))
+                                        "crossfade" -> fadeIn(floatSpec).togetherWith(fadeOut(floatSpec))
+                                        else -> (fadeIn(floatSpec) + scaleIn(floatSpec, initialScale = state.animScaleFactor.coerceAtMost(0.94f)))
+                                            .togetherWith(fadeOut(floatSpec) + scaleOut(floatSpec, targetScale = 1.05f))
+                                    }
                                 } else {
-                                    fadeIn(tween(state.animFadeDurationMs, easing = easingCurve))
-                                        .togetherWith(slideOutVertically(animSpec) { (it * 0.35f).toInt() } + fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)))
+                                    fadeIn(floatSpec)
+                                        .togetherWith(slideOutVertically(animSpec) { (it * 0.35f).toInt() } + fadeOut(floatSpec))
                                 }
                             },
                             label = "samsung_canvas_overlay_transition"
@@ -1254,6 +1265,8 @@ class MainActivity : FragmentActivity() {
                             categories = state.categories,
                             allAppsAlignment = state.allAppsAlignment,
                             onAllAppsAlignmentChanged = { viewModel.setAllAppsAlignment(it) },
+                            isAppLocked = selectedApp.packageName in state.lockedAppPackages,
+                            onToggleAppLocked = { viewModel.toggleAppLocked(selectedApp.packageName) },
                             onDismiss = { viewModel.closePinDialog() },
                             onConfirmPin = { viewModel.pinApp(it) },
                             onConfirmUnpin = { viewModel.unpinApp(it) },
@@ -1291,28 +1304,28 @@ class MainActivity : FragmentActivity() {
                             currentWallpaperId = state.wallpaperId,
                             customWallpaperUri = state.customWallpaperUri,
                             userWallpapers = state.customWallpapers,
-                            showMonograms = state.showMonograms,
                             showGestureHints = state.showGestureHints,
                             showNewsFeed = state.showNewsFeed,
                             showTimeAway = state.showTimeAway,
                             showWeatherBatteryGlance = state.showWeatherBatteryGlance,
-                            enableSwipeDownSearch = state.enableSwipeDownSearch,
                             enableScribbleSearch = state.enableScribbleSearch,
                             scribbleSpeedMs = state.scribbleSpeedMs,
                             enableMindfulPause = state.enableMindfulPause,
+                            mindfulPauseDurationSec = state.mindfulPauseDurationSec,
+                            onMindfulPauseDurationChanged = { viewModel.setMindfulPauseDurationSec(it) },
                             sixAppsScale = state.sixAppsScale,
                             temperatureUnit = state.temperatureUnit,
                             currentGreeting = state.customGreeting,
                             isBiometricLockEnabled = state.isBiometricLockEnabled,
                             lockMethod = state.lockMethod,
                             customPin = state.customPin,
+                            lockedAppPackages = state.lockedAppPackages,
+                            onToggleAppLocked = { viewModel.toggleAppLocked(it) },
                             onClockStyleChanged = onClockStyleChanged,
                             onFontChanged = { viewModel.setFontFamily(it) },
                             onThemeChanged = { viewModel.setThemeMode(it) },
                             onOpenWallpaperPicker = onOpenWallpaperPicker,
-                            onMonogramsToggled = { viewModel.setShowMonograms(it) },
                             onGestureHintsToggled = { viewModel.setShowGestureHints(it) },
-                            onSwipeDownSearchToggled = { viewModel.setSwipeDownSearchEnabled(it) },
                             onScribbleSearchToggled = { viewModel.setScribbleSearchEnabled(it) },
                             onScribbleSpeedChanged = { viewModel.setScribbleSpeedMs(it) },
                             onMindfulPauseToggled = { viewModel.setMindfulPauseEnabled(it) },
@@ -1332,6 +1345,8 @@ class MainActivity : FragmentActivity() {
                             onOpenBackupSheet = { viewModel.setBackupSheetVisible(true) },
                             enableLandscapeMode = state.enableLandscapeMode,
                             onLandscapeModeToggled = { viewModel.setLandscapeModeEnabled(it) },
+                            appDrawerStyle = state.appDrawerStyle,
+                            onAppDrawerStyleChanged = { viewModel.setAppDrawerStyle(it) },
                             iconDisplayMode = state.iconDisplayMode,
                             selectedIconPackPackage = state.selectedIconPackPackage,
                             installedIconPacks = state.installedIconPacks,
@@ -1343,10 +1358,8 @@ class MainActivity : FragmentActivity() {
                             onHideEverythingOnHomeToggled = { viewModel.setHideEverythingOnHome(it) },
                             disableSixAppsView = state.disableSixAppsView,
                             onDisableSixAppsViewToggled = { viewModel.setDisableSixAppsView(it) },
-                            homeCustomShortcut = state.homeCustomShortcut,
                             installedApps = state.installedApps,
                             iconPackManager = viewModel.iconPackManager,
-                            onHomeCustomShortcutChanged = { viewModel.setHomeCustomShortcut(it) },
                             designElementStyle = state.designElementStyle,
                             liquidGlassPreset = state.liquidGlassPreset,
                             onDesignElementStyleChanged = { viewModel.setDesignElementStyle(it) },
@@ -1399,8 +1412,6 @@ class MainActivity : FragmentActivity() {
                             onEnableRootDoubleTapSleepToggled = { viewModel.setEnableRootDoubleTapSleep(it) },
                             showTelemetryHomeWidget = state.showTelemetryHomeWidget,
                             onShowTelemetryHomeWidgetToggled = { viewModel.setShowTelemetryHomeWidget(it) },
-                            hideStatusBarClockOnHome = state.hideStatusBarClockOnHome,
-                            onHideStatusBarClockOnHomeToggled = { viewModel.setHideStatusBarClockOnHome(it) },
                             enableWallpaperZoom = state.enableWallpaperZoom,
                             onEnableWallpaperZoomToggled = { viewModel.setEnableWallpaperZoom(it) },
                             clockBackgroundStyle = state.clockBackgroundStyle,
@@ -1457,6 +1468,7 @@ class MainActivity : FragmentActivity() {
                             onResetAnimationsToDefaults = { viewModel.resetAnimationsToDefaults() },
                             hapticsConfig = state.hapticsConfig,
                             onUpdateHapticsConfig = { viewModel.updateHapticsConfig(it) },
+                            onResetHapticsToDefaults = { viewModel.resetHapticsToDefaults() },
                             selectedTelemetryMetrics = state.selectedTelemetryMetrics,
                             onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
                             autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,
@@ -1522,6 +1534,7 @@ class MainActivity : FragmentActivity() {
                     if (state.appPendingMindfulPause != null) {
                         MindfulPauseDialog(
                             app = state.appPendingMindfulPause!!,
+                            durationSeconds = state.mindfulPauseDurationSec,
                             onContinue = { viewModel.confirmMindfulPause(this@MainActivity) },
                             onCancel = { viewModel.cancelMindfulPause() }
                         )
@@ -1554,7 +1567,7 @@ class MainActivity : FragmentActivity() {
                             lockoutSeconds = state.pinLockoutSeconds,
                             onVerifyPin = { pin -> viewModel.verifyEnteredPin(pin) },
                             onPinCorrect = {
-                                viewModel.unlockAllApps()
+                                viewModel.unlockAllApps(this@MainActivity)
                             },
                             onSwitchToBiometric = {
                                 viewModel.setPinUnlockSheetVisible(false)

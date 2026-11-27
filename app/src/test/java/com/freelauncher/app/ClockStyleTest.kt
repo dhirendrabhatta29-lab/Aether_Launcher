@@ -38,5 +38,9 @@ class ClockStyleTest {
         val rotatingWheels = ClockStyle.entries.find { it.id == "rotating_wheels" }
         assertNotNull("ROTATING_WHEELS clock style should exist", rotatingWheels)
         assertEquals("rotating_wheels", rotatingWheels?.id)
+
+        listOf("editorial_split", "oneui_stack", "analog_minimal", "glass_pill", "swiss_railway").forEach { id ->
+            assertNotNull("Clock style $id should exist", ClockStyle.entries.find { it.id == id })
+        }
     }
 }
