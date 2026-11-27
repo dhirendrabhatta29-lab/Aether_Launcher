@@ -2,6 +2,7 @@ package com.freelauncher.app.ui.util
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -12,6 +13,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 data class HapticsConfig(
@@ -21,7 +23,7 @@ data class HapticsConfig(
     val buttonClicks: Boolean = true,
     val appLaunch: Boolean = true,
     val longPress: Boolean = true,
-    val scrollTicks: Boolean = false,
+    val scrollTicks: Boolean = true,
     val swipeDetent: Boolean = false,        // OFF by default per user preference
     val scribbleConfirm: Boolean = true
 )
@@ -113,7 +115,7 @@ object LauncherHaptics {
                             comp.addPrimitive(clickPrim, (strength * 0.90f).coerceIn(0.2f, 1f), 18)
                         }
                         "scroll" -> {
-                            comp.addPrimitive(lowTickPrim, (strength * 0.45f).coerceIn(0.1f, 0.85f))
+                            comp.addPrimitive(tickPrim, (strength * 0.72f).coerceIn(0.28f, 1.0f))
                         }
                         "swipe" -> {
                             comp.addPrimitive(thudPrim, (strength * 0.55f).coerceIn(0.12f, 0.9f))
@@ -153,7 +155,7 @@ object LauncherHaptics {
                     val baseAmp = when (kind) {
                         "launch" -> (190 * strength).toInt().coerceIn(25, 255)
                         "long_press" -> (210 * strength).toInt().coerceIn(30, 255)
-                        "scroll" -> (65 * strength).toInt().coerceIn(15, 160)
+                        "scroll" -> (125 * strength).toInt().coerceIn(45, 220)
                         "swipe" -> (110 * strength).toInt().coerceIn(20, 200)
                         "scribble" -> (95 * strength).toInt().coerceIn(20, 180)
                         "tick" -> (80 * strength).toInt().coerceIn(15, 180)
@@ -166,7 +168,8 @@ object LauncherHaptics {
                     val effect = when (kind) {
                         "launch" -> VibrationEffect.createWaveform(longArrayOf(0, 14, 16, 20), intArrayOf(0, (baseAmp * 0.65f).toInt().coerceAtLeast(15), 0, baseAmp), -1)
                         "long_press" -> VibrationEffect.createWaveform(longArrayOf(0, 22, 14, 16), intArrayOf(0, baseAmp, 0, (baseAmp * 0.8f).toInt().coerceAtLeast(20)), -1)
-                        "scroll", "scribble", "tick" -> VibrationEffect.createOneShot(10L, baseAmp)
+                        "scroll" -> VibrationEffect.createOneShot(12L, baseAmp)
+                        "scribble", "tick" -> VibrationEffect.createOneShot(10L, baseAmp)
                         "swipe" -> VibrationEffect.createOneShot(16L, baseAmp)
                         else -> if (profile == "mechanical") {
                             VibrationEffect.createWaveform(longArrayOf(0, 12, 10, 8), intArrayOf(0, baseAmp, 0, (baseAmp * 0.7f).toInt().coerceAtLeast(15)), -1)
@@ -203,12 +206,24 @@ fun TrackScrollHaptics(lazyListState: LazyListState) {
     val context = LocalContext.current
     LaunchedEffect(lazyListState) {
         var lastItemIndex = lazyListState.firstVisibleItemIndex
-        snapshotFlow { lazyListState.firstVisibleItemIndex }
-            .collect { newIndex ->
-                if (newIndex != lastItemIndex && lazyListState.isScrollInProgress) {
+        var lastOffsetBucket = lazyListState.firstVisibleItemScrollOffset / 180
+        var lastTickTimeMs = 0L
+        snapshotFlow {
+            Triple(
+                lazyListState.isScrollInProgress,
+                lazyListState.firstVisibleItemIndex,
+                lazyListState.firstVisibleItemScrollOffset / 180
+            )
+        }.distinctUntilChanged().collect { (isScrolling, newIndex, newBucket) ->
+            if (isScrolling && (newIndex != lastItemIndex || newBucket != lastOffsetBucket)) {
+                val now = SystemClock.uptimeMillis()
+                if (now - lastTickTimeMs >= 48L) {
                     LauncherHaptics.playScrollTick(context)
-                    lastItemIndex = newIndex
+                    lastTickTimeMs = now
                 }
             }
+            lastItemIndex = newIndex
+            lastOffsetBucket = newBucket
+        }
     }
 }

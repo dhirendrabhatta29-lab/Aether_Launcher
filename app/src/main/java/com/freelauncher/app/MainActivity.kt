@@ -396,7 +396,7 @@ class MainActivity : FragmentActivity() {
             }
 
             var isHomeMenuBlurActive by remember { mutableStateOf(false) }
-            var pagerAwayFromHomeFraction by remember { mutableFloatStateOf(0f) }
+            var pagerAwayFromHome by remember { mutableStateOf(false) }
 
             var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
             var predictiveBackEdge by remember { mutableIntStateOf(0) }
@@ -422,13 +422,12 @@ class MainActivity : FragmentActivity() {
 
             val shouldBlurBackground = isHomeMenuBlurActive ||
                 (state.frostedSectionBackgrounds && (
-                    if (inContinuousCanvas) pagerAwayFromHomeFraction > 0.02f
+                    if (inContinuousCanvas) pagerAwayFromHome
                     else state.currentScreen != LauncherScreen.HOME
                 ))
-            val canvasBlurFactor = if (inContinuousCanvas && !isHomeMenuBlurActive) pagerAwayFromHomeFraction else 1f
             val baseBlurPx = when {
                 isHomeMenuBlurActive -> 90
-                shouldBlurBackground -> (state.frostIntensity * 160f * canvasBlurFactor).toInt().coerceIn(0, 160)
+                shouldBlurBackground -> (state.frostIntensity * 160f).toInt().coerceIn(0, 160)
                 else -> 0
             }
             val targetBlurPx = (baseBlurPx * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
@@ -444,14 +443,6 @@ class MainActivity : FragmentActivity() {
                     easing = wallpaperEasing
                 ),
                 label = "wallpaper_live_blur"
-            )
-            val blurredOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
-                targetValue = if (shouldBlurBackground) 1f else 0f,
-                animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = state.animWallpaperDurationMs,
-                    easing = wallpaperEasing
-                ),
-                label = "blurred_overlay_alpha"
             )
 
             // Cached System Wallpaper bitmap for guaranteed GPU RenderEffect blur on OneUI/Android 12+
@@ -485,14 +476,23 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Hardware GPU Live Blur for Live Wallpapers + non-Home screens
-            LaunchedEffect(targetBlurPx) {
-                com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, targetBlurPx)
+            // Hardware GPU Live Blur for Live Wallpapers + non-Home screens (quantized smoothly to prevent dim/bright jumps or IPC jitter)
+            val animatedWindowBlurPx by androidx.compose.animation.core.animateIntAsState(
+                targetValue = targetBlurPx,
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = state.animWallpaperDurationMs,
+                    easing = wallpaperEasing
+                ),
+                label = "window_live_blur_px"
+            )
+            val quantizedWindowBlurPx = if (animatedWindowBlurPx <= 3) 0 else ((animatedWindowBlurPx + 3) / 6) * 6
+            LaunchedEffect(quantizedWindowBlurPx) {
+                com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, quantizedWindowBlurPx)
             }
 
             // Live System Wallpaper Zoom-Out Sync (Android 11+ / Galaxy S23)
             val targetWallpaperZoom = if (state.enableWallpaperZoom && (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME)) {
-                (0.55f * (if (inContinuousCanvas && !isHomeMenuBlurActive) pagerAwayFromHomeFraction else 1f)).coerceIn(0f, 0.55f)
+                0.55f
             } else 0f
             val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetWallpaperZoom,
@@ -502,7 +502,8 @@ class MainActivity : FragmentActivity() {
                 ),
                 label = "live_wallpaper_zoom"
             )
-            LaunchedEffect(animatedWallpaperZoom) {
+            val quantizedWallpaperZoom = (animatedWallpaperZoom * 25f).toInt() / 25f
+            LaunchedEffect(quantizedWallpaperZoom) {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                     try {
                         val token = window.decorView.windowToken
@@ -513,7 +514,7 @@ class MainActivity : FragmentActivity() {
                                 android.os.IBinder::class.java,
                                 Float::class.javaPrimitiveType
                             )
-                            zoomMethod.invoke(wm, token, animatedWallpaperZoom.coerceIn(0f, 1f))
+                            zoomMethod.invoke(wm, token, quantizedWallpaperZoom.coerceIn(0f, 1f))
                         }
                     } catch (_: Throwable) {}
                 }
@@ -601,16 +602,7 @@ class MainActivity : FragmentActivity() {
                     }
                     if (isSystemWallpaper) {
                         // Native live & static system wallpaper shines directly through;
-                        // SurfaceFlinger hardware GPU blur (LiveBlurEngine) blurs it cleanly with zero dark wall!
-                        if (blurredOverlayAlpha > 0.01f && state.frostIntensity > 0.01f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Color.Black.copy(alpha = (0.04f + 0.10f * state.frostIntensity) * blurredOverlayAlpha)
-                                    )
-                            )
-                        }
+                        // SurfaceFlinger hardware GPU blur (LiveBlurEngine) blurs it cleanly with zero dark flash!
                     } else if (isCustomActive) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
@@ -743,7 +735,9 @@ class MainActivity : FragmentActivity() {
                                     onNavigate = onNavigate,
                                     onOpenSettings = onOpenSettings,
                                     onScreenSettled = { settled -> viewModel.navigateTo(settled) },
-                                    onHomeOffsetFractionChanged = { frac -> pagerAwayFromHomeFraction = frac },
+                                    onAwayFromHomeChanged = { away -> pagerAwayFromHome = away },
+                                    onSwipeTopPage = { viewModel.handleSwipe(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN) },
+                                    onSwipeBottomPage = { viewModel.handleSwipe(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP) },
                                     onScribbleStrokeStarted = { pt -> viewModel.onScribbleStrokeStarted(pt) },
                                     onScribbleStrokeUpdated = { pt -> viewModel.onScribbleStrokeUpdated(pt) },
                                     onScribbleStrokeCompleted = { points, action, recognizer ->
@@ -1460,6 +1454,7 @@ class MainActivity : FragmentActivity() {
                             onUniformHomeAnimStyleChanged = { viewModel.setUniformHomeAnimStyle(it) },
                             enableSamsungPagerCanvas = state.enableSamsungPagerCanvas,
                             onEnableSamsungPagerCanvasToggled = { viewModel.setEnableSamsungPagerCanvas(it) },
+                            onResetAnimationsToDefaults = { viewModel.resetAnimationsToDefaults() },
                             hapticsConfig = state.hapticsConfig,
                             onUpdateHapticsConfig = { viewModel.updateHapticsConfig(it) },
                             selectedTelemetryMetrics = state.selectedTelemetryMetrics,

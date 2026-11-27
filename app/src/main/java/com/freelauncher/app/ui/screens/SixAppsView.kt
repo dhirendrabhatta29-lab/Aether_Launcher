@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -110,41 +111,66 @@ fun SixAppsView(
             .fillMaxSize()
             .navigationBarsPadding()
             .statusBarsPadding()
-            .pointerInput(isLocked, screenWidthPx) {
+            .pointerInput(isLocked, screenWidthPx, disableHorizontalSwipe) {
                 if (!isLocked) {
                     var isStartedInSafeZone = true
-                    detectDragGestures(
-                        onDragStart = { startOffset ->
-                            totalDragY = 0f
-                            totalDragX = 0f
-                            val gestureEdgeMargin = 32.dp.toPx()
-                            isStartedInSafeZone = startOffset.x in gestureEdgeMargin..(screenWidthPx - gestureEdgeMargin)
-                        },
-                        onDragEnd = {
-                            if (!isStartedInSafeZone) return@detectDragGestures
-                            val threshold = 60f
-                            if (abs(totalDragY) > abs(totalDragX)) {
+                    if (disableHorizontalSwipe) {
+                        detectVerticalDragGestures(
+                            onDragStart = { startOffset ->
+                                totalDragY = 0f
+                                val gestureEdgeMargin = 32.dp.toPx()
+                                isStartedInSafeZone = startOffset.x in gestureEdgeMargin..(screenWidthPx - gestureEdgeMargin)
+                            },
+                            onDragEnd = {
+                                if (!isStartedInSafeZone) return@detectVerticalDragGestures
+                                val threshold = 60f
                                 if (totalDragY > threshold) {
                                     onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN)
                                 } else if (totalDragY < -threshold) {
                                     onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP)
                                 }
-                            } else if (!disableHorizontalSwipe) {
-                                if (totalDragX < -threshold) {
-                                    onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
-                                } else if (totalDragX > threshold) {
-                                    onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                if (isStartedInSafeZone) {
+                                    change.consume()
+                                    totalDragY += dragAmount
                                 }
                             }
-                        },
-                        onDrag = { change, dragAmount ->
-                            if (isStartedInSafeZone) {
-                                change.consume()
-                                totalDragY += dragAmount.y
-                                totalDragX += dragAmount.x
+                        )
+                    } else {
+                        detectDragGestures(
+                            onDragStart = { startOffset ->
+                                totalDragY = 0f
+                                totalDragX = 0f
+                                val gestureEdgeMargin = 32.dp.toPx()
+                                isStartedInSafeZone = startOffset.x in gestureEdgeMargin..(screenWidthPx - gestureEdgeMargin)
+                            },
+                            onDragEnd = {
+                                if (!isStartedInSafeZone) return@detectDragGestures
+                                val threshold = 60f
+                                if (abs(totalDragY) > abs(totalDragX)) {
+                                    if (totalDragY > threshold) {
+                                        onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN)
+                                    } else if (totalDragY < -threshold) {
+                                        onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP)
+                                    }
+                                } else {
+                                    if (totalDragX < -threshold) {
+                                        onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                                    } else if (totalDragX > threshold) {
+                                        onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
+                                    }
+                                }
+                            },
+                            onDrag = { change, dragAmount ->
+                                if (isStartedInSafeZone) {
+                                    change.consume()
+                                    totalDragY += dragAmount.y
+                                    totalDragX += dragAmount.x
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
             .combinedClickable(

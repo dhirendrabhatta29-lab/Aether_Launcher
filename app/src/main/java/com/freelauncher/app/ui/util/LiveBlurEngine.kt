@@ -20,10 +20,12 @@ import android.view.WindowManager
 object LiveBlurEngine {
 
     private var semBlurApplied = false
+    private var lastAppliedRadiusPx: Int = -1
 
     fun applyWindowLiveBlur(window: Window, radiusPx: Int) {
         val clamped = radiusPx.coerceIn(0, 180)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (clamped == lastAppliedRadiusPx) return
 
         try {
             window.setFormat(PixelFormat.TRANSLUCENT)
@@ -33,6 +35,7 @@ object LiveBlurEngine {
             val semSuccess = applySamsungSemBlur(window.decorView, clamped)
             if (semSuccess) {
                 semBlurApplied = true
+                lastAppliedRadiusPx = clamped
                 // Ensure AOSP blurBehind doesn't double-composite or conflict with SemBlurInfo
                 val lp = window.attributes
                 if (lp.blurBehindRadius != 0) {
@@ -57,6 +60,7 @@ object LiveBlurEngine {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 window.setBackgroundBlurRadius(0)
             }
+            lastAppliedRadiusPx = clamped
         } catch (_: Throwable) {
         }
     }
@@ -74,9 +78,9 @@ object LiveBlurEngine {
                 val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(0)
                 builderClass.getMethod("setRadius", Int::class.javaPrimitiveType).invoke(builder, radiusPx)
                 try {
-                    // Subtle 6% dark glass tint so SurfaceFlinger always composites the blur surface
+                    // Transparent background tint so turning blur on/off never causes wallpaper brightness flashes
                     builderClass.getMethod("setBackgroundColor", Int::class.javaPrimitiveType)
-                        .invoke(builder, 0x0F000000)
+                        .invoke(builder, 0x00000000)
                 } catch (_: Throwable) {}
                 val blurInfo = builderClass.getMethod("build").invoke(builder)
                 setBlurMethod.invoke(decorView, blurInfo)

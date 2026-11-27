@@ -201,7 +201,7 @@ data class LauncherUiState(
     val animWallpaperDurationMs: Int = 480,
     val uniformSwipeToHomeAnim: Boolean = false,
     val uniformHomeAnimStyle: String = "fade_zoom", // "fade_zoom", "slide_up", "slide_down", "crossfade"
-    val enableSamsungPagerCanvas: Boolean = false,
+    val enableSamsungPagerCanvas: Boolean = true,
     val hapticsConfig: com.freelauncher.app.ui.util.HapticsConfig = com.freelauncher.app.ui.util.HapticsConfig(),
     val selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
     val autoLaunchSingleAllAppsMatch: Boolean = false,
@@ -232,6 +232,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var lockoutJob: Job? = null
     private var failedPinAttempts = 0
     private var metroMigrationTriggered = false
+    private var v710MigrationTriggered = false
 
     private val _currentTime = MutableStateFlow(Date())
     val currentTime: StateFlow<Date> = _currentTime.asStateFlow()
@@ -431,7 +432,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val animWallpaperDurationMs = if (needsMetroDefault) 480 else (settingsMap["anim_wallpaper_duration_ms"]?.toIntOrNull()?.coerceIn(120, 900) ?: 480)
                 val uniformSwipeToHomeAnim = settingsMap["uniform_swipe_to_home_anim"] == "true"
                 val uniformHomeAnimStyle = settingsMap["uniform_home_anim_style"] ?: "fade_zoom"
-                val enableSamsungPagerCanvas = settingsMap["enable_samsung_pager_canvas"] == "true"
+                val needsV710Defaults = settingsMap["v710_defaults_applied"] != "true"
+                if (needsV710Defaults && !v710MigrationTriggered) {
+                    v710MigrationTriggered = true
+                    viewModelScope.launch {
+                        repository.updateSetting("v710_defaults_applied", "true")
+                        repository.updateSetting("enable_samsung_pager_canvas", "true")
+                        repository.updateSetting("haptics_scroll_ticks", "true")
+                    }
+                }
+                val enableSamsungPagerCanvas = if (needsV710Defaults) true else (settingsMap["enable_samsung_pager_canvas"] != "false")
                 val hapticsConfig = com.freelauncher.app.ui.util.HapticsConfig(
                     masterEnabled = settingsMap["haptics_master_enabled"] != "false",
                     intensity = settingsMap["haptics_intensity"]?.toFloatOrNull()?.coerceIn(0.2f, 1.0f) ?: 0.85f,
@@ -439,7 +449,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     buttonClicks = settingsMap["haptics_button_clicks"] != "false",
                     appLaunch = settingsMap["haptics_app_launch"] != "false",
                     longPress = settingsMap["haptics_long_press"] != "false",
-                    scrollTicks = settingsMap["haptics_scroll_ticks"] == "true",
+                    scrollTicks = if (needsV710Defaults) true else (settingsMap["haptics_scroll_ticks"] != "false"),
                     swipeDetent = settingsMap["haptics_swipe_detent"] == "true",
                     scribbleConfirm = settingsMap["haptics_scribble_confirm"] != "false"
                 )
@@ -2789,6 +2799,47 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setEnableSamsungPagerCanvas(enabled: Boolean) {
         _uiState.update { it.copy(enableSamsungPagerCanvas = enabled) }
         viewModelScope.launch { repository.updateSetting("enable_samsung_pager_canvas", enabled.toString()) }
+    }
+
+    fun resetAnimationsToDefaults() {
+        _uiState.update {
+            it.copy(
+                enableSamsungPagerCanvas = true,
+                enableLoopingHomeSwipes = false,
+                pageTransitionPreset = "metro_smooth",
+                animSlideEnabled = true,
+                animSlideDurationMs = 480,
+                animSlideDistanceFraction = 1.0f,
+                animFadeEnabled = true,
+                animFadeDurationMs = 340,
+                animScaleEnabled = false,
+                animScaleFactor = 0.96f,
+                animUseSpringPhysics = false,
+                animSpringDamping = 0.88f,
+                animSpringStiffness = 170f,
+                animWallpaperDurationMs = 480,
+                uniformSwipeToHomeAnim = false,
+                uniformHomeAnimStyle = "fade_zoom"
+            )
+        }
+        viewModelScope.launch {
+            repository.updateSetting("enable_samsung_pager_canvas", "true")
+            repository.updateSetting("enable_looping_home_swipes", "false")
+            repository.updateSetting("page_transition_preset", "metro_smooth")
+            repository.updateSetting("anim_slide_enabled", "true")
+            repository.updateSetting("anim_slide_duration_ms", "480")
+            repository.updateSetting("anim_slide_distance_fraction", "1.0")
+            repository.updateSetting("anim_fade_enabled", "true")
+            repository.updateSetting("anim_fade_duration_ms", "340")
+            repository.updateSetting("anim_scale_enabled", "false")
+            repository.updateSetting("anim_scale_factor", "0.96")
+            repository.updateSetting("anim_use_spring_physics", "false")
+            repository.updateSetting("anim_spring_damping", "0.88")
+            repository.updateSetting("anim_spring_stiffness", "170")
+            repository.updateSetting("anim_wallpaper_duration_ms", "480")
+            repository.updateSetting("uniform_swipe_to_home_anim", "false")
+            repository.updateSetting("uniform_home_anim_style", "fade_zoom")
+        }
     }
 
     fun updateHapticsConfig(newConfig: com.freelauncher.app.ui.util.HapticsConfig) {

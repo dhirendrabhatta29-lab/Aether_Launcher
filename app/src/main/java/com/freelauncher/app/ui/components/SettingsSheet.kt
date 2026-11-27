@@ -221,8 +221,9 @@ fun SettingsSheet(
     onUniformSwipeToHomeAnimToggled: (Boolean) -> Unit = {},
     uniformHomeAnimStyle: String = "fade_zoom",
     onUniformHomeAnimStyleChanged: (String) -> Unit = {},
-    enableSamsungPagerCanvas: Boolean = false,
+    enableSamsungPagerCanvas: Boolean = true,
     onEnableSamsungPagerCanvasToggled: (Boolean) -> Unit = {},
+    onResetAnimationsToDefaults: () -> Unit = {},
     hapticsConfig: com.freelauncher.app.ui.util.HapticsConfig = com.freelauncher.app.ui.util.HapticsConfig(),
     onUpdateHapticsConfig: (com.freelauncher.app.ui.util.HapticsConfig) -> Unit = {},
     selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
@@ -2154,6 +2155,38 @@ fun SettingsSheet(
                                         onValueChange = { onAnimWallpaperDurationMsChanged(it.toInt()) },
                                         valueRange = 120f..900f
                                     )
+                                }
+                            }
+
+                            MetroSectionHeader(title = "RESET TO DEFAULTS")
+                            MaterialYouCard {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Restores Samsung Continuous Canvas & Windows Metro smooth defaults",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    FilledTonalButton(
+                                        onClick = {
+                                            LauncherHaptics.playClick(context)
+                                            onResetAnimationsToDefaults()
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Animations reset to Samsung Canvas defaults",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "Reset Animations & Transitions to Default",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                        )
+                                    }
                                 }
                             }
                         }

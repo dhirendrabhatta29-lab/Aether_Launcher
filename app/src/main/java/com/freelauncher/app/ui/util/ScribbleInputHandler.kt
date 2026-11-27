@@ -108,8 +108,8 @@ fun Modifier.scribbleInputHandler(
                             !currentIsResultViewActive &&
                             !isStrokeActive &&
                             !hasEmittedInkToUi &&
-                            abs(deltaX) > abs(deltaY) * 1.45f &&
-                            abs(deltaX) > 16f
+                            totalDist > 6f &&
+                            abs(deltaX) > abs(deltaY) * 1.1f
                         ) {
                             passedToPager = true
                             break
@@ -168,7 +168,8 @@ fun Modifier.scribbleInputHandler(
                             lastX = currentX
                             lastY = currentY
 
-                            if (totalDist > 12f || isStrokeActive) {
+                            val strokeStartThreshold = if (currentAllowPagerPassThrough && !currentHasPendingStrokes) 18f else 12f
+                            if (totalDist > strokeStartThreshold || isStrokeActive) {
                                 isStrokeActive = true
                                 dragChange.consume()
 
