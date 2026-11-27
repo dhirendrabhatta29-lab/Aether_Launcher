@@ -1,0 +1,333 @@
+package com.freelauncher.app.ui.components
+
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.freelauncher.app.data.models.AppItem
+import com.freelauncher.app.data.service.IconPackManager
+import com.freelauncher.app.data.service.ScribbleRecognizer
+import com.freelauncher.app.ui.screens.*
+import com.freelauncher.app.ui.theme.LiquidGlassPreset
+import com.freelauncher.app.ui.util.GesturalAction
+import com.freelauncher.app.ui.util.ScribblePoint
+import com.freelauncher.app.ui.util.ScribbleSearchState
+import com.freelauncher.app.ui.viewmodel.LauncherScreen
+import com.freelauncher.app.ui.viewmodel.LauncherUiState
+import java.util.Date
+import kotlin.math.abs
+
+/**
+ * Samsung OneUI-style continuous horizontal canvas where Home and side pages form
+ * a single wide horizontal strip dragged 1:1 across the screen like a tablet canvas.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SamsungContinuousHomePager(
+    state: LauncherUiState,
+    currentTimeFlow: kotlinx.coroutines.flow.StateFlow<Date>,
+    scribbleState: ScribbleSearchState,
+    onNavigate: (LauncherScreen) -> Unit,
+    onOpenSettings: () -> Unit,
+    onScreenSettled: (LauncherScreen) -> Unit,
+    onHomeOffsetFractionChanged: (Float) -> Unit,
+    onScribbleStrokeStarted: (ScribblePoint) -> Unit,
+    onScribbleStrokeUpdated: (ScribblePoint) -> Unit,
+    onScribbleStrokeCompleted: (List<ScribblePoint>, GesturalAction, ScribbleRecognizer) -> Unit,
+    onClearScribble: () -> Unit,
+    onBackspaceScribble: () -> Unit,
+    onLaunchApp: (AppItem) -> Unit,
+    onLongPressApp: (AppItem) -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenSearchWithQuery: (String) -> Unit,
+    onOpenDialer: () -> Unit,
+    onOpenClock: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onClockStyleChanged: (ClockStyle) -> Unit,
+    onTimeCardOffsetChanged: (Float, Float) -> Unit,
+    onResetTimeCardOffset: () -> Unit,
+    onTimeCardScaleChanged: (Float) -> Unit,
+    onClockEditModeToggled: (Boolean) -> Unit,
+    onToggleLock: () -> Unit,
+    onOpenMultiPin: () -> Unit,
+    onOpenRearrangePinned: () -> Unit,
+    onClearLockFeedback: () -> Unit,
+    onAutoFillMostUsed: () -> Unit,
+    onOpenMusicPlayer: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onDismissMusicPlayer: () -> Unit,
+    onOpenUsageSettings: () -> Unit,
+    onOpenArticle: (String) -> Unit,
+    onManualRefreshRss: () -> Unit,
+    onOpenRssManager: () -> Unit,
+    appWidgetManager: AppWidgetManager?,
+    appWidgetHost: AppWidgetHost?,
+    onAddHomeWidget: () -> Unit,
+    onRemoveHomeWidget: (Int) -> Unit,
+    onResizeHomeWidgetGrid: (Int, Int, Int) -> Unit,
+    onOpenTheming: () -> Unit,
+    onOpenAiWidgetCreator: () -> Unit,
+    onRemoveAiWidget: (String) -> Unit,
+    onToggleAiWidgetLocation: (String) -> Unit,
+    onRefreshAiWidget: (String) -> Unit,
+    onUpdateStickyNote: (String) -> Unit,
+    onHomeMenuBlurChanged: (Boolean) -> Unit,
+    onRequestBindSystemWidget: (AppWidgetProviderInfo) -> Unit,
+    onTogglePinToHome: (Int) -> Unit,
+    onRemoveBoundWidget: (Int) -> Unit,
+    onUpdateWidgetHeight: (Int, Int) -> Unit,
+    onToggleWidgetsLock: (Boolean) -> Unit,
+    onMoveWidget: (Int, Int) -> Unit,
+    onLiquidGlassPresetChanged: (LiquidGlassPreset) -> Unit,
+    onToggleForceLiquidGlassAllWidgets: (Boolean) -> Unit,
+    onAddNote: (String) -> Unit,
+    onOpenPageManager: () -> Unit,
+    iconPackManager: IconPackManager?,
+    modifier: Modifier = Modifier
+) {
+    val ringSlots = remember(state.leftPage, state.rightPage) {
+        buildList {
+            if (!state.leftPage.isNullOrBlank()) add(state.leftPage)
+            add("HOME")
+            if (!state.rightPage.isNullOrBlank()) add(state.rightPage)
+            add("PAGE_3")
+        }.distinct()
+    }
+
+    fun slotToScreen(slotKey: String): LauncherScreen = when (slotKey) {
+        "SIX_APPS" -> LauncherScreen.SIX_APPS
+        "RSS_FEED" -> LauncherScreen.RSS_FEED
+        "TIME_AWAY" -> LauncherScreen.TIME_AWAY
+        "WIDGETS" -> LauncherScreen.WIDGETS
+        "PAGE_3" -> LauncherScreen.PAGE_3
+        else -> LauncherScreen.HOME
+    }
+
+    val ringScreens = remember(ringSlots) { ringSlots.map { slotToScreen(it) }.toSet() }
+    val slotCount = ringSlots.size.coerceAtLeast(1)
+    val isInfiniteLoop = state.enableLoopingHomeSwipes && slotCount > 1
+    val totalPageCount = if (isInfiniteLoop) 10_000 else slotCount
+    val homeSlotIndex = ringSlots.indexOf("HOME").coerceAtLeast(0)
+
+    val currentRingSlotIdx = ringSlots.indexOfFirst { slotToScreen(it) == state.currentScreen }
+        .let { if (it >= 0) it else homeSlotIndex }
+
+    val initialPageIndex = remember(slotCount, isInfiniteLoop) {
+        if (isInfiniteLoop) {
+            val midBlock = (5_000 / slotCount) * slotCount
+            midBlock + currentRingSlotIdx
+        } else {
+            currentRingSlotIdx
+        }
+    }
+
+    val pagerState = rememberPagerState(
+        initialPage = initialPageIndex,
+        pageCount = { totalPageCount }
+    )
+
+    val snapEasing = when (state.pageTransitionPreset) {
+        "metro_smooth" -> CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
+        "silky_quart" -> CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+        "linear_glide" -> LinearOutSlowInEasing
+        "minimal_fade" -> CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
+        else -> CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+    }
+
+    val snapSpec = if (state.animUseSpringPhysics) {
+        spring<Float>(dampingRatio = state.animSpringDamping, stiffness = state.animSpringStiffness)
+    } else {
+        tween<Float>(durationMillis = state.animSlideDurationMs, easing = snapEasing)
+    }
+
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = snapSpec
+    )
+
+    // Continuously report distance away from HOME (0f on Home, 0..1f toward any side page)
+    LaunchedEffect(pagerState, slotCount, homeSlotIndex, isInfiniteLoop) {
+        snapshotFlow {
+            pagerState.currentPage + pagerState.currentPageOffsetFraction
+        }.collect { fractionalPage ->
+            val awayFraction = if (isInfiniteLoop) {
+                val modPos = ((fractionalPage % slotCount) + slotCount) % slotCount
+                val diffDirect = abs(modPos - homeSlotIndex)
+                val diffWrapped = slotCount - diffDirect
+                minOf(diffDirect, diffWrapped).coerceIn(0f, 1f)
+            } else {
+                abs(fractionalPage - homeSlotIndex).coerceIn(0f, 1f)
+            }
+            onHomeOffsetFractionChanged(awayFraction)
+        }
+    }
+
+    // Sync settled page -> ViewModel currentScreen
+    LaunchedEffect(pagerState.settledPage, ringSlots) {
+        val modIdx = Math.floorMod(pagerState.settledPage, slotCount)
+        val settledScreen = slotToScreen(ringSlots[modIdx])
+        if (state.currentScreen in ringScreens && settledScreen != state.currentScreen) {
+            onScreenSettled(settledScreen)
+        }
+    }
+
+    // Sync external navigation into ring screens (e.g. Home button, back handler)
+    LaunchedEffect(state.currentScreen, ringSlots, isInfiniteLoop) {
+        if (state.currentScreen !in ringScreens) return@LaunchedEffect
+        val targetSlotIdx = ringSlots.indexOfFirst { slotToScreen(it) == state.currentScreen }
+        if (targetSlotIdx == -1) return@LaunchedEffect
+
+        val curMod = Math.floorMod(pagerState.currentPage, slotCount)
+        if (curMod != targetSlotIdx) {
+            val targetPage = if (isInfiniteLoop) {
+                val base = pagerState.currentPage - curMod
+                val candidates = listOf(base + targetSlotIdx, base + targetSlotIdx - slotCount, base + targetSlotIdx + slotCount)
+                candidates.minByOrNull { abs(it - pagerState.currentPage) }?.coerceIn(0, totalPageCount - 1) ?: initialPageIndex
+            } else {
+                targetSlotIdx
+            }
+            pagerState.animateScrollToPage(page = targetPage, animationSpec = snapSpec)
+        }
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        flingBehavior = flingBehavior,
+        beyondViewportPageCount = 1,
+        modifier = modifier.fillMaxSize()
+    ) { page ->
+        val slotKey = ringSlots[Math.floorMod(page, slotCount)]
+        when (slotToScreen(slotKey)) {
+            LauncherScreen.HOME -> {
+                HomeScreen(
+                    state = state,
+                    currentTimeFlow = currentTimeFlow,
+                    onNavigate = onNavigate,
+                    onOpenSettings = onOpenSettings,
+                    scribbleState = scribbleState,
+                    onScribbleStrokeStarted = onScribbleStrokeStarted,
+                    onScribbleStrokeUpdated = onScribbleStrokeUpdated,
+                    onScribbleStrokeCompleted = onScribbleStrokeCompleted,
+                    onClearScribble = onClearScribble,
+                    onBackspaceScribble = onBackspaceScribble,
+                    onLaunchApp = onLaunchApp,
+                    onLongPressApp = onLongPressApp,
+                    onOpenSearch = onOpenSearch,
+                    onOpenSearchWithQuery = onOpenSearchWithQuery,
+                    onOpenDialer = onOpenDialer,
+                    onOpenClock = onOpenClock,
+                    onOpenCalendar = onOpenCalendar,
+                    onClockStyleChanged = onClockStyleChanged,
+                    onTimeCardOffsetChanged = onTimeCardOffsetChanged,
+                    onResetTimeCardOffset = onResetTimeCardOffset,
+                    onTimeCardScaleChanged = onTimeCardScaleChanged,
+                    onClockEditModeToggled = onClockEditModeToggled,
+                    onToggleUltraFocus = onToggleLock,
+                    onOpenMusicPlayer = onOpenMusicPlayer,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    onDismissMusicPlayer = onDismissMusicPlayer,
+                    onSwipeLeftPage = {},
+                    onSwipeRightPage = {},
+                    onSwipeTopPage = { onNavigate(slotToScreen(state.topPage ?: "")) },
+                    onSwipeBottomPage = { onNavigate(slotToScreen(state.bottomPage ?: "")) },
+                    disableHorizontalSwipe = true,
+                    appWidgetManager = appWidgetManager,
+                    appWidgetHost = appWidgetHost,
+                    onAddHomeWidget = onAddHomeWidget,
+                    onRemoveHomeWidget = onRemoveHomeWidget,
+                    onResizeHomeWidgetGrid = onResizeHomeWidgetGrid,
+                    onOpenTheming = onOpenTheming,
+                    onOpenAiWidgetCreator = onOpenAiWidgetCreator,
+                    onRemoveAiWidget = onRemoveAiWidget,
+                    onToggleAiWidgetLocation = onToggleAiWidgetLocation,
+                    onRefreshAiWidget = onRefreshAiWidget,
+                    onUpdateStickyNote = onUpdateStickyNote,
+                    onHomeMenuBlurChanged = onHomeMenuBlurChanged,
+                    iconPackManager = iconPackManager
+                )
+            }
+            LauncherScreen.WIDGETS -> {
+                WidgetsScreen(
+                    state = state,
+                    appWidgetHost = appWidgetHost,
+                    appWidgetManager = appWidgetManager,
+                    onNavigate = onNavigate,
+                    onSwipeDirection = {},
+                    disableHorizontalSwipe = true,
+                    onTogglePinToHome = onTogglePinToHome,
+                    onRequestBindSystemWidget = onRequestBindSystemWidget,
+                    onRemoveBoundWidget = onRemoveBoundWidget,
+                    onUpdateWidgetHeight = onUpdateWidgetHeight,
+                    onToggleWidgetsLock = onToggleWidgetsLock,
+                    onMoveWidget = onMoveWidget,
+                    onResizeWidgetGrid = onResizeHomeWidgetGrid,
+                    onToggleAiWidgetLocation = onToggleAiWidgetLocation,
+                    onRefreshAiWidget = onRefreshAiWidget,
+                    onRemoveAiWidget = onRemoveAiWidget,
+                    onLaunchApp = onLaunchApp,
+                    onLiquidGlassPresetChanged = onLiquidGlassPresetChanged,
+                    onToggleForceLiquidGlassAllWidgets = onToggleForceLiquidGlassAllWidgets,
+                    onAddNote = onAddNote,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    onOpenPageManager = onOpenPageManager
+                )
+            }
+            LauncherScreen.RSS_FEED -> {
+                RssFeedScreen(
+                    state = state,
+                    onNavigate = onNavigate,
+                    onOpenArticle = onOpenArticle,
+                    onManualRefresh = onManualRefreshRss,
+                    onOpenAddFeedDialog = onOpenRssManager,
+                    onOpenSettings = onOpenSettings,
+                    onSwipeDirection = {},
+                    disableHorizontalSwipe = true
+                )
+            }
+            LauncherScreen.TIME_AWAY, LauncherScreen.PAGE_3 -> {
+                TimeAwayScreen(
+                    state = state,
+                    onNavigate = onNavigate,
+                    onOpenUsageSettings = onOpenUsageSettings,
+                    onSwipeDirection = {},
+                    disableHorizontalSwipe = true
+                )
+            }
+            LauncherScreen.SIX_APPS -> {
+                SixAppsView(
+                    state = state,
+                    currentTimeFlow = currentTimeFlow,
+                    onLaunchApp = onLaunchApp,
+                    onLongPressApp = onLongPressApp,
+                    onNavigate = onNavigate,
+                    onToggleLock = onToggleLock,
+                    onOpenMultiPin = onOpenMultiPin,
+                    onOpenRearrangePinned = onOpenRearrangePinned,
+                    onClearLockFeedback = onClearLockFeedback,
+                    onToggleUltraFocus = onToggleLock,
+                    onAutoFillMostUsed = onAutoFillMostUsed,
+                    onSwipeDirection = {},
+                    disableHorizontalSwipe = true,
+                    iconPackManager = iconPackManager
+                )
+            }
+            else -> {}
+        }
+    }
+}

@@ -115,8 +115,9 @@ object ScribbleGestureCoordinator {
         points: List<ScribblePoint>,
         screenWidthPx: Float,
         edgeMarginPx: Float = 64f,
-        swipeThresholdPx: Float = 100f,
-        smartSwipeFilter: Boolean = true
+        swipeThresholdPx: Float = 125f,
+        smartSwipeFilter: Boolean = true,
+        isContinuingLetter: Boolean = false
     ): GesturalAction {
         if (points.size < 2) return GesturalAction.NONE
 
@@ -142,12 +143,12 @@ object ScribbleGestureCoordinator {
             val dy = p2.y - p1.y
             pathLength += hypot(dx, dy)
 
-            if (hypot(dx, dy) > 10f) {
+            if (hypot(dx, dy) > 8f) {
                 val currentAngle = atan2(dy, dx)
                 if (prevAngle != null) {
                     var angleDiff = abs(currentAngle - prevAngle)
                     if (angleDiff > Math.PI) angleDiff = (2 * Math.PI - angleDiff).toFloat()
-                    if (angleDiff > Math.PI / 3) { // > 60 degree turn
+                    if (angleDiff > Math.PI / 3.2) { // ~56 degree turn
                         directionChanges++
                     }
                 }
@@ -155,27 +156,36 @@ object ScribbleGestureCoordinator {
             }
         }
 
+        // If user is mid-letter (multi-stroke character like T, H, E, F, A, X, K),
+        // treat short/medium straight crossbars strictly as handwriting strokes unless it's a huge left swipe-to-backspace.
+        if (isContinuingLetter) {
+            if (deltaX < -(screenWidthPx * 0.45f) && abs(deltaX) > abs(deltaY) * 1.5f && velocity > 0.65f) {
+                return GesturalAction.SWIPE_LEFT
+            }
+            if (pathLength > 10f) {
+                return GesturalAction.HANDWRITING_STROKE
+            }
+            return GesturalAction.NONE
+        }
+
         val straightnessRatio = if (pathLength > 0) totalDistance / pathLength else 0f
 
-        // System Swipe Determination:
-        val isLinearMovement = straightnessRatio > 0.80f && directionChanges <= 1
+        // System Swipe Determination (balanced so deliberate straight letters I/L/T/Z aren't lost):
+        val isLinearMovement = straightnessRatio > 0.84f && directionChanges == 0
         val isHorizontalSwipeZone = smartSwipeFilter || start.x < (screenWidthPx * 0.38f) || start.x > (screenWidthPx * 0.62f)
-        val effectiveVelocityMin = if (smartSwipeFilter) 0.42f else 0.5f
+        val effectiveVelocityMin = if (smartSwipeFilter) 0.55f else 0.62f
 
         if (isLinearMovement) {
-            if (abs(deltaX) > abs(deltaY) * 1.2f) {
-                // Horizontal Swipes (RSS Feed / Time Away / Page Navigation)
+            if (abs(deltaX) > abs(deltaY) * 1.35f) {
                 if (isHorizontalSwipeZone && totalDistance > swipeThresholdPx && velocity > effectiveVelocityMin) {
                     if (deltaX < -swipeThresholdPx) return GesturalAction.SWIPE_LEFT
                     if (deltaX > swipeThresholdPx) return GesturalAction.SWIPE_RIGHT
                 }
-            } else if (abs(deltaY) > abs(deltaX) * 1.2f) {
-                // Vertical Swipes (Six Apps / Search)
-                val upVelocityMin = if (smartSwipeFilter) 0.55f else 0.75f
+            } else if (abs(deltaY) > abs(deltaX) * 1.35f) {
+                val upVelocityMin = if (smartSwipeFilter) 0.62f else 0.78f
                 if (deltaY < -swipeThresholdPx && velocity > upVelocityMin && (smartSwipeFilter || start.y > 400f)) {
                     return GesturalAction.SWIPE_UP
                 }
-                // Swipe Down: if smartSwipeFilter is on, allow fast swipe down from upper half without leaving an "I" line
                 val maxDownStartY = if (smartSwipeFilter) 900f else 300f
                 if (deltaY > swipeThresholdPx && start.y < maxDownStartY && velocity > upVelocityMin) {
                     return GesturalAction.SWIPE_DOWN
@@ -183,9 +193,8 @@ object ScribbleGestureCoordinator {
             }
         }
 
-        // Handwriting Detection:
-        // Any stroke that has significant length (> 15px) or vertical/horizontal handwriting shapes
-        if (pathLength > 15f) {
+        // Handwriting Detection: capture even short stems/dots/hooks accurately
+        if (pathLength > 10f) {
             return GesturalAction.HANDWRITING_STROKE
         }
 

@@ -95,7 +95,7 @@ fun SettingsSheet(
     onSwipeDownSearchToggled: (Boolean) -> Unit = {},
     enableScribbleSearch: Boolean = true,
     onScribbleSearchToggled: (Boolean) -> Unit = {},
-    scribbleSpeedMs: Int = 300,
+    scribbleSpeedMs: Int = 480,
     onScribbleSpeedChanged: (Int) -> Unit = {},
     enableMindfulPause: Boolean = false,
     onMindfulPauseToggled: (Boolean) -> Unit = {},
@@ -221,6 +221,10 @@ fun SettingsSheet(
     onUniformSwipeToHomeAnimToggled: (Boolean) -> Unit = {},
     uniformHomeAnimStyle: String = "fade_zoom",
     onUniformHomeAnimStyleChanged: (String) -> Unit = {},
+    enableSamsungPagerCanvas: Boolean = false,
+    onEnableSamsungPagerCanvasToggled: (Boolean) -> Unit = {},
+    hapticsConfig: com.freelauncher.app.ui.util.HapticsConfig = com.freelauncher.app.ui.util.HapticsConfig(),
+    onUpdateHapticsConfig: (com.freelauncher.app.ui.util.HapticsConfig) -> Unit = {},
     selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
     onToggleTelemetryMetric: (String) -> Unit = {},
     autoLaunchSingleAllAppsMatch: Boolean = false,
@@ -283,9 +287,11 @@ fun SettingsSheet(
 
     val categoryTitle = when (selectedCategory) {
         "personalization" -> "Personalization"
+        "animations" -> "Animations & Transitions"
         "layout" -> "Home Screen"
         "apps" -> "Apps & Icons"
         "gestures" -> "Gestures"
+        "haptics" -> "Haptics & Tactile"
         "focus" -> "Focus & Privacy"
         "feeds" -> "Feeds & Content"
         "backup" -> "Backup & Restore"
@@ -599,11 +605,13 @@ fun SettingsSheet(
                         val groups = listOf(
                             "APPEARANCE & DISPLAY" to listOf(
                                 SettingsNavItem("personalization", "Themes & Personalization", "Catppuccin, Nord, wallpaper & typography", Icons.Outlined.Palette),
+                                SettingsNavItem("animations", "Animations & Transitions", "Samsung canvas, Windows Metro, curves & live visuals", Icons.Outlined.Animation),
                                 SettingsNavItem("layout", "Home, Blur, Widgets & AI", "Live blur, clock, Gemini AI, greetings & widgets", Icons.Outlined.Widgets)
                             ),
                             "INTERACTION & APPS" to listOf(
                                 SettingsNavItem("apps", "Apps & Quick Access", "Icon packs, recommendations & drawer options", Icons.Outlined.Apps),
-                                SettingsNavItem("gestures", "Gestures & Navigation", "Page manager, split shade & scribble search", Icons.Outlined.TouchApp)
+                                SettingsNavItem("gestures", "Gestures & Navigation", "Page manager, split shade & scribble search", Icons.Outlined.TouchApp),
+                                SettingsNavItem("haptics", "Haptics & Tactile Engine", "Rich vibration profiles, strength & per-action controls", Icons.Outlined.Vibration)
                             ),
                             "CONTENT & PRIVACY" to listOf(
                                 SettingsNavItem("feeds", "News Feeds & Reader", "Nepali RSS feeds & native article reader", Icons.Outlined.Newspaper),
@@ -1438,263 +1446,6 @@ fun SettingsSheet(
                                             .fillMaxWidth()
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
-                                                onEnableLoopingHomeSwipesToggled(!enableLoopingHomeSwipes)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Looping Home Screen Swipes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Continuously wrap Page 3 → Page 1 → Home → Feeds → Page 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = enableLoopingHomeSwipes, onCheckedChange = onEnableLoopingHomeSwipesToggled)
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(
-                                            "Animation & Transition Lab",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            "Quick Presets + individual toggles and sliders for every transition layer",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            listOf(
-                                                "metro_smooth" to "Windows Metro",
-                                                "smooth_cubic" to "Smooth ExpoOut",
-                                                "silky_quart" to "Silky Quart",
-                                                "linear_glide" to "Linear Glide",
-                                                "minimal_fade" to "Minimal Glide",
-                                                "depth_zoom" to "Depth Zoom",
-                                                "springy" to "Springy"
-                                            ).forEach { (pKey, pLabel) ->
-                                                FilterChip(
-                                                    selected = pageTransitionPreset == pKey,
-                                                    onClick = {
-                                                        LauncherHaptics.playClick(context)
-                                                        onPageTransitionPresetChanged(pKey)
-                                                    },
-                                                    label = { Text(pLabel) }
-                                                )
-                                            }
-                                        }
-
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-
-                                        // Uniform Swipe-to-Home Toggle + Style Chips
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    LauncherHaptics.playClick(context)
-                                                    onUniformSwipeToHomeAnimToggled(!uniformSwipeToHomeAnim)
-                                                },
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Uniform Swipe-to-Home Animation", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                                                Text("Use one identical animation whenever returning Home from any page", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                            }
-                                            Switch(checked = uniformSwipeToHomeAnim, onCheckedChange = onUniformSwipeToHomeAnimToggled)
-                                        }
-                                        if (uniformSwipeToHomeAnim) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                listOf(
-                                                    "fade_zoom" to "Center Zoom",
-                                                    "slide_up" to "Slide Up",
-                                                    "slide_down" to "Slide Down",
-                                                    "crossfade" to "Pure Crossfade"
-                                                ).forEach { (uKey, uLabel) ->
-                                                    FilterChip(
-                                                        selected = uniformHomeAnimStyle == uKey,
-                                                        onClick = {
-                                                            LauncherHaptics.playClick(context)
-                                                            onUniformHomeAnimStyleChanged(uKey)
-                                                        },
-                                                        label = { Text(uLabel) }
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-
-                                        // Slide Transition Toggle + Sliders
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    LauncherHaptics.playClick(context)
-                                                    onAnimSlideEnabledToggled(!animSlideEnabled)
-                                                },
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Directional Slide Transition", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                                                Text("Slide pages smoothly across screen edges", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                            }
-                                            Switch(checked = animSlideEnabled, onCheckedChange = onAnimSlideEnabledToggled)
-                                        }
-                                        if (animSlideEnabled) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Slide Duration", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                                Text("${animSlideDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Slider(
-                                                value = animSlideDurationMs.toFloat(),
-                                                onValueChange = { onAnimSlideDurationMsChanged(it.toInt()) },
-                                                valueRange = 150f..900f
-                                            )
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Slide Travel Distance", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                                Text("${(animSlideDistanceFraction * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Slider(
-                                                value = animSlideDistanceFraction,
-                                                onValueChange = onAnimSlideDistanceFractionChanged,
-                                                valueRange = 0.15f..1.0f
-                                            )
-                                        }
-
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-
-                                        // Fade Transition Toggle + Slider
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    LauncherHaptics.playClick(context)
-                                                    onAnimFadeEnabledToggled(!animFadeEnabled)
-                                                },
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Fade / Opacity Blend", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                                                Text("Soft crossfade between incoming and outgoing screens", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                            }
-                                            Switch(checked = animFadeEnabled, onCheckedChange = onAnimFadeEnabledToggled)
-                                        }
-                                        if (animFadeEnabled) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Fade Duration", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                                Text("${animFadeDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Slider(
-                                                value = animFadeDurationMs.toFloat(),
-                                                onValueChange = { onAnimFadeDurationMsChanged(it.toInt()) },
-                                                valueRange = 100f..800f
-                                            )
-                                        }
-
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-
-                                        // Scale Depth Toggle + Slider
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    LauncherHaptics.playClick(context)
-                                                    onAnimScaleEnabledToggled(!animScaleEnabled)
-                                                },
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Scale / Zoom Depth", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                                                Text("Subtle depth zoom while entering and exiting pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                            }
-                                            Switch(checked = animScaleEnabled, onCheckedChange = onAnimScaleEnabledToggled)
-                                        }
-                                        if (animScaleEnabled) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Starting Scale Factor", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                                Text("${(animScaleFactor * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Slider(
-                                                value = animScaleFactor,
-                                                onValueChange = onAnimScaleFactorChanged,
-                                                valueRange = 0.80f..0.99f
-                                            )
-                                        }
-
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-
-                                        // Spring Physics Mode Toggle + Damping/Stiffness Sliders
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    LauncherHaptics.playClick(context)
-                                                    onAnimUseSpringPhysicsToggled(!animUseSpringPhysics)
-                                                },
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Spring Physics Engine", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                                                Text("Switch between timed easing curves (OFF) and custom spring physics (ON)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                            }
-                                            Switch(checked = animUseSpringPhysics, onCheckedChange = onAnimUseSpringPhysicsToggled)
-                                        }
-                                        if (animUseSpringPhysics) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Damping (1.00 = zero bounce)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                                Text(String.format(Locale.US, "%.2f", animSpringDamping), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Slider(
-                                                value = animSpringDamping,
-                                                onValueChange = onAnimSpringDampingChanged,
-                                                valueRange = 0.45f..1.0f
-                                            )
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Stiffness (Speed)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                                Text("${animSpringStiffness.toInt()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Slider(
-                                                value = animSpringStiffness,
-                                                onValueChange = onAnimSpringStiffnessChanged,
-                                                valueRange = 80f..600f
-                                            )
-                                        }
-
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Wallpaper Blur & Zoom Speed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                            Text("${animWallpaperDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                        Slider(
-                                            value = animWallpaperDurationMs.toFloat(),
-                                            onValueChange = { onAnimWallpaperDurationMsChanged(it.toInt()) },
-                                            valueRange = 120f..900f
-                                        )
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
                                                 onAutoLaunchSingleAllAppsMatchToggled(!autoLaunchSingleAllAppsMatch)
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2084,6 +1835,463 @@ fun SettingsSheet(
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(22.dp)
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // DEDICATED ANIMATIONS & TRANSITIONS SUB-PAGE (WITH LIVE VISUALS)
+                // -------------------------------------------------------------
+                if (selectedCategory == "animations") {
+                    item(key = "page_animations_transitions") {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            TransitionMasterPreviewCard(
+                                enableSamsungPagerCanvas = enableSamsungPagerCanvas,
+                                preset = pageTransitionPreset,
+                                slideEnabled = animSlideEnabled,
+                                slideDurationMs = animSlideDurationMs,
+                                slideDistanceFraction = animSlideDistanceFraction,
+                                fadeEnabled = animFadeEnabled,
+                                fadeDurationMs = animFadeDurationMs,
+                                scaleEnabled = animScaleEnabled,
+                                scaleFactor = animScaleFactor,
+                                useSpringPhysics = animUseSpringPhysics,
+                                springDamping = animSpringDamping,
+                                springStiffness = animSpringStiffness
+                            )
+
+                            MetroSectionHeader(title = "SAMSUNG ONEUI CONTINUOUS CANVAS")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableSamsungPagerCanvasToggled(!enableSamsungPagerCanvas)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        MiniSettingVisualDemo(type = "canvas", modifier = Modifier.padding(end = 12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Continuous Horizontal Canvas", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Drag across Home & side pages 1:1 like one wide tablet sheet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = enableSamsungPagerCanvas, onCheckedChange = onEnableSamsungPagerCanvasToggled)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableLoopingHomeSwipesToggled(!enableLoopingHomeSwipes)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Looping Home Screen Swipes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Continuously wrap Page 3 → Page 1 → Home → Feeds → Page 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = enableLoopingHomeSwipes, onCheckedChange = onEnableLoopingHomeSwipesToggled)
+                                    }
+                                }
+                            }
+
+                            MetroSectionHeader(title = "TRANSITION PRESETS & RESPONSE CURVE")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Easing Curve Profile", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Choose Windows Metro flat glide or classic curves", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        MiniSettingVisualDemo(
+                                            type = "curve",
+                                            preset = pageTransitionPreset,
+                                            useSpringPhysics = animUseSpringPhysics
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(
+                                            "metro_smooth" to "Windows Metro",
+                                            "smooth_cubic" to "Smooth ExpoOut",
+                                            "silky_quart" to "Silky Quart",
+                                            "linear_glide" to "Linear Glide",
+                                            "minimal_fade" to "Minimal Glide",
+                                            "depth_zoom" to "Depth Zoom",
+                                            "springy" to "Springy"
+                                        ).forEach { (pKey, pLabel) ->
+                                            FilterChip(
+                                                selected = pageTransitionPreset == pKey,
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onPageTransitionPresetChanged(pKey)
+                                                },
+                                                label = { Text(pLabel) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            MetroSectionHeader(title = "INDIVIDUAL MOTION LAYERS")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    // Uniform Swipe-to-Home
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onUniformSwipeToHomeAnimToggled(!uniformSwipeToHomeAnim)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        MiniSettingVisualDemo(type = "uniform_home", modifier = Modifier.padding(end = 12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Uniform Swipe-to-Home", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                                            Text("One identical return animation from any side page", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = uniformSwipeToHomeAnim, onCheckedChange = onUniformSwipeToHomeAnimToggled)
+                                    }
+                                    if (uniformSwipeToHomeAnim) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                "fade_zoom" to "Center Zoom",
+                                                "slide_up" to "Slide Up",
+                                                "slide_down" to "Slide Down",
+                                                "crossfade" to "Pure Crossfade"
+                                            ).forEach { (uKey, uLabel) ->
+                                                FilterChip(
+                                                    selected = uniformHomeAnimStyle == uKey,
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        onUniformHomeAnimStyleChanged(uKey)
+                                                    },
+                                                    label = { Text(uLabel) }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+
+                                    // Directional Slide
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAnimSlideEnabledToggled(!animSlideEnabled)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        MiniSettingVisualDemo(type = "slide", slideDistanceFraction = animSlideDistanceFraction, modifier = Modifier.padding(end = 12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Directional Slide", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                                            Text("Slide screens horizontally/vertically across edges", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = animSlideEnabled, onCheckedChange = onAnimSlideEnabledToggled)
+                                    }
+                                    if (animSlideEnabled) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Slide Duration", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            Text("${animSlideDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Slider(
+                                            value = animSlideDurationMs.toFloat(),
+                                            onValueChange = { onAnimSlideDurationMsChanged(it.toInt()) },
+                                            valueRange = 150f..900f
+                                        )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Slide Travel Distance", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            Text("${(animSlideDistanceFraction * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Slider(
+                                            value = animSlideDistanceFraction,
+                                            onValueChange = onAnimSlideDistanceFractionChanged,
+                                            valueRange = 0.15f..1.0f
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+
+                                    // Fade Blend
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAnimFadeEnabledToggled(!animFadeEnabled)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        MiniSettingVisualDemo(type = "fade", modifier = Modifier.padding(end = 12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Fade / Opacity Blend", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                                            Text("Crossfade incoming and outgoing screens", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = animFadeEnabled, onCheckedChange = onAnimFadeEnabledToggled)
+                                    }
+                                    if (animFadeEnabled) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Fade Duration", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            Text("${animFadeDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Slider(
+                                            value = animFadeDurationMs.toFloat(),
+                                            onValueChange = { onAnimFadeDurationMsChanged(it.toInt()) },
+                                            valueRange = 100f..800f
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+
+                                    // Scale Depth
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAnimScaleEnabledToggled(!animScaleEnabled)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        MiniSettingVisualDemo(type = "scale", scaleFactor = animScaleFactor, modifier = Modifier.padding(end = 12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Scale / Zoom Depth", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                                            Text("Subtle depth zoom while entering & exiting pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = animScaleEnabled, onCheckedChange = onAnimScaleEnabledToggled)
+                                    }
+                                    if (animScaleEnabled) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Starting Scale Factor", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            Text("${(animScaleFactor * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Slider(
+                                            value = animScaleFactor,
+                                            onValueChange = onAnimScaleFactorChanged,
+                                            valueRange = 0.80f..0.99f
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+
+                                    // Spring Physics
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAnimUseSpringPhysicsToggled(!animUseSpringPhysics)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        MiniSettingVisualDemo(type = "curve", preset = pageTransitionPreset, useSpringPhysics = animUseSpringPhysics, modifier = Modifier.padding(end = 12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Spring Physics Engine", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                                            Text("Timed curves (OFF) vs physics spring bounce (ON)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = animUseSpringPhysics, onCheckedChange = onAnimUseSpringPhysicsToggled)
+                                    }
+                                    if (animUseSpringPhysics) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Damping (1.00 = zero bounce)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            Text(String.format(Locale.US, "%.2f", animSpringDamping), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Slider(
+                                            value = animSpringDamping,
+                                            onValueChange = onAnimSpringDampingChanged,
+                                            valueRange = 0.45f..1.0f
+                                        )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Stiffness (Speed)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            Text("${animSpringStiffness.toInt()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Slider(
+                                            value = animSpringStiffness,
+                                            onValueChange = onAnimSpringStiffnessChanged,
+                                            valueRange = 80f..600f
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Wallpaper Blur & Zoom Speed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Text("${animWallpaperDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Slider(
+                                        value = animWallpaperDurationMs.toFloat(),
+                                        onValueChange = { onAnimWallpaperDurationMsChanged(it.toInt()) },
+                                        valueRange = 120f..900f
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // DEDICATED HAPTICS & TACTILE ENGINE SUB-PAGE
+                // -------------------------------------------------------------
+                if (selectedCategory == "haptics") {
+                    item(key = "page_haptics_engine") {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            MetroSectionHeader(title = "MASTER TACTILE ENGINE")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                val next = hapticsConfig.copy(masterEnabled = !hapticsConfig.masterEnabled)
+                                                onUpdateHapticsConfig(next)
+                                                if (next.masterEnabled) LauncherHaptics.playPreview(context, "click", next)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Rich Tactile Feedback", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Hardware vibration compositions across launcher interactions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = hapticsConfig.masterEnabled,
+                                            onCheckedChange = { enabled ->
+                                                val next = hapticsConfig.copy(masterEnabled = enabled)
+                                                onUpdateHapticsConfig(next)
+                                                if (enabled) LauncherHaptics.playPreview(context, "click", next)
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Tactile Feel Profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                "crisp" to "Crisp Click",
+                                                "mechanical" to "Mechanical Switch",
+                                                "soft_glass" to "Soft Glass",
+                                                "heavy_thud" to "Deep Thud"
+                                            ).forEach { (pId, pLabel) ->
+                                                FilterChip(
+                                                    selected = hapticsConfig.profile == pId,
+                                                    onClick = {
+                                                        val next = hapticsConfig.copy(profile = pId)
+                                                        onUpdateHapticsConfig(next)
+                                                        LauncherHaptics.playPreview(context, "click", next)
+                                                    },
+                                                    label = { Text(pLabel) }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Vibration Strength", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Text("${(hapticsConfig.intensity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Slider(
+                                        value = hapticsConfig.intensity,
+                                        onValueChange = { onUpdateHapticsConfig(hapticsConfig.copy(intensity = it)) },
+                                        onValueChangeFinished = { LauncherHaptics.playPreview(context, "click", hapticsConfig) },
+                                        valueRange = 0.2f..1.0f
+                                    )
+                                }
+                            }
+
+                            MetroSectionHeader(title = "PER-INTERACTION HAPTIC CONTROLS")
+                            MaterialYouCard {
+                                Column {
+                                    data class HapticChannelRow(
+                                        val title: String,
+                                        val subtitle: String,
+                                        val enabled: Boolean,
+                                        val previewKind: String,
+                                        val update: (Boolean) -> com.freelauncher.app.ui.util.HapticsConfig
+                                    )
+                                    val channels = listOf(
+                                        HapticChannelRow("Buttons & UI Chips", "Settings toggles, quick icons & menus", hapticsConfig.buttonClicks, "click") { hapticsConfig.copy(buttonClicks = it) },
+                                        HapticChannelRow("App Launch Confirm", "Rising crisp pulse when opening an app", hapticsConfig.appLaunch, "launch") { hapticsConfig.copy(appLaunch = it) },
+                                        HapticChannelRow("Long-Press Detent", "Firm dual thud when pinning or opening Home menu", hapticsConfig.longPress, "long_press") { hapticsConfig.copy(longPress = it) },
+                                        HapticChannelRow("List & Alphabet Scroll", "Subtle micro-ticks while scrolling All Apps & News", hapticsConfig.scrollTicks, "scroll") { hapticsConfig.copy(scrollTicks = it) },
+                                        HapticChannelRow("Page Swipe Detent", "Soft thud when switching Home & side pages", hapticsConfig.swipeDetent, "swipe") { hapticsConfig.copy(swipeDetent = it) },
+                                        HapticChannelRow("Scribble Ink Confirm", "High-precision tick when a letter deciphers", hapticsConfig.scribbleConfirm, "scribble") { hapticsConfig.copy(scribbleConfirm = it) }
+                                    )
+                                    channels.forEachIndexed { idx, ch ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    val next = ch.update(!ch.enabled)
+                                                    onUpdateHapticsConfig(next)
+                                                    if (!ch.enabled) LauncherHaptics.playPreview(context, ch.previewKind, next)
+                                                }
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(ch.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                Text(ch.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { LauncherHaptics.playPreview(context, ch.previewKind, hapticsConfig) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                modifier = Modifier.height(30.dp)
+                                            ) {
+                                                Text("Test", fontSize = 11.sp)
+                                            }
+                                            Switch(
+                                                checked = ch.enabled,
+                                                onCheckedChange = { v ->
+                                                    val next = ch.update(v)
+                                                    onUpdateHapticsConfig(next)
+                                                    if (v) LauncherHaptics.playPreview(context, ch.previewKind, next)
+                                                }
+                                            )
+                                        }
+                                        if (idx < channels.lastIndex) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        }
                                     }
                                 }
                             }
@@ -2504,16 +2712,16 @@ fun SettingsSheet(
                                             }
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
-                                                text = "Delay window before evaluating multi-stroke letters (180 ms = fast, 550 ms = relaxed multi-stroke)",
+                                                text = "Delay window before evaluating multi-stroke letters (200 ms = fast, 900 ms = relaxed multi-stroke)",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.secondary
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Slider(
-                                                value = scribbleSpeedMs.toFloat(),
+                                                value = scribbleSpeedMs.toFloat().coerceIn(200f, 900f),
                                                 onValueChange = { onScribbleSpeedChanged(it.toInt()) },
-                                                valueRange = 180f..550f,
-                                                steps = 36,
+                                                valueRange = 200f..900f,
+                                                steps = 13,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         }

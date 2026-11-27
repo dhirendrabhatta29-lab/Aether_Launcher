@@ -148,7 +148,7 @@ fun FinderScreen(
 
     val matchingSettings = remember(state.finderQuery) {
         if (state.finderQuery.isNotBlank()) {
-            UniversalSearchManager.searchSettings(state.finderQuery)
+            UniversalSearchManager.searchSettings(state.finderQuery, context = context)
         } else {
             emptyList()
         }
@@ -825,32 +825,57 @@ fun FinderScreen(
                             }
                         }
 
-                        // Matching Settings
+                        // Matching Device Settings
                         if (matchingSettings.isNotEmpty()) {
+                            item(key = "finder_settings_header") {
+                                Text(
+                                    text = "DEVICE SETTINGS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                )
+                            }
                             items(
                                 items = matchingSettings,
-                                key = { "setting_${it.intentAction}" }
+                                key = { "setting_${it.title}_${it.packageName}_${it.activityClass}_${it.intentAction}" }
                             ) { setting ->
                                 LiquidGlassCard(
                                     cornerRadius = 16.dp,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            try {
-                                                context.startActivity(Intent(setting.intentAction).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
-                                            } catch (_: Exception) {}
+                                            LauncherHaptics.playClick(context)
+                                            keyboardController?.hide()
+                                            UniversalSearchManager.launchSetting(context, setting)
                                         }
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = setting.title,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = setting.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
                                         Text(
-                                            text = setting.title,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = setting.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
+                                            text = setting.category.uppercase(Locale.ROOT),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(start = 8.dp)
                                         )
                                     }
                                 }
@@ -865,23 +890,9 @@ fun FinderScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
-                                    try {
-                                        val webIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
-                                            putExtra(SearchManager.QUERY, state.finderQuery)
-                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                        }
-                                        context.startActivity(webIntent)
-                                    } catch (_: Exception) {
-                                        try {
-                                            val browserIntent = Intent(
-                                                Intent.ACTION_VIEW,
-                                                "https://www.google.com/search?q=${Uri.encode(state.finderQuery)}".toUri()
-                                            ).apply {
-                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                            }
-                                            context.startActivity(browserIntent)
-                                        } catch (_: Exception) {}
-                                    }
+                                    LauncherHaptics.playClick(context)
+                                    keyboardController?.hide()
+                                    UniversalSearchManager.openGoogleSearchInChrome(context, state.finderQuery)
                                 }
                                 .padding(vertical = 10.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -911,7 +922,7 @@ fun FinderScreen(
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                                 Text(
-                                    text = "Open web browser search",
+                                    text = "Open directly in Chrome",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
                                 )

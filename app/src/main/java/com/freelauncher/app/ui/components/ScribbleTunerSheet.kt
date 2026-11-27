@@ -408,8 +408,8 @@ fun ScribbleTunerSheet(
                                     title = "Multi-Stroke Recognition Window",
                                     valueText = "$scribbleSpeedMs ms",
                                     subtitle = "Time window to finish multi-stroke letters like X, H, T, K",
-                                    value = scribbleSpeedMs.toFloat(),
-                                    valueRange = 180f..550f,
+                                    value = scribbleSpeedMs.toFloat().coerceIn(200f, 900f),
+                                    valueRange = 200f..900f,
                                     onValueChange = { onScribbleSpeedChanged(it.toInt()) }
                                 )
 

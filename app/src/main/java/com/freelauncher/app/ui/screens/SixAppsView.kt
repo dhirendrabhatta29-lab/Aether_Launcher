@@ -65,6 +65,7 @@ fun SixAppsView(
     onToggleUltraFocus: () -> Unit = {},
     onAutoFillMostUsed: () -> Unit = {},
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
+    disableHorizontalSwipe: Boolean = false,
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
 ) {
     // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
@@ -128,7 +129,7 @@ fun SixAppsView(
                                 } else if (totalDragY < -threshold) {
                                     onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP)
                                 }
-                            } else {
+                            } else if (!disableHorizontalSwipe) {
                                 if (totalDragX < -threshold) {
                                     onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
                                 } else if (totalDragX > threshold) {

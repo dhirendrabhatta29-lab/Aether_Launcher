@@ -396,15 +396,39 @@ class MainActivity : FragmentActivity() {
             }
 
             var isHomeMenuBlurActive by remember { mutableStateOf(false) }
+            var pagerAwayFromHomeFraction by remember { mutableFloatStateOf(0f) }
 
             var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
             var predictiveBackEdge by remember { mutableIntStateOf(0) }
 
+            fun slotNameToScreen(slotKey: String?): LauncherScreen? = when (slotKey) {
+                "SIX_APPS" -> LauncherScreen.SIX_APPS
+                "RSS_FEED" -> LauncherScreen.RSS_FEED
+                "TIME_AWAY" -> LauncherScreen.TIME_AWAY
+                "WIDGETS" -> LauncherScreen.WIDGETS
+                "PAGE_3" -> LauncherScreen.PAGE_3
+                "HOME" -> LauncherScreen.HOME
+                else -> null
+            }
+            val horizontalRingScreens = remember(state.leftPage, state.rightPage) {
+                buildSet {
+                    slotNameToScreen(state.leftPage)?.let { add(it) }
+                    add(LauncherScreen.HOME)
+                    slotNameToScreen(state.rightPage)?.let { add(it) }
+                    add(LauncherScreen.PAGE_3)
+                }
+            }
+            val inContinuousCanvas = state.enableSamsungPagerCanvas && state.currentScreen in horizontalRingScreens
+
             val shouldBlurBackground = isHomeMenuBlurActive ||
-                (state.frostedSectionBackgrounds && state.currentScreen != LauncherScreen.HOME)
+                (state.frostedSectionBackgrounds && (
+                    if (inContinuousCanvas) pagerAwayFromHomeFraction > 0.02f
+                    else state.currentScreen != LauncherScreen.HOME
+                ))
+            val canvasBlurFactor = if (inContinuousCanvas && !isHomeMenuBlurActive) pagerAwayFromHomeFraction else 1f
             val baseBlurPx = when {
                 isHomeMenuBlurActive -> 90
-                shouldBlurBackground -> (state.frostIntensity * 160f).toInt().coerceIn(0, 160)
+                shouldBlurBackground -> (state.frostIntensity * 160f * canvasBlurFactor).toInt().coerceIn(0, 160)
                 else -> 0
             }
             val targetBlurPx = (baseBlurPx * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
@@ -467,7 +491,9 @@ class MainActivity : FragmentActivity() {
             }
 
             // Live System Wallpaper Zoom-Out Sync (Android 11+ / Galaxy S23)
-            val targetWallpaperZoom = if (state.enableWallpaperZoom && (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME)) 0.55f else 0f
+            val targetWallpaperZoom = if (state.enableWallpaperZoom && (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME)) {
+                (0.55f * (if (inContinuousCanvas && !isHomeMenuBlurActive) pagerAwayFromHomeFraction else 1f)).coerceIn(0f, 0.55f)
+            } else 0f
             val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetWallpaperZoom,
                 animationSpec = androidx.compose.animation.core.tween(
@@ -677,7 +703,205 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
-                    // Navigation and Screen switcher (dynamically aligned with Spatial 2D Page Manager)
+                    // Navigation and Screen switcher (Continuous Samsung Horizontal Canvas OR Discrete AnimatedContent)
+                    if (state.enableSamsungPagerCanvas) {
+                        val isOverlayScreen = state.currentScreen !in horizontalRingScreens
+                        AnimatedContent(
+                            targetState = isOverlayScreen,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (predictiveBackProgress > 0.001f) {
+                                        val s = 1f - (predictiveBackProgress * 0.14f)
+                                        scaleX = s
+                                        scaleY = s
+                                        val dir = if (predictiveBackEdge == 0) 1f else -1f
+                                        translationX = dir * predictiveBackProgress * 92f
+                                        alpha = 1f - (predictiveBackProgress * 0.22f)
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape((predictiveBackProgress * 32f).dp)
+                                        clip = true
+                                    }
+                                },
+                            transitionSpec = {
+                                val easingCurve = androidx.compose.animation.core.CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
+                                val animSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = state.animSlideDurationMs, easing = easingCurve)
+                                if (targetState) {
+                                    (slideInVertically(animSpec) { (it * 0.35f).toInt() } + fadeIn(tween(state.animFadeDurationMs, easing = easingCurve)))
+                                        .togetherWith(fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)))
+                                } else {
+                                    fadeIn(tween(state.animFadeDurationMs, easing = easingCurve))
+                                        .togetherWith(slideOutVertically(animSpec) { (it * 0.35f).toInt() } + fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)))
+                                }
+                            },
+                            label = "samsung_canvas_overlay_transition"
+                        ) { showingOverlay ->
+                            if (!showingOverlay) {
+                                SamsungContinuousHomePager(
+                                    state = state,
+                                    currentTimeFlow = viewModel.currentTime,
+                                    scribbleState = scribbleState,
+                                    onNavigate = onNavigate,
+                                    onOpenSettings = onOpenSettings,
+                                    onScreenSettled = { settled -> viewModel.navigateTo(settled) },
+                                    onHomeOffsetFractionChanged = { frac -> pagerAwayFromHomeFraction = frac },
+                                    onScribbleStrokeStarted = { pt -> viewModel.onScribbleStrokeStarted(pt) },
+                                    onScribbleStrokeUpdated = { pt -> viewModel.onScribbleStrokeUpdated(pt) },
+                                    onScribbleStrokeCompleted = { points, action, recognizer ->
+                                        viewModel.onScribbleStrokeCompleted(points, action, recognizer)
+                                    },
+                                    onClearScribble = { viewModel.clearScribbleSearch() },
+                                    onBackspaceScribble = { viewModel.onBackspaceScribble() },
+                                    onLaunchApp = onLaunchApp,
+                                    onLongPressApp = onLongPressApp,
+                                    onOpenSearch = { viewModel.openSearchFromHome() },
+                                    onOpenSearchWithQuery = { query -> viewModel.openSearchWithQuery(query) },
+                                    onOpenDialer = { viewModel.openDialerApp(context) },
+                                    onOpenClock = { viewModel.openClockApp(context) },
+                                    onOpenCalendar = { viewModel.openCalendarApp(context) },
+                                    onClockStyleChanged = onClockStyleChanged,
+                                    onTimeCardOffsetChanged = onTimeCardOffsetChanged,
+                                    onResetTimeCardOffset = onResetTimeCardOffset,
+                                    onTimeCardScaleChanged = onTimeCardScaleChanged,
+                                    onClockEditModeToggled = { onClockEditModeToggled(it) },
+                                    onToggleLock = { onToggleLock() },
+                                    onOpenMultiPin = onOpenMultiPin,
+                                    onOpenRearrangePinned = { viewModel.setRearrangePinnedDialogVisible(true) },
+                                    onClearLockFeedback = onClearLockFeedback,
+                                    onAutoFillMostUsed = { viewModel.applyMostUsedToQuickAccess() },
+                                    onOpenMusicPlayer = { viewModel.setShowMusicPlayerOverlay(true) },
+                                    onTogglePlayPause = { viewModel.toggleMediaPlayPause() },
+                                    onSkipNext = { viewModel.skipMediaNext() },
+                                    onSkipPrevious = { viewModel.skipMediaPrevious() },
+                                    onDismissMusicPlayer = { viewModel.setShowMusicPlayerOverlay(false) },
+                                    onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
+                                    onOpenArticle = onOpenArticle,
+                                    onManualRefreshRss = onManualRefresh,
+                                    onOpenRssManager = onOpenRssManager,
+                                    appWidgetManager = appWidgetManager,
+                                    appWidgetHost = appWidgetHost,
+                                    onAddHomeWidget = { launchHomeWidgetPicker() },
+                                    onRemoveHomeWidget = { viewModel.removeWidgetFromHome(it) },
+                                    onResizeHomeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
+                                    onOpenTheming = { viewModel.setWallpaperPickerVisible(true) },
+                                    onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
+                                    onRemoveAiWidget = { viewModel.removeAiWidget(it) },
+                                    onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
+                                    onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
+                                    onUpdateStickyNote = { viewModel.setHomeStickyNoteText(it) },
+                                    onHomeMenuBlurChanged = { isHomeMenuBlurActive = it },
+                                    onRequestBindSystemWidget = { info -> requestBindSystemWidget(info) },
+                                    onTogglePinToHome = { viewModel.toggleWidgetOnHome(it) },
+                                    onRemoveBoundWidget = { id ->
+                                        appWidgetHost?.deleteAppWidgetId(id)
+                                        viewModel.removeBoundWidget(id)
+                                    },
+                                    onUpdateWidgetHeight = { id, h -> viewModel.updateBoundWidgetHeight(id, h) },
+                                    onToggleWidgetsLock = { viewModel.setWidgetsLayoutLocked(it) },
+                                    onMoveWidget = { id, delta -> viewModel.moveBoundWidget(id, delta) },
+                                    onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
+                                    onToggleForceLiquidGlassAllWidgets = { viewModel.setForceLiquidGlassWidgets(it) },
+                                    onAddNote = { viewModel.addQuickNote(it) },
+                                    onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) },
+                                    iconPackManager = viewModel.iconPackManager
+                                )
+                            } else {
+                                when (state.currentScreen) {
+                                    LauncherScreen.ALL_APPS -> AllAppsScreen(
+                                        state = state,
+                                        onLaunchApp = onLaunchApp,
+                                        onLongPressApp = onLongPressApp,
+                                        onNavigate = onNavigate,
+                                        onSearchQueryChange = onSearchQueryChange,
+                                        iconPackManager = viewModel.iconPackManager,
+                                        onRequestFinderPermissions = { requestAllFinderPermissions() },
+                                        onRequestRootAccess = {
+                                            viewModel.requestRootForFinder { granted ->
+                                                val msg = if (granted) "Root Access (su) Granted for OneUI Finder" else "Root Access Unavailable or Denied"
+                                                android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onOpenSettings = onOpenSettings,
+                                        onExitSearchOnlyMode = { viewModel.exitSearchOnlyMode() },
+                                        onOpenCategoryManager = { viewModel.setCategoryManagerSheetVisible(true) }
+                                    )
+                                    LauncherScreen.FINDER -> FinderScreen(
+                                        state = state,
+                                        onLaunchApp = onLaunchApp,
+                                        onLongPressApp = onLongPressApp,
+                                        onNavigate = onNavigate,
+                                        onFinderQueryChange = onFinderQueryChange,
+                                        iconPackManager = viewModel.iconPackManager,
+                                        onRequestFinderPermissions = { requestAllFinderPermissions() },
+                                        onRequestRootAccess = {
+                                            viewModel.requestRootForFinder { granted ->
+                                                val msg = if (granted) "Root Access (su) Granted for OneUI Finder" else "Root Access Unavailable or Denied"
+                                                android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                    LauncherScreen.SIX_APPS -> SixAppsView(
+                                        state = state,
+                                        currentTimeFlow = viewModel.currentTime,
+                                        onLaunchApp = onLaunchApp,
+                                        onLongPressApp = onLongPressApp,
+                                        onNavigate = onNavigate,
+                                        onToggleLock = onToggleLock,
+                                        onOpenMultiPin = onOpenMultiPin,
+                                        onOpenRearrangePinned = { viewModel.setRearrangePinnedDialogVisible(true) },
+                                        onClearLockFeedback = onClearLockFeedback,
+                                        onToggleUltraFocus = { onToggleLock() },
+                                        onAutoFillMostUsed = { viewModel.applyMostUsedToQuickAccess() },
+                                        onSwipeDirection = { viewModel.handleSwipe(it) },
+                                        iconPackManager = viewModel.iconPackManager
+                                    )
+                                    LauncherScreen.RSS_FEED -> RssFeedScreen(
+                                        state = state,
+                                        onNavigate = onNavigate,
+                                        onOpenArticle = onOpenArticle,
+                                        onManualRefresh = onManualRefresh,
+                                        onOpenAddFeedDialog = onOpenRssManager,
+                                        onOpenSettings = onOpenSettings,
+                                        onSwipeDirection = { viewModel.handleSwipe(it) }
+                                    )
+                                    LauncherScreen.TIME_AWAY, LauncherScreen.PAGE_3 -> TimeAwayScreen(
+                                        state = state,
+                                        onNavigate = onNavigate,
+                                        onOpenUsageSettings = { viewModel.openUsageAccessSettings(context) },
+                                        onSwipeDirection = { viewModel.handleSwipe(it) }
+                                    )
+                                    LauncherScreen.WIDGETS -> WidgetsScreen(
+                                        state = state,
+                                        appWidgetHost = appWidgetHost,
+                                        appWidgetManager = appWidgetManager,
+                                        onNavigate = onNavigate,
+                                        onSwipeDirection = { viewModel.handleSwipe(it) },
+                                        onTogglePinToHome = { viewModel.toggleWidgetOnHome(it) },
+                                        onRequestBindSystemWidget = { info -> requestBindSystemWidget(info) },
+                                        onRemoveBoundWidget = { id ->
+                                            appWidgetHost?.deleteAppWidgetId(id)
+                                            viewModel.removeBoundWidget(id)
+                                        },
+                                        onUpdateWidgetHeight = { id, h -> viewModel.updateBoundWidgetHeight(id, h) },
+                                        onToggleWidgetsLock = { viewModel.setWidgetsLayoutLocked(it) },
+                                        onMoveWidget = { id, delta -> viewModel.moveBoundWidget(id, delta) },
+                                        onResizeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
+                                        onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
+                                        onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
+                                        onRemoveAiWidget = { viewModel.removeAiWidget(it) },
+                                        onLaunchApp = onLaunchApp,
+                                        onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
+                                        onToggleForceLiquidGlassAllWidgets = { viewModel.setForceLiquidGlassWidgets(it) },
+                                        onAddNote = { viewModel.addQuickNote(it) },
+                                        onTogglePlayPause = { viewModel.toggleMediaPlayPause() },
+                                        onSkipNext = { viewModel.skipMediaNext() },
+                                        onSkipPrevious = { viewModel.skipMediaPrevious() },
+                                        onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) }
+                                    )
+                                    else -> Unit
+                                }
+                            }
+                        }
+                    } else {
                     AnimatedContent(
                         targetState = state.currentScreen,
                         modifier = Modifier
@@ -997,6 +1221,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
+                    }
 
                     // Dialog 1.5: Multi-App Selection Dialog
                     if (state.showMultiPinDialog) {
@@ -1233,6 +1458,10 @@ class MainActivity : FragmentActivity() {
                             onUniformSwipeToHomeAnimToggled = { viewModel.setUniformSwipeToHomeAnim(it) },
                             uniformHomeAnimStyle = state.uniformHomeAnimStyle,
                             onUniformHomeAnimStyleChanged = { viewModel.setUniformHomeAnimStyle(it) },
+                            enableSamsungPagerCanvas = state.enableSamsungPagerCanvas,
+                            onEnableSamsungPagerCanvasToggled = { viewModel.setEnableSamsungPagerCanvas(it) },
+                            hapticsConfig = state.hapticsConfig,
+                            onUpdateHapticsConfig = { viewModel.updateHapticsConfig(it) },
                             selectedTelemetryMetrics = state.selectedTelemetryMetrics,
                             onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
                             autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,

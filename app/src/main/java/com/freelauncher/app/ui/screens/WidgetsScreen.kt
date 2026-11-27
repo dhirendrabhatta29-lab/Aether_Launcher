@@ -57,6 +57,7 @@ fun WidgetsScreen(
     appWidgetManager: AppWidgetManager?,
     onNavigate: (LauncherScreen) -> Unit,
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
+    disableHorizontalSwipe: Boolean = false,
     onTogglePinToHome: (Int) -> Unit = {},
     onRequestBindSystemWidget: (AppWidgetProviderInfo) -> Unit,
     onRemoveBoundWidget: (Int) -> Unit,
@@ -219,34 +220,38 @@ fun WidgetsScreen(
         pageAiWidgets.associateBy { it.id }
     }
 
+    val horizontalSwipeMod = if (!disableHorizontalSwipe) {
+        Modifier.pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    totalDragX = 0f
+                },
+                onDragEnd = {
+                    if (!isResizingWidget) {
+                        val threshold = 65f
+                        if (totalDragX > threshold) {
+                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
+                        } else if (totalDragX < -threshold) {
+                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                        }
+                    }
+                },
+                onHorizontalDrag = { change, dragAmount ->
+                    if (!isResizingWidget) {
+                        change.consume()
+                        totalDragX += dragAmount
+                    }
+                }
+            )
+        }
+    } else Modifier
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        totalDragX = 0f
-                    },
-                    onDragEnd = {
-                        if (!isResizingWidget) {
-                            val threshold = 65f
-                            if (totalDragX > threshold) {
-                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
-                            } else if (totalDragX < -threshold) {
-                                onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
-                            }
-                        }
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        if (!isResizingWidget) {
-                            change.consume()
-                            totalDragX += dragAmount
-                        }
-                    }
-                )
-            }
+            .then(horizontalSwipeMod)
             .testTag("widgets_screen_root")
     ) {
         // Header

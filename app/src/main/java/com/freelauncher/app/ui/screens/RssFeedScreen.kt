@@ -44,6 +44,7 @@ fun RssFeedScreen(
     onOpenAddFeedDialog: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
+    disableHorizontalSwipe: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
@@ -57,31 +58,35 @@ fun RssFeedScreen(
     TrackScrollHaptics(lazyListState)
     var activeReaderArticle by remember { mutableStateOf<RssArticleEntity?>(null) }
 
+    val horizontalSwipeMod = if (!disableHorizontalSwipe) {
+        Modifier.pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    totalDragX = 0f
+                },
+                onDragEnd = {
+                    val threshold = 65f
+                    if (totalDragX > threshold) {
+                        onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
+                    } else if (totalDragX < -threshold) {
+                        onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                    }
+                },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    totalDragX += dragAmount
+                }
+            )
+        }
+    } else Modifier
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
             .padding(top = if (isLandscape) 8.dp else 20.dp)
             .navigationBarsPadding()
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        totalDragX = 0f
-                    },
-                    onDragEnd = {
-                        val threshold = 65f
-                        if (totalDragX > threshold) {
-                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
-                        } else if (totalDragX < -threshold) {
-                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
-                        }
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        totalDragX += dragAmount
-                    }
-                )
-            }
+            .then(horizontalSwipeMod)
             .testTag("rss_feed_screen_root")
     ) {
         // Header

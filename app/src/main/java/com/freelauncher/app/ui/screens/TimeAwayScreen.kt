@@ -1,9 +1,9 @@
 package com.freelauncher.app.ui.screens
 
 import android.content.res.Configuration
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,8 +13,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.EnergySavingsLeaf
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.*
@@ -27,14 +30,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.freelauncher.app.data.service.DigitalWellbeingService
+import com.freelauncher.app.data.service.AppUsageBreakdown
 import com.freelauncher.app.data.service.LongestBreakData
 import com.freelauncher.app.data.service.TimeAwayStats
 import com.freelauncher.app.ui.viewmodel.LauncherScreen
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
-import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,17 +46,39 @@ fun TimeAwayScreen(
     onNavigate: (LauncherScreen) -> Unit,
     onOpenUsageSettings: () -> Unit,
     onSwipeDirection: (com.freelauncher.app.ui.viewmodel.SwipeDirection) -> Unit = {},
+    disableHorizontalSwipe: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // Predictive back to Home is handled by MainActivity's PredictiveBackHandler with live Home preview
 
     var totalDragX by remember { mutableFloatStateOf(0f) }
-    var totalDragY by remember { mutableFloatStateOf(0f) }
 
     val hasPerm = state.hasUsagePermission
     val stats = state.timeAwayStats
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    val horizontalSwipeMod = if (!disableHorizontalSwipe) {
+        Modifier.pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    totalDragX = 0f
+                },
+                onDragEnd = {
+                    val threshold = 65f
+                    if (totalDragX < -threshold) {
+                        onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
+                    } else if (totalDragX > threshold) {
+                        onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
+                    }
+                },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    totalDragX += dragAmount
+                }
+            )
+        }
+    } else Modifier
 
     Box(
         modifier = modifier
@@ -61,25 +86,7 @@ fun TimeAwayScreen(
             .statusBarsPadding()
             .padding(top = if (isLandscape) 8.dp else 20.dp)
             .navigationBarsPadding()
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        totalDragX = 0f
-                    },
-                    onDragEnd = {
-                        val threshold = 65f
-                        if (totalDragX < -threshold) {
-                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT)
-                        } else if (totalDragX > threshold) {
-                            onSwipeDirection(com.freelauncher.app.ui.viewmodel.SwipeDirection.RIGHT)
-                        }
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        totalDragX += dragAmount
-                    }
-                )
-            }
+            .then(horizontalSwipeMod)
             .testTag("time_away_screen_root")
     ) {
         LazyColumn(
@@ -132,9 +139,31 @@ fun TimeAwayScreen(
                     }
                 }
 
-                // Middle Row: Reclaimed Time Card
+                // Middle Row: Reclaimed Time Card + Mindful Insights + Top Apps
                 item {
-                    ReclaimedTimeCard(hasPerm = hasPerm, stats = stats)
+                    MindfulInsightsRow(hasPerm = hasPerm, stats = stats)
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ReclaimedTimeCard(
+                            hasPerm = hasPerm,
+                            stats = stats,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TopAppsTodayCard(
+                            hasPerm = hasPerm,
+                            apps = stats?.topAppsToday ?: emptyList(),
+                            modifier = Modifier.weight(1.2f)
+                        )
+                    }
+                }
+
+                item {
+                    MetricsGuideCard()
                 }
 
                 // Bottom Row: 2-Column Side-by-Side (Weekly Overview & Recent Longest Breaks)
@@ -203,9 +232,33 @@ fun TimeAwayScreen(
                     }
                 }
 
+                // Mindful Insights Row (Focus Score, Avg Session, First Pickup)
+                item {
+                    MindfulInsightsRow(hasPerm = hasPerm, stats = stats)
+                }
+
                 // 7-Day Screen Time Summary Card
                 item {
                     ReclaimedTimeCard(hasPerm = hasPerm, stats = stats)
+                }
+
+                // Top Apps Today Card
+                item {
+                    Text(
+                        text = "Top Apps Today",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                item {
+                    TopAppsTodayCard(hasPerm = hasPerm, apps = stats?.topAppsToday ?: emptyList())
+                }
+
+                // Expandable Metrics Explainer
+                item {
+                    MetricsGuideCard()
                 }
 
                 // Weekly History Section Header & Card
@@ -359,6 +412,12 @@ private fun TodayHeroCard(
         val fm = freeMins % 60
         if (fh > 0) "${fh}h ${fm}m" else "${fm}m"
     } else "--"
+    val elapsedMins = if (hasPerm && stats != null) stats.elapsedMinutesToday else -1
+    val formattedElapsed = if (elapsedMins >= 0) {
+        val eh = elapsedMins / 60
+        val em = elapsedMins % 60
+        if (eh > 0) "${eh}h ${em}m" else "${em}m"
+    } else "--"
     val unlocksStr = if (hasPerm && stats != null) "${stats.todayUnlocks}" else "--"
 
     Surface(
@@ -412,6 +471,224 @@ private fun TodayHeroCard(
                 color = MaterialTheme.colorScheme.secondary,
                 textAlign = TextAlign.Center
             )
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)
+            ) {
+                Text(
+                    text = "Day elapsed: $formattedElapsed = $formattedScreenTime on-screen + $formattedFree screen-off",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MindfulInsightsRow(
+    hasPerm: Boolean,
+    stats: TimeAwayStats?
+) {
+    val scoreText = if (hasPerm && stats != null) "${stats.todayFocusScore}/100" else "--"
+    val avgText = if (hasPerm && stats != null) "${stats.avgSessionMinutes}m" else "--"
+    val pickupText = if (hasPerm && stats != null) stats.firstPickupTimeLabel else "--"
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        listOf(
+            Triple("Focus Score", scoreText, "Screen time + unlocks"),
+            Triple("Avg Session", avgText, "Per phone pickup"),
+            Triple("First Pickup", pickupText, "First active today")
+        ).forEach { (title, value, subtitle) ->
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                ),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopAppsTodayCard(
+    hasPerm: Boolean,
+    apps: List<AppUsageBreakdown>,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+        ),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!hasPerm) {
+                Text(
+                    text = "Grant usage access above to see which apps took your attention today.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            } else if (apps.isEmpty()) {
+                Text(
+                    text = "No app sessions over 1 minute recorded yet today.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            } else {
+                val maxMins = apps.maxOfOrNull { it.minutes }?.coerceAtLeast(1) ?: 1
+                apps.forEach { app ->
+                    val hrs = app.minutes / 60
+                    val remMins = app.minutes % 60
+                    val timeLabel = if (hrs > 0) "${hrs}h ${remMins}m" else "${remMins}m"
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = app.appLabel,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "$timeLabel • ${app.percentOfScreenTime}%",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { (app.minutes.toFloat() / maxMins.toFloat()).coerceIn(0.05f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surface
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricsGuideCard() {
+    var expanded by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "How These Metrics Work",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "Screen Time Today" to "Total foreground time inside user apps since 12:00 AM (Aether Launcher, keyboard, and SystemUI are excluded).",
+                        "Screen-Off (Phone-Free)" to "All time elapsed since midnight minus active Screen Time (Elapsed - Screen Time = Screen-Off).",
+                        "Idle Streak & Longest Break" to "Continuous locked or screen-off gaps detected from Android system keyguard and screen events.",
+                        "Focus Score (0–100)" to "Up to 50 pts for low screen time (<2h best), 30 pts for low pickups (<30 unlocks best), plus mindful balance and focus session bonuses.",
+                        "Avg Session & First Pickup" to "Average minutes spent per unlock (Screen Time ÷ Unlocks) and the timestamp of your first phone unlock today."
+                    ).forEach { (metricName, explanation) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = metricName,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = explanation,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

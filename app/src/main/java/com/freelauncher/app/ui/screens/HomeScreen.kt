@@ -106,6 +106,7 @@ fun HomeScreen(
     onSwipeRightPage: () -> Unit = { if (state.showTimeAway) onNavigate(LauncherScreen.TIME_AWAY) },
     onSwipeTopPage: () -> Unit = {},
     onSwipeBottomPage: () -> Unit = { onNavigate(LauncherScreen.SIX_APPS) },
+    disableHorizontalSwipe: Boolean = false,
     appWidgetManager: android.appwidget.AppWidgetManager? = null,
     appWidgetHost: android.appwidget.AppWidgetHost? = null,
     onAddHomeWidget: () -> Unit = {},
@@ -268,7 +269,7 @@ fun HomeScreen(
                         val now = System.currentTimeMillis()
                         val isDrawingOrRecent = scribbleState.isDrawing || scribbleState.isActive || (now - lastScribbleTime < 800L)
                         if (!isEditMode && !isDrawingOrRecent) {
-                            LauncherHaptics.playClick(context)
+                            LauncherHaptics.playLongPress(context)
                             showHomeLongPressMenu = true
                         }
                     }
@@ -283,6 +284,8 @@ fun HomeScreen(
                 enableSplitNotificationSwipe = state.enableSplitNotificationSwipe,
                 notificationSplitRatio = state.notificationSplitRatio,
                 clockAnchorBounds = clockAnchorBounds,
+                hasPendingStrokes = scribbleState.strokes.isNotEmpty(),
+                allowHorizontalPagerPassThrough = disableHorizontalSwipe,
                 onLsposedShadeTouch = { evAction, x, y ->
                     com.freelauncher.app.ui.util.SystemPanelHelper.sendShadeTouch(context, evAction, x, y)
                 },
@@ -1361,7 +1364,7 @@ fun HomeScreen(
                         modifier = Modifier.combinedClickable(
                             onClick = {},
                             onLongClick = {
-                                LauncherHaptics.playClick(context)
+                                LauncherHaptics.playLongPress(context)
                                 activeAiWidgetOptionsId = aiWidget.id
                             }
                         )
@@ -1398,7 +1401,7 @@ fun HomeScreen(
                                 androidx.compose.ui.viewinterop.AndroidView(
                                     factory = { ctx ->
                                         val container = com.freelauncher.app.ui.components.LongPressWidgetContainer(ctx) {
-                                            LauncherHaptics.playClick(ctx)
+                                            LauncherHaptics.playLongPress(ctx)
                                             activeWidgetOptionsId = widgetItem.appWidgetId
                                         }
                                         val hostView = try {

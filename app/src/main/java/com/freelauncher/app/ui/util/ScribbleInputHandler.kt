@@ -31,6 +31,8 @@ fun Modifier.scribbleInputHandler(
     enableSplitNotificationSwipe: Boolean = true,
     notificationSplitRatio: Float = 0.5f,
     clockAnchorBounds: Rect? = null,
+    hasPendingStrokes: Boolean = false,
+    allowHorizontalPagerPassThrough: Boolean = false,
     onRealtimePulldownProgress: (startX: Float, progress: Float) -> Unit = { _, _ -> },
     onRealtimePulldownTrigger: (startX: Float) -> Unit = {},
     onRealtimePulldownEnd: () -> Unit = {},
@@ -48,6 +50,8 @@ fun Modifier.scribbleInputHandler(
     val currentEnableSplitSwipe by rememberUpdatedState(enableSplitNotificationSwipe)
     val currentSplitRatio by rememberUpdatedState(notificationSplitRatio)
     val currentClockBounds by rememberUpdatedState(clockAnchorBounds)
+    val currentHasPendingStrokes by rememberUpdatedState(hasPendingStrokes)
+    val currentAllowPagerPassThrough by rememberUpdatedState(allowHorizontalPagerPassThrough)
     val currentOnPulldownProgress by rememberUpdatedState(onRealtimePulldownProgress)
     val currentOnPulldownTrigger by rememberUpdatedState(onRealtimePulldownTrigger)
     val currentOnPulldownEnd by rememberUpdatedState(onRealtimePulldownEnd)
@@ -78,6 +82,7 @@ fun Modifier.scribbleInputHandler(
                 var hasTriggeredPulldown = false
                 var isPulldownGesture = false
                 var isStreamingLsposedShade = false
+                var passedToPager = false
                 var lsposedMappedX = startPt.x
                 var lsposedLastY = 2f
 
@@ -85,8 +90,6 @@ fun Modifier.scribbleInputHandler(
                 val startedOnClockAnchor = !currentIsResultViewActive &&
                     (currentClockBounds?.contains(Offset(startPt.x, startPt.y)) == true)
                 // Always allow handwriting everywhere below the top notification/control zone!
-                // (Even if starting near the clock, curved strokes will still trigger scribble search,
-                // while straight linear swipes switch pages cleanly.)
                 val allowHandwriting = !startedAboveScribbleZone
 
                 while (true) {
@@ -100,6 +103,18 @@ fun Modifier.scribbleInputHandler(
                         val deltaY = currentY - startPt.y
                         val totalDist = hypot(deltaX, deltaY)
 
+                        if (currentAllowPagerPassThrough &&
+                            !currentHasPendingStrokes &&
+                            !currentIsResultViewActive &&
+                            !isStrokeActive &&
+                            !hasEmittedInkToUi &&
+                            abs(deltaX) > abs(deltaY) * 1.45f &&
+                            abs(deltaX) > 16f
+                        ) {
+                            passedToPager = true
+                            break
+                        }
+
                         if (currentIsResultViewActive && !isStrokeActive && totalDist > 16f) {
                             val isLinearVerticalDrag = abs(deltaY) > abs(deltaX) * 2.2f
                             if (isLinearVerticalDrag && dragChange.isConsumed) {
@@ -108,9 +123,7 @@ fun Modifier.scribbleInputHandler(
                             }
                         }
 
-                        // Clean OneUI Notification / Control Centre pulldown above scribble zone:
-                        // If Vector/LSPosed SystemUI bridge is active -> stream live 1:1 MotionEvents!
-                        // Otherwise -> trigger clean native StatusBarManager expand fallback.
+                        // Clean OneUI Notification / Control Centre pulldown above scribble zone
                         if (startedAboveScribbleZone && currentEnableSplitSwipe) {
                             if (isStreamingLsposedShade) {
                                 dragChange.consume()
@@ -124,7 +137,6 @@ fun Modifier.scribbleInputHandler(
                                 dragChange.consume()
                                 if (SystemPanelHelper.isLsposedBridgeActive) {
                                     isStreamingLsposedShade = true
-                                    // Map left/right of user's custom split ratio to clean left/right OneUI top edge
                                     lsposedMappedX = if (startPt.x < screenWidthPx * currentSplitRatio) {
                                         screenWidthPx * 0.22f
                                     } else {
@@ -145,22 +157,27 @@ fun Modifier.scribbleInputHandler(
                         }
 
                         val dist = hypot(currentX - lastX, currentY - lastY)
-                        if (totalDist > 24f || isStrokeActive) {
-                            if (dist > 4f) {
+                        // Record points cleanly from initial hooks/stems (>2.5px) so ML Kit keeps complete letter geometry
+                        if (dist > 2.5f) {
+                            val pt = ScribblePoint(
+                                x = currentX,
+                                y = currentY,
+                                pressure = dragChange.pressure.coerceIn(0.15f, 1.5f)
+                            )
+                            strokePoints.add(pt)
+                            lastX = currentX
+                            lastY = currentY
+
+                            if (totalDist > 12f || isStrokeActive) {
                                 isStrokeActive = true
                                 dragChange.consume()
-                                val pt = ScribblePoint(
-                                    x = currentX,
-                                    y = currentY,
-                                    pressure = dragChange.pressure.coerceIn(0.15f, 1.5f)
-                                )
-                                strokePoints.add(pt)
 
                                 if (allowHandwriting) {
-                                    val suppressInkForSwipe = ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
-                                        points = strokePoints,
-                                        smartFilterEnabled = currentSmartSwipeFilter
-                                    )
+                                    val suppressInkForSwipe = !currentHasPendingStrokes &&
+                                        ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
+                                            points = strokePoints,
+                                            smartFilterEnabled = currentSmartSwipeFilter
+                                        )
 
                                     if (!suppressInkForSwipe) {
                                         if (!hasEmittedInkToUi) {
@@ -174,13 +191,15 @@ fun Modifier.scribbleInputHandler(
                                         }
                                     }
                                 }
-                                lastX = currentX
-                                lastY = currentY
                             }
                         }
                     } else {
                         break
                     }
+                }
+
+                if (passedToPager) {
+                    continue
                 }
 
                 if (isStreamingLsposedShade) {
@@ -201,11 +220,12 @@ fun Modifier.scribbleInputHandler(
                     val dx = last.x - first.x
                     val dy = last.y - first.y
 
-                    if (startedOnClockAnchor) {
+                    if (startedOnClockAnchor && !currentHasPendingStrokes) {
                         val analyzed = ScribbleGestureCoordinator.analyzeStroke(
                             points = completedPoints,
                             screenWidthPx = screenWidthPx,
-                            smartSwipeFilter = currentSmartSwipeFilter
+                            smartSwipeFilter = currentSmartSwipeFilter,
+                            isContinuingLetter = false
                         )
                         if (analyzed == GesturalAction.SWIPE_LEFT ||
                             analyzed == GesturalAction.SWIPE_RIGHT ||
@@ -215,11 +235,9 @@ fun Modifier.scribbleInputHandler(
                             currentOnClockAnchorSwipe(analyzed)
                             continue
                         }
-                        // Otherwise fall through to handwriting recognition!
                     }
 
                     if (startedAboveScribbleZone) {
-                        // Above scribble threshold: never count as handwriting, only allow horizontal/up page swipes
                         val threshold = 72f
                         val navAction = when {
                             abs(dx) > abs(dy) && dx < -threshold -> GesturalAction.SWIPE_LEFT
@@ -236,7 +254,8 @@ fun Modifier.scribbleInputHandler(
                     val action = ScribbleGestureCoordinator.analyzeStroke(
                         points = completedPoints,
                         screenWidthPx = screenWidthPx,
-                        smartSwipeFilter = currentSmartSwipeFilter
+                        smartSwipeFilter = currentSmartSwipeFilter,
+                        isContinuingLetter = currentHasPendingStrokes
                     )
                     currentOnStrokeCompleted(completedPoints, action)
                 }

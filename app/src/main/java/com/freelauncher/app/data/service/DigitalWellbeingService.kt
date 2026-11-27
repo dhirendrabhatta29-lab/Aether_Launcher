@@ -10,9 +10,18 @@ import android.os.Process
 import android.provider.Settings
 import com.freelauncher.app.data.db.FocusSessionEntity
 import com.freelauncher.app.ui.util.DateTimeUtils
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+data class AppUsageBreakdown(
+    val packageName: String,
+    val appLabel: String,
+    val minutes: Int,
+    val percentOfScreenTime: Int
+)
 
 data class FocusDayUsageData(
     val dayLetter: String,
@@ -39,7 +48,12 @@ data class TimeAwayStats(
     val weeklyPhoneFreePercentage: Int,
     val totalWeeklyReclaimedMinutes: Int,
     val weeklyHistory: List<FocusDayUsageData>,
-    val longestBreaksHistory: List<LongestBreakData>
+    val longestBreaksHistory: List<LongestBreakData>,
+    val todayFocusScore: Int = 0,
+    val avgSessionMinutes: Int = 0,
+    val firstPickupTimeLabel: String = "--",
+    val elapsedMinutesToday: Int = 0,
+    val topAppsToday: List<AppUsageBreakdown> = emptyList()
 )
 
 /**
@@ -486,29 +500,99 @@ object DigitalWellbeingService {
         // "Current break" is the trailing gap for today specifically — recompute it directly
         // rather than threading a second field through FocusDayUsageData for every day.
         val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+        val startOfToday = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val now = System.currentTimeMillis()
+        val ignored = ignoredPackagesFor(context)
+
         val currentBreakMinutes = if (usageStatsManager != null) {
-            val startOfToday = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            val now = System.currentTimeMillis()
             val phoneActiveAtStart = isForegroundActiveBefore(usageStatsManager, startOfToday)
-            computeDayRawUsage(usageStatsManager, startOfToday, now, phoneActiveAtStart, ignoredPackagesFor(context))
+            computeDayRawUsage(usageStatsManager, startOfToday, now, phoneActiveAtStart, ignored)
                 .trailingBreakMinutes
         } else 0
 
+        val todayScreenMins = today?.screenTimeMinutes ?: 0
+        val todayUnlocks = today?.unlocks ?: 0
+        val avgSessionMinutes = if (todayUnlocks > 0) {
+            (todayScreenMins.toFloat() / todayUnlocks.toFloat()).roundToInt()
+                .coerceAtLeast(if (todayScreenMins > 0) 1 else 0)
+        } else 0
+
+        val firstPickupTimeLabel = if (usageStatsManager != null && supportsFineGrainedEvents) {
+            try {
+                val events = usageStatsManager.queryEvents(startOfToday, now)
+                val ev = UsageEvents.Event()
+                var firstTs = 0L
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(ev)
+                    val isPickup = ev.eventType == UsageEvents.Event.KEYGUARD_HIDDEN ||
+                        (ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED && ev.packageName != null && !ignored.contains(ev.packageName))
+                    if (isPickup && ev.timeStamp >= startOfToday) {
+                        firstTs = ev.timeStamp
+                        break
+                    }
+                }
+                if (firstTs > 0L) SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(firstTs)) else "--"
+            } catch (_: Exception) {
+                "--"
+            }
+        } else "--"
+
+        val topAppsToday = if (usageStatsManager != null) {
+            try {
+                val pm = context.packageManager
+                val statsList = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfToday, now)
+                    ?: emptyList()
+                val summed = statsList
+                    .filter { it.packageName != null && !ignored.contains(it.packageName) && it.totalTimeInForeground >= 60_000L }
+                    .groupBy { it.packageName }
+                    .mapValues { (_, list) -> list.sumOf { it.totalTimeInForeground } }
+                    .entries
+                    .sortedByDescending { it.value }
+                    .take(5)
+                val totalTopDenominator = maxOf(
+                    todayScreenMins,
+                    summed.sumOf { (it.value / 60_000L).toInt() }
+                ).coerceAtLeast(1)
+                summed.map { (pkg, ms) ->
+                    val mins = (ms / 60_000L).toInt().coerceAtLeast(1)
+                    val label = try {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    } catch (_: Exception) {
+                        pkg.substringAfterLast('.')
+                    }
+                    val pct = ((mins.toFloat() / totalTopDenominator.toFloat()) * 100f).roundToInt().coerceIn(1, 100)
+                    AppUsageBreakdown(
+                        packageName = pkg,
+                        appLabel = label,
+                        minutes = mins,
+                        percentOfScreenTime = pct
+                    )
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else emptyList()
+
         return TimeAwayStats(
             todayPhoneFreeMinutes = todayPhoneFreeMinutes,
-            todayScreenTimeMinutes = today?.screenTimeMinutes ?: 0,
-            todayUnlocks = today?.unlocks ?: 0,
+            todayScreenTimeMinutes = todayScreenMins,
+            todayUnlocks = todayUnlocks,
             currentBreakMinutes = currentBreakMinutes,
             todayLongestBreakMinutes = today?.longestBreakMinutes ?: 0,
             weeklyPhoneFreePercentage = phoneFreePct,
             totalWeeklyReclaimedMinutes = totalWeeklyReclaimedMinutes,
             weeklyHistory = weeklyHistory,
-            longestBreaksHistory = longestBreaksHistory
+            longestBreaksHistory = longestBreaksHistory,
+            todayFocusScore = today?.focusScore ?: 0,
+            avgSessionMinutes = avgSessionMinutes,
+            firstPickupTimeLabel = firstPickupTimeLabel,
+            elapsedMinutesToday = elapsedToday,
+            topAppsToday = topAppsToday
         )
     }
 

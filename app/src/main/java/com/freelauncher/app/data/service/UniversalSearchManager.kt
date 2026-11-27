@@ -1,6 +1,8 @@
 package com.freelauncher.app.data.service
 
 import android.Manifest
+import android.app.SearchManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
@@ -15,6 +17,7 @@ import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +27,10 @@ data class SettingSearchResult(
     val title: String,
     val description: String,
     val intentAction: String,
-    val keywords: List<String>
+    val keywords: List<String>,
+    val packageName: String? = null,
+    val activityClass: String? = null,
+    val category: String = "System Settings"
 )
 
 data class ContactSearchResult(
@@ -88,102 +94,333 @@ object UniversalSearchManager {
     @Volatile
     private var cachedRootGranted: Boolean? = null
 
+    @Volatile
+    private var cachedDynamicSettings: List<SettingSearchResult>? = null
+
     private val SYSTEM_SETTINGS = listOf(
         SettingSearchResult(
+            title = "Digital Wellbeing & Parental Controls",
+            description = "Screen time, app timers, bedtime mode, focus & usage limits",
+            intentAction = Settings.ACTION_USAGE_ACCESS_SETTINGS,
+            keywords = listOf("digital", "wellbeing", "digital wellbeing", "parental", "screen time", "bedtime", "focus", "app timer", "usage", "forest", "wind down", "kids", "family"),
+            category = "Wellbeing & Focus"
+        ),
+        SettingSearchResult(
+            title = "Usage Access Permissions",
+            description = "Allow apps to read screen time and app usage stats",
+            intentAction = Settings.ACTION_USAGE_ACCESS_SETTINGS,
+            keywords = listOf("usage access", "usage data", "permissions", "digital wellbeing", "stats", "time away"),
+            category = "Privacy & Permissions"
+        ),
+        SettingSearchResult(
             title = "Wi-Fi & Internet",
-            description = "Manage Wi-Fi networks and connection",
+            description = "Manage Wi-Fi networks, saved routers and connections",
             intentAction = Settings.ACTION_WIFI_SETTINGS,
-            keywords = listOf("wifi", "wi-fi", "internet", "wireless", "network", "hotspot", "wlan", "broadband", "online")
+            keywords = listOf("wifi", "wi-fi", "internet", "wireless", "network", "hotspot", "wlan", "broadband", "online", "connections"),
+            category = "Connections"
+        ),
+        SettingSearchResult(
+            title = "Connections & Wireless",
+            description = "Mobile networks, Hotspot, Private DNS & tethering",
+            intentAction = Settings.ACTION_WIRELESS_SETTINGS,
+            keywords = listOf("connections", "wireless", "hotspot", "tethering", "private dns", "dns", "mobile", "network"),
+            category = "Connections"
+        ),
+        SettingSearchResult(
+            title = "Mobile Networks & SIM",
+            description = "5G/LTE mode, roaming, SIM manager and carrier settings",
+            intentAction = Settings.ACTION_DATA_ROAMING_SETTINGS,
+            keywords = listOf("mobile", "network", "sim", "esim", "roaming", "5g", "lte", "carrier", "cellular", "data"),
+            category = "Connections"
+        ),
+        SettingSearchResult(
+            title = "Data Usage & Saver",
+            description = "Mobile data limit, Wi-Fi data usage and Data Saver",
+            intentAction = "android.settings.DATA_USAGE_SETTINGS",
+            keywords = listOf("data", "data usage", "data saver", "mb", "gb", "billing cycle", "cellular"),
+            category = "Connections"
         ),
         SettingSearchResult(
             title = "Bluetooth",
-            description = "Pair devices, headphones, and accessories",
+            description = "Pair devices, Galaxy Buds, headphones and audio accessories",
             intentAction = Settings.ACTION_BLUETOOTH_SETTINGS,
-            keywords = listOf("bluetooth", "bt", "pair", "wireless", "audio", "headphones", "earbuds", "speaker", "device")
+            keywords = listOf("bluetooth", "bt", "pair", "wireless", "audio", "headphones", "earbuds", "speaker", "buds", "watch"),
+            category = "Connections"
+        ),
+        SettingSearchResult(
+            title = "NFC & Contactless Payments",
+            description = "Tap & pay, NFC tag reading and Samsung Wallet",
+            intentAction = Settings.ACTION_NFC_SETTINGS,
+            keywords = listOf("nfc", "contactless", "tap", "pay", "wallet", "google pay", "samsung pay"),
+            category = "Connections"
+        ),
+        SettingSearchResult(
+            title = "VPN Connections",
+            description = "Manage Virtual Private Network profiles",
+            intentAction = Settings.ACTION_VPN_SETTINGS,
+            keywords = listOf("vpn", "proxy", "tunnel", "private", "work"),
+            category = "Connections"
+        ),
+        SettingSearchResult(
+            title = "Cast & Smart View",
+            description = "Wireless display, Chromecast & Samsung Smart View",
+            intentAction = Settings.ACTION_CAST_SETTINGS,
+            keywords = listOf("cast", "smart view", "screen mirroring", "tv", "wireless display", "chromecast"),
+            category = "Connections"
+        ),
+        SettingSearchResult(
+            title = "Airplane Mode",
+            description = "Disable cellular, Wi-Fi and Bluetooth radios",
+            intentAction = Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            keywords = listOf("airplane", "flight", "flight mode", "offline", "radio"),
+            category = "Connections"
         ),
         SettingSearchResult(
             title = "Display & Brightness",
-            description = "Dark theme, screen timeout, font size",
+            description = "Dark mode, adaptive brightness, refresh rate & screen zoom",
             intentAction = Settings.ACTION_DISPLAY_SETTINGS,
-            keywords = listOf("display", "brightness", "screen", "dark", "theme", "light", "font", "timeout", "sleep", "night", "wallpaper")
+            keywords = listOf("display", "brightness", "screen", "dark", "dark mode", "theme", "light", "font", "zoom", "refresh rate", "120hz", "motion smoothness", "timeout", "sleep"),
+            category = "Display"
+        ),
+        SettingSearchResult(
+            title = "Eye Comfort Shield / Night Light",
+            description = "Warm blue-light filter schedule for night reading",
+            intentAction = "android.settings.NIGHT_DISPLAY_SETTINGS",
+            keywords = listOf("eye comfort", "night light", "blue light", "warm", "reading", "tint", "display"),
+            category = "Display"
+        ),
+        SettingSearchResult(
+            title = "Always On Display & Screen Saver",
+            description = "Ambient clock, daydream and charging screens",
+            intentAction = Settings.ACTION_DREAM_SETTINGS,
+            keywords = listOf("always on display", "aod", "screen saver", "daydream", "ambient", "lock screen clock"),
+            category = "Display"
+        ),
+        SettingSearchResult(
+            title = "Wallpaper & Style",
+            description = "Change home/lock screen wallpaper and color palette",
+            intentAction = Intent.ACTION_SET_WALLPAPER,
+            keywords = listOf("wallpaper", "style", "color palette", "theme", "background", "lock screen"),
+            category = "Personalization"
+        ),
+        SettingSearchResult(
+            title = "Default Home Screen / Launcher",
+            description = "Choose default Home app (Aether / OneUI Home)",
+            intentAction = Settings.ACTION_HOME_SETTINGS,
+            keywords = listOf("home", "launcher", "default home", "aether", "oneui home", "home screen"),
+            category = "Apps & Home"
         ),
         SettingSearchResult(
             title = "Sound & Vibration",
-            description = "Volume, ringtones, silent mode, haptics",
+            description = "Ringtone, media volume, vibration pattern & system sounds",
             intentAction = Settings.ACTION_SOUND_SETTINGS,
-            keywords = listOf("sound", "volume", "vibrate", "vibration", "ringtone", "silent", "mute", "audio", "media", "alarm", "notification", "haptic")
+            keywords = listOf("sound", "volume", "vibrate", "vibration", "ringtone", "silent", "mute", "audio", "media", "alarm", "haptic", "dolby", "atmos"),
+            category = "Sounds"
         ),
         SettingSearchResult(
-            title = "Battery & Power",
-            description = "Battery saver, battery usage and health",
+            title = "Do Not Disturb & Modes",
+            description = "Mute calls/alerts and configure Sleep/Work schedules",
+            intentAction = "android.settings.ZEN_MODE_PRIORITY_SETTINGS",
+            keywords = listOf("do not disturb", "dnd", "zen", "modes", "routines", "sleep", "focus", "quiet", "mute notifications"),
+            category = "Notifications & Focus"
+        ),
+        SettingSearchResult(
+            title = "Notifications & Badges",
+            description = "App alerts, lock screen notifications & pop-up style",
+            intentAction = "android.settings.ALL_APPS_NOTIFICATION_SETTINGS",
+            keywords = listOf("notifications", "alerts", "badges", "dots", "pop-up", "status bar", "brief"),
+            category = "Notifications & Focus"
+        ),
+        SettingSearchResult(
+            title = "Notification History & Listeners",
+            description = "Notification access permissions for connected apps",
+            intentAction = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,
+            keywords = listOf("notification access", "listener", "history", "read notifications"),
+            category = "Notifications & Focus"
+        ),
+        SettingSearchResult(
+            title = "Battery & Device Care",
+            description = "Battery usage graph, charging settings & optimization",
+            intentAction = Intent.ACTION_POWER_USAGE_SUMMARY,
+            keywords = listOf("battery", "device care", "power", "charge", "fast charging", "usage", "drain", "health"),
+            category = "Device Care"
+        ),
+        SettingSearchResult(
+            title = "Battery Saver & Power Saving",
+            description = "Extend battery life and limit background activity",
             intentAction = Settings.ACTION_BATTERY_SAVER_SETTINGS,
-            keywords = listOf("battery", "power", "charge", "charging", "saver", "percentage", "energy", "drain", "optimize")
+            keywords = listOf("battery saver", "power saving", "low power", "energy", "eco"),
+            category = "Device Care"
         ),
         SettingSearchResult(
-            title = "Apps & Notifications",
-            description = "Permissions, default apps, recent apps",
-            intentAction = Settings.ACTION_APPLICATION_SETTINGS,
-            keywords = listOf("apps", "applications", "permissions", "default", "uninstall", "installed", "notification", "alerts")
+            title = "Unrestricted Battery / Background",
+            description = "Exempt apps from battery optimization & deep sleep",
+            intentAction = Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+            keywords = listOf("battery optimization", "background", "sleeping apps", "deep sleep", "doze", "unrestricted"),
+            category = "Device Care"
         ),
         SettingSearchResult(
-            title = "Storage & Memory",
-            description = "Internal storage, free space, cached files",
+            title = "Storage & Cleanup",
+            description = "Internal storage breakdown, free space and cache",
             intentAction = Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
-            keywords = listOf("storage", "memory", "space", "ram", "disk", "clean", "files", "sd card", "internal")
+            keywords = listOf("storage", "memory", "space", "disk", "clean", "files", "sd card", "internal", "gb"),
+            category = "Device Care"
         ),
         SettingSearchResult(
-            title = "Security & Biometrics",
-            description = "Screen lock, fingerprint, face recognition",
+            title = "Apps & App Info",
+            description = "Manage installed apps, force stop, clear cache & permissions",
+            intentAction = Settings.ACTION_APPLICATION_SETTINGS,
+            keywords = listOf("apps", "applications", "uninstall", "installed", "cache", "force stop", "disable"),
+            category = "Apps"
+        ),
+        SettingSearchResult(
+            title = "Default Apps",
+            description = "Browser, Phone dialer, SMS, Digital assistant & Home app",
+            intentAction = Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+            keywords = listOf("default apps", "browser", "chrome", "dialer", "assistant", "caller id", "spam"),
+            category = "Apps"
+        ),
+        SettingSearchResult(
+            title = "Appear on Top (Overlay)",
+            description = "Special access for floating bubbles and picture-in-picture",
+            intentAction = Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            keywords = listOf("appear on top", "overlay", "floating", "draw over", "pip", "special access"),
+            category = "Special Access"
+        ),
+        SettingSearchResult(
+            title = "Install Unknown Apps",
+            description = "Allow APK sideloading permissions per app",
+            intentAction = "android.settings.MANAGE_UNKNOWN_APP_SOURCES",
+            keywords = listOf("unknown", "install unknown", "apk", "sideload", "sources"),
+            category = "Special Access"
+        ),
+        SettingSearchResult(
+            title = "All Files Access",
+            description = "Manage broad storage access for file managers & Finder",
+            intentAction = "android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION",
+            keywords = listOf("all files", "files access", "storage permission", "documents"),
+            category = "Special Access"
+        ),
+        SettingSearchResult(
+            title = "Modify System Settings",
+            description = "Allow apps to adjust brightness or system controls",
+            intentAction = Settings.ACTION_MANAGE_WRITE_SETTINGS,
+            keywords = listOf("modify system settings", "write settings", "special access"),
+            category = "Special Access"
+        ),
+        SettingSearchResult(
+            title = "Security & Lock Screen",
+            description = "PIN, Pattern, Password, Smart Lock & encryption",
             intentAction = Settings.ACTION_SECURITY_SETTINGS,
-            keywords = listOf("security", "lock", "screen lock", "fingerprint", "biometric", "face", "pin", "password", "pattern", "privacy")
+            keywords = listOf("security", "lock screen", "pin", "pattern", "password", "smart lock", "extend unlock"),
+            category = "Security & Privacy"
+        ),
+        SettingSearchResult(
+            title = "Biometrics, Fingerprint & Face",
+            description = "Register fingerprints, face unlock & biometric preferences",
+            intentAction = "android.settings.BIOMETRIC_ENROLL",
+            keywords = listOf("biometric", "fingerprint", "face", "face recognition", "ultrasonic", "unlock"),
+            category = "Security & Privacy"
+        ),
+        SettingSearchResult(
+            title = "Privacy & Permission Manager",
+            description = "Camera/mic toggles, clipboard alerts & app permissions",
+            intentAction = Settings.ACTION_PRIVACY_SETTINGS,
+            keywords = listOf("privacy", "permission manager", "camera", "microphone", "clipboard", "ads"),
+            category = "Security & Privacy"
         ),
         SettingSearchResult(
             title = "Location & GPS",
-            description = "Location access, accuracy, GPS",
+            description = "App location permissions, accuracy, Wi-Fi/BT scanning",
             intentAction = Settings.ACTION_LOCATION_SOURCE_SETTINGS,
-            keywords = listOf("location", "gps", "maps", "tracking", "position", "geo")
+            keywords = listOf("location", "gps", "maps", "tracking", "position", "geo", "find my"),
+            category = "Security & Privacy"
         ),
         SettingSearchResult(
             title = "Accessibility",
-            description = "Screen reader, magnification, interaction controls",
+            description = "TalkBack, font contrast, one-handed/interaction aids",
             intentAction = Settings.ACTION_ACCESSIBILITY_SETTINGS,
-            keywords = listOf("accessibility", "talkback", "caption", "contrast", "vision", "hearing", "dexterity")
+            keywords = listOf("accessibility", "talkback", "caption", "contrast", "vision", "hearing", "dexterity", "assistant menu"),
+            category = "Accessibility"
+        ),
+        SettingSearchResult(
+            title = "Accounts & Sync",
+            description = "Google, Samsung Account, email sync and backup",
+            intentAction = Settings.ACTION_SYNC_SETTINGS,
+            keywords = listOf("accounts", "sync", "google account", "samsung account", "backup", "cloud"),
+            category = "Accounts & Backup"
+        ),
+        SettingSearchResult(
+            title = "Google Services & Settings",
+            description = "Google account, Autofill, Nearby Share & Play Services",
+            intentAction = Settings.ACTION_SETTINGS,
+            keywords = listOf("google", "autofill", "nearby", "quick share", "play services"),
+            packageName = "com.google.android.gms",
+            category = "Google"
+        ),
+        SettingSearchResult(
+            title = "Modes & Routines (Bixby Routines)",
+            description = "Automated Sleep, Driving, Work & custom phone triggers",
+            intentAction = "android.settings.ZEN_MODE_PRIORITY_SETTINGS",
+            keywords = listOf("modes", "routines", "modes and routines", "bixby routines", "automation"),
+            packageName = "com.samsung.android.app.routines",
+            category = "Samsung OneUI"
         ),
         SettingSearchResult(
             title = "Date & Time",
-            description = "Time zone, 24-hour format, clock sync",
+            description = "Automatic time zone, 24-hour format and clock sync",
             intentAction = Settings.ACTION_DATE_SETTINGS,
-            keywords = listOf("date", "time", "clock", "timezone", "zone", "24 hour", "format")
+            keywords = listOf("date", "time", "clock", "timezone", "zone", "24 hour", "format"),
+            category = "General Management"
         ),
         SettingSearchResult(
-            title = "Airplane Mode & Cellular",
-            description = "Mobile networks, SIM cards, flight mode",
-            intentAction = Settings.ACTION_AIRPLANE_MODE_SETTINGS,
-            keywords = listOf("airplane", "flight", "cellular", "sim", "mobile data", "roaming", "carrier")
-        ),
-        SettingSearchResult(
-            title = "Language & Input",
-            description = "Keyboards, languages, voice typing",
+            title = "Languages & Region",
+            description = "System language and per-app language preferences",
             intentAction = Settings.ACTION_LOCALE_SETTINGS,
-            keywords = listOf("language", "keyboard", "input", "typing", "speech", "dictionary", "spell")
+            keywords = listOf("language", "languages", "locale", "region", "english", "translate"),
+            category = "General Management"
         ),
         SettingSearchResult(
-            title = "Privacy & Permissions",
-            description = "Camera, microphone, and permission manager",
-            intentAction = Settings.ACTION_PRIVACY_SETTINGS,
-            keywords = listOf("privacy", "permission", "camera", "microphone", "mic", "access")
+            title = "Keyboard List & Input Method",
+            description = "Gboard, Samsung Keyboard, voice typing and spell checker",
+            intentAction = Settings.ACTION_INPUT_METHOD_SETTINGS,
+            keywords = listOf("keyboard", "input", "typing", "gboard", "samsung keyboard", "voice input", "autofill"),
+            category = "General Management"
         ),
         SettingSearchResult(
-            title = "About Phone & System",
-            description = "Android version, device status, software updates",
+            title = "Text-to-Speech (TTS) Output",
+            description = "Speech rate, pitch and voice synthesis engine",
+            intentAction = "com.android.settings.TTS_SETTINGS",
+            keywords = listOf("tts", "text to speech", "voice", "speech rate", "read aloud"),
+            category = "General Management"
+        ),
+        SettingSearchResult(
+            title = "Printing Services",
+            description = "Wireless printers and default print spooler",
+            intentAction = Settings.ACTION_PRINT_SETTINGS,
+            keywords = listOf("print", "printer", "pdf"),
+            category = "Connections"
+        ),
+        SettingSearchResult(
+            title = "About Phone & Software Info",
+            description = "OneUI/Android version, build number, IMEI & software update",
             intentAction = Settings.ACTION_DEVICE_INFO_SETTINGS,
-            keywords = listOf("about", "phone", "system", "android", "version", "update", "model", "build", "info", "device")
+            keywords = listOf("about", "about phone", "software update", "android", "oneui", "version", "model", "build number", "imei"),
+            category = "About Phone"
         ),
         SettingSearchResult(
             title = "Developer Options",
-            description = "USB debugging, animation scales, dev tools",
+            description = "USB debugging, OEM unlock, animator scales & ADB",
             intentAction = Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
-            keywords = listOf("developer", "debug", "usb", "options", "dev", "adb", "animation")
+            keywords = listOf("developer", "developer options", "usb debugging", "adb", "animator", "oem", "dev"),
+            category = "Developer"
+        ),
+        SettingSearchResult(
+            title = "All Device Settings",
+            description = "Open main Android / OneUI Settings homepage",
+            intentAction = Settings.ACTION_SETTINGS,
+            keywords = listOf("settings", "preferences", "system settings", "gear"),
+            category = "System Settings"
         )
     )
 
@@ -494,23 +731,213 @@ object UniversalSearchManager {
         }
     }
 
-    fun searchSettings(query: String, isScribbleSearch: Boolean = false): List<SettingSearchResult> {
+    private fun getDynamicDeviceSettings(context: Context): List<SettingSearchResult> {
+        cachedDynamicSettings?.let { return it }
+        val collected = mutableListOf<SettingSearchResult>()
+        val pm = context.packageManager
+        val targetPackages = listOf(
+            "com.android.settings",
+            "com.samsung.android.forest",
+            "com.google.android.apps.wellbeing",
+            "com.samsung.android.lool",
+            "com.samsung.android.app.routines"
+        )
+        val seenTitles = mutableSetOf<String>()
+        for (pkg in targetPackages) {
+            try {
+                val queryIntent = Intent(Intent.ACTION_MAIN).apply { `package` = pkg }
+                val activities = pm.queryIntentActivities(queryIntent, PackageManager.GET_META_DATA)
+                for (resolveInfo in activities) {
+                    val act = resolveInfo.activityInfo ?: continue
+                    if (!act.exported) continue
+                    val rawLabel = try {
+                        resolveInfo.loadLabel(pm)?.toString()?.trim()
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    val title = rawLabel?.takeIf { it.isNotBlank() } ?: continue
+                    if (!seenTitles.add(title.lowercase(Locale.ROOT))) continue
+                    val words = title.lowercase(Locale.ROOT)
+                        .split(" ", "-", "_", "&", "/", "(", ")")
+                        .filter { it.length >= 2 }
+                    collected.add(
+                        SettingSearchResult(
+                            title = title,
+                            description = "Open device setting directly",
+                            intentAction = Settings.ACTION_SETTINGS,
+                            keywords = words,
+                            packageName = act.packageName,
+                            activityClass = act.name,
+                            category = when (pkg) {
+                                "com.samsung.android.forest", "com.google.android.apps.wellbeing" -> "Digital Wellbeing"
+                                "com.samsung.android.lool" -> "Device Care"
+                                "com.samsung.android.app.routines" -> "Modes & Routines"
+                                else -> "Device Settings"
+                            }
+                        )
+                    )
+                }
+            } catch (_: Throwable) {}
+        }
+        // Also probe Samsung / Android settings via ACTION_APPLICATION_PREFERENCES & SYSTEM_SETTINGS intent categories
+        try {
+            val subIntent = Intent("android.intent.action.MAIN").apply {
+                addCategory("com.android.settings.SHORTCUT")
+                `package` = "com.android.settings"
+            }
+            val subList = pm.queryIntentActivities(subIntent, 0)
+            for (resolveInfo in subList) {
+                val act = resolveInfo.activityInfo ?: continue
+                if (!act.exported) continue
+                val title = try { resolveInfo.loadLabel(pm)?.toString()?.trim() } catch (_: Throwable) { null } ?: continue
+                if (!seenTitles.add(title.lowercase(Locale.ROOT))) continue
+                collected.add(
+                    SettingSearchResult(
+                        title = title,
+                        description = "System settings shortcut",
+                        intentAction = Settings.ACTION_SETTINGS,
+                        keywords = title.lowercase(Locale.ROOT).split(" ", "-", "&", "/").filter { it.length >= 2 },
+                        packageName = act.packageName,
+                        activityClass = act.name,
+                        category = "System Shortcut"
+                    )
+                )
+            }
+        } catch (_: Throwable) {}
+
+        cachedDynamicSettings = collected
+        return collected
+    }
+
+    fun searchSettings(
+        query: String,
+        isScribbleSearch: Boolean = false,
+        context: Context? = null
+    ): List<SettingSearchResult> {
         val cleanQuery = query.trim().lowercase(Locale.ROOT)
         if (cleanQuery.isBlank()) return emptyList()
+        val queryWords = cleanQuery.split(Regex("\\s+")).filter { it.isNotBlank() }
 
-        return SYSTEM_SETTINGS.filter { setting ->
+        val dynamicPool = if (context != null && !isScribbleSearch) getDynamicDeviceSettings(context) else emptyList()
+        val staticTitles = SYSTEM_SETTINGS.map { it.title.lowercase(Locale.ROOT) }.toSet()
+        val combinedPool = SYSTEM_SETTINGS + dynamicPool.filter { it.title.lowercase(Locale.ROOT) !in staticTitles }
+
+        return combinedPool.mapNotNull { setting ->
             val titleLower = setting.title.lowercase(Locale.ROOT)
             val descLower = setting.description.lowercase(Locale.ROOT)
+            val catLower = setting.category.lowercase(Locale.ROOT)
+
             if (isScribbleSearch) {
-                titleLower.startsWith(cleanQuery) ||
-                titleLower.split(" ", "-", "&").any { it.startsWith(cleanQuery) } ||
-                setting.keywords.any { it.startsWith(cleanQuery) }
+                val matched = titleLower.startsWith(cleanQuery) ||
+                    titleLower.split(" ", "-", "&").any { it.startsWith(cleanQuery) } ||
+                    setting.keywords.any { it.startsWith(cleanQuery) }
+                if (matched) setting to 100 else null
             } else {
-                titleLower.contains(cleanQuery) ||
-                descLower.contains(cleanQuery) ||
-                setting.keywords.any { it.contains(cleanQuery) || cleanQuery.contains(it) }
+                var score = 0
+                if (titleLower == cleanQuery) score += 1000
+                else if (titleLower.startsWith(cleanQuery)) score += 600
+                else if (titleLower.contains(cleanQuery)) score += 380
+
+                if (setting.keywords.any { it == cleanQuery }) score += 500
+                else if (setting.keywords.any { it.startsWith(cleanQuery) }) score += 260
+                else if (setting.keywords.any { it.contains(cleanQuery) }) score += 180
+
+                if (descLower.contains(cleanQuery)) score += 120
+                if (catLower.contains(cleanQuery)) score += 80
+
+                if (score == 0 && queryWords.size > 1) {
+                    val allWordsMatch = queryWords.all { w ->
+                        titleLower.contains(w) ||
+                            descLower.contains(w) ||
+                            catLower.contains(w) ||
+                            setting.keywords.any { it.contains(w) }
+                    }
+                    if (allWordsMatch) score += 220
+                }
+                if (score > 0) setting to score else null
             }
-        }.take(5)
+        }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .distinctBy { it.title.lowercase(Locale.ROOT) }
+            .take(8)
+    }
+
+    fun launchSetting(context: Context, setting: SettingSearchResult) {
+        val pm = context.packageManager
+        // Samsung/Google Digital Wellbeing dedicated launch first when matching Digital Wellbeing
+        if (setting.title.contains("Digital Wellbeing", ignoreCase = true) && setting.packageName == null) {
+            for (wellbeingPkg in listOf("com.samsung.android.forest", "com.google.android.apps.wellbeing")) {
+                try {
+                    val intent = pm.getLaunchIntentForPackage(wellbeingPkg)
+                    if (intent != null) {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                        return
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+        if (setting.packageName != null && setting.activityClass != null) {
+            try {
+                val explicit = Intent().apply {
+                    component = ComponentName(setting.packageName, setting.activityClass)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(explicit)
+                return
+            } catch (_: Throwable) {}
+        }
+        if (setting.packageName != null) {
+            try {
+                val pkgIntent = pm.getLaunchIntentForPackage(setting.packageName)
+                if (pkgIntent != null) {
+                    pkgIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(pkgIntent)
+                    return
+                }
+            } catch (_: Throwable) {}
+        }
+        try {
+            val actionIntent = Intent(setting.intentAction).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(actionIntent)
+            return
+        } catch (_: Throwable) {}
+        try {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        } catch (_: Throwable) {}
+    }
+
+    fun openGoogleSearchInChrome(context: Context, query: String) {
+        val clean = query.trim()
+        val searchUrl = "https://www.google.com/search?q=${Uri.encode(clean)}"
+        val searchUri = searchUrl.toUri()
+        try {
+            val chromeIntent = Intent(Intent.ACTION_VIEW, searchUri).apply {
+                setPackage("com.android.chrome")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chromeIntent)
+            return
+        } catch (_: Throwable) {}
+        try {
+            val browserIntent = Intent(Intent.ACTION_VIEW, searchUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(browserIntent)
+            return
+        } catch (_: Throwable) {}
+        try {
+            val webSearchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+                putExtra(SearchManager.QUERY, clean)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(webSearchIntent)
+        } catch (_: Throwable) {}
     }
 
     fun isPhoneNumberQuery(query: String): Boolean {

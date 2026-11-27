@@ -122,7 +122,7 @@ data class LauncherUiState(
     val temperatureUnit: String = "F",
     val enableSwipeDownSearch: Boolean = false,
     val enableScribbleSearch: Boolean = true,
-    val scribbleSpeedMs: Int = 300,
+    val scribbleSpeedMs: Int = 480,
     val enableMindfulPause: Boolean = false,
     val appPendingMindfulPause: AppItem? = null,
     val sixAppsScale: Float = 0.9f,
@@ -201,6 +201,8 @@ data class LauncherUiState(
     val animWallpaperDurationMs: Int = 480,
     val uniformSwipeToHomeAnim: Boolean = false,
     val uniformHomeAnimStyle: String = "fade_zoom", // "fade_zoom", "slide_up", "slide_down", "crossfade"
+    val enableSamsungPagerCanvas: Boolean = false,
+    val hapticsConfig: com.freelauncher.app.ui.util.HapticsConfig = com.freelauncher.app.ui.util.HapticsConfig(),
     val selectedTelemetryMetrics: List<String> = listOf("power", "temp", "ram", "net"),
     val autoLaunchSingleAllAppsMatch: Boolean = false,
     val enableSplitNotificationSwipe: Boolean = true,
@@ -292,7 +294,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val tempUnit = settingsMap["temperature_unit"] ?: "F"
                 val enableSwipeDownSearch = settingsMap["enable_swipe_down_search"] == "true"
                 val enableScribbleSearch = settingsMap["enable_scribble_search"] != "false"
-                val scribbleSpeedMs = settingsMap["scribble_speed_ms"]?.toIntOrNull()?.coerceIn(180, 550) ?: 300
+                val scribbleSpeedMs = settingsMap["scribble_speed_ms"]?.toIntOrNull()?.coerceIn(200, 900) ?: 480
                 val enableMindfulPause = settingsMap["enable_mindful_pause"] == "true"
                 val sixAppsScale = settingsMap["six_apps_scale"]?.toFloatOrNull() ?: 0.9f
                 val lockMethod = settingsMap["lock_method"] ?: "pin"
@@ -429,6 +431,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val animWallpaperDurationMs = if (needsMetroDefault) 480 else (settingsMap["anim_wallpaper_duration_ms"]?.toIntOrNull()?.coerceIn(120, 900) ?: 480)
                 val uniformSwipeToHomeAnim = settingsMap["uniform_swipe_to_home_anim"] == "true"
                 val uniformHomeAnimStyle = settingsMap["uniform_home_anim_style"] ?: "fade_zoom"
+                val enableSamsungPagerCanvas = settingsMap["enable_samsung_pager_canvas"] == "true"
+                val hapticsConfig = com.freelauncher.app.ui.util.HapticsConfig(
+                    masterEnabled = settingsMap["haptics_master_enabled"] != "false",
+                    intensity = settingsMap["haptics_intensity"]?.toFloatOrNull()?.coerceIn(0.2f, 1.0f) ?: 0.85f,
+                    profile = settingsMap["haptics_profile"] ?: "crisp",
+                    buttonClicks = settingsMap["haptics_button_clicks"] != "false",
+                    appLaunch = settingsMap["haptics_app_launch"] != "false",
+                    longPress = settingsMap["haptics_long_press"] != "false",
+                    scrollTicks = settingsMap["haptics_scroll_ticks"] == "true",
+                    swipeDetent = settingsMap["haptics_swipe_detent"] == "true",
+                    scribbleConfirm = settingsMap["haptics_scribble_confirm"] != "false"
+                )
+                com.freelauncher.app.ui.util.LauncherHaptics.config = hapticsConfig
                 val selectedTelemetryMetrics = settingsMap["selected_telemetry_metrics"]
                     ?.split(",")
                     ?.map { it.trim() }
@@ -536,6 +551,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         animWallpaperDurationMs = animWallpaperDurationMs,
                         uniformSwipeToHomeAnim = uniformSwipeToHomeAnim,
                         uniformHomeAnimStyle = uniformHomeAnimStyle,
+                        enableSamsungPagerCanvas = enableSamsungPagerCanvas,
+                        hapticsConfig = hapticsConfig,
                         selectedTelemetryMetrics = selectedTelemetryMetrics,
                         autoLaunchSingleAllAppsMatch = autoLaunchSingleAllAppsMatch,
                         enableSplitNotificationSwipe = enableSplitNotificationSwipe,
@@ -1107,6 +1124,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
 
             if (intent != null) {
+                com.freelauncher.app.ui.util.LauncherHaptics.playAppLaunch(context)
                 context.startActivity(intent)
             } else {
                 android.widget.Toast.makeText(context, "${app.label} is not installed", android.widget.Toast.LENGTH_SHORT).show()
@@ -1791,7 +1809,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setScribbleSpeedMs(speedMs: Int) {
-        val clamped = speedMs.coerceIn(180, 550)
+        val clamped = speedMs.coerceIn(200, 900)
         _uiState.update { it.copy(scribbleSpeedMs = clamped) }
         viewModelScope.launch {
             repository.updateSetting("scribble_speed_ms", clamped.toString())
@@ -1799,8 +1817,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onScribbleStrokeStarted(point: com.freelauncher.app.ui.util.ScribblePoint) {
+        scribbleRecognitionJob?.cancel()
         _scribbleSearchState.update { state ->
-            state.copy(currentStroke = com.freelauncher.app.ui.util.ScribbleStroke(listOf(point)))
+            state.copy(
+                currentStroke = com.freelauncher.app.ui.util.ScribbleStroke(listOf(point)),
+                isRecognizing = false
+            )
         }
     }
 
@@ -1842,15 +1864,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 scribbleRecognitionJob?.cancel()
                 scribbleRecognitionJob = viewModelScope.launch {
                     delay(_uiState.value.scribbleSpeedMs.milliseconds)
-                    val candidates = recognizer.recognizeStrokes(updatedStrokes)
+                    val dm = getApplication<Application>().resources.displayMetrics
+                    val curExistingQuery = _scribbleSearchState.value.recognizedQuery
+                    val candidates = recognizer.recognizeStrokes(
+                        strokes = updatedStrokes,
+                        preContext = curExistingQuery,
+                        writingAreaWidth = dm.widthPixels.toFloat(),
+                        writingAreaHeight = dm.heightPixels.toFloat() * (1f - _uiState.value.scribbleZoneTopRatio)
+                    )
                     if (_scribbleSearchState.value.requestId == nextRequestId) {
                         _scribbleSearchState.update { it.copy(isRecognizing = false) }
                         if (candidates.isNotEmpty()) {
                             val resolvedCandidate = com.freelauncher.app.data.service.ScribbleRecognizer.resolveCandidate(
                                 candidates = candidates,
-                                isMultiStroke = updatedStrokes.size > 1
+                                isMultiStroke = updatedStrokes.size > 1,
+                                installedApps = _uiState.value.installedApps,
+                                existingQuery = curExistingQuery
                             )
                             if (resolvedCandidate.isNotBlank()) {
+                                com.freelauncher.app.ui.util.LauncherHaptics.playScribbleConfirm(getApplication())
                                 val currQuery = _scribbleSearchState.value.recognizedQuery
                                 val nextQuery = if (currQuery.isNotEmpty()) {
                                     val combined = currQuery + resolvedCandidate
@@ -2324,6 +2356,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      */
     fun handleSwipe(direction: SwipeDirection) {
         val state = _uiState.value
+        com.freelauncher.app.ui.util.LauncherHaptics.playSwipeDetent(getApplication())
         _uiState.update { it.copy(lastSwipeDirection = direction) }
         val currentSlotKey = when (state.currentScreen) {
             LauncherScreen.FINDER -> "SEARCH"
@@ -2751,6 +2784,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setUniformHomeAnimStyle(style: String) {
         _uiState.update { it.copy(uniformHomeAnimStyle = style) }
         viewModelScope.launch { repository.updateSetting("uniform_home_anim_style", style) }
+    }
+
+    fun setEnableSamsungPagerCanvas(enabled: Boolean) {
+        _uiState.update { it.copy(enableSamsungPagerCanvas = enabled) }
+        viewModelScope.launch { repository.updateSetting("enable_samsung_pager_canvas", enabled.toString()) }
+    }
+
+    fun updateHapticsConfig(newConfig: com.freelauncher.app.ui.util.HapticsConfig) {
+        val clamped = newConfig.copy(intensity = newConfig.intensity.coerceIn(0.2f, 1.0f))
+        com.freelauncher.app.ui.util.LauncherHaptics.config = clamped
+        _uiState.update { it.copy(hapticsConfig = clamped) }
+        viewModelScope.launch {
+            repository.updateSetting("haptics_master_enabled", clamped.masterEnabled.toString())
+            repository.updateSetting("haptics_intensity", clamped.intensity.toString())
+            repository.updateSetting("haptics_profile", clamped.profile)
+            repository.updateSetting("haptics_button_clicks", clamped.buttonClicks.toString())
+            repository.updateSetting("haptics_app_launch", clamped.appLaunch.toString())
+            repository.updateSetting("haptics_long_press", clamped.longPress.toString())
+            repository.updateSetting("haptics_scroll_ticks", clamped.scrollTicks.toString())
+            repository.updateSetting("haptics_swipe_detent", clamped.swipeDetent.toString())
+            repository.updateSetting("haptics_scribble_confirm", clamped.scribbleConfirm.toString())
+        }
     }
 
     fun toggleTelemetryMetric(metricKey: String) {
