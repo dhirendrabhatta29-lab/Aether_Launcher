@@ -86,7 +86,8 @@ fun AllAppsScreen(
             onSearchQueryChange = onSearchQueryChange,
             onOpenSettings = onOpenSettings,
             iconPackManager = iconPackManager,
-            modifier = modifier
+            modifier = modifier,
+            onOpenCategoryManager = onOpenCategoryManager
         )
         com.freelauncher.app.data.models.AppDrawerStyle.PIXEL_DRAWER -> PixelAppDrawer(
             state = state,

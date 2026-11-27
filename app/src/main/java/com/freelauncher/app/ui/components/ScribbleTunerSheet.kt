@@ -14,8 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,10 +32,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.freelauncher.app.data.service.OfflineLetterRecognizer
+import com.freelauncher.app.data.service.ScribbleRecognizer
+import com.freelauncher.app.ui.util.ScribbleAnimationStyle
 import com.freelauncher.app.ui.util.ScribbleBrushType
+import com.freelauncher.app.ui.util.ScribbleColorMode
 import com.freelauncher.app.ui.util.ScribblePoint
 import com.freelauncher.app.ui.util.ScribbleStroke
 import com.freelauncher.app.ui.util.ScribbleTunerConfig
+import kotlinx.coroutines.delay
 import kotlin.math.hypot
 import kotlin.math.sin
 
@@ -43,7 +50,10 @@ fun ScribbleTunerSheet(
     scribbleSpeedMs: Int,
     onConfigChanged: (ScribbleTunerConfig) -> Unit,
     onScribbleSpeedChanged: (Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    scribbleRecognizer: ScribbleRecognizer? = null,
+    modelStatus: String = "ready",
+    onRetryModelDownload: () -> Unit = {}
 ) {
     // Generate a default calligraphic S-wave preview stroke if user hasn't drawn on the pad yet
     var previewStrokes by remember {
@@ -63,7 +73,34 @@ fun ScribbleTunerSheet(
             )
         )
     }
+    var userTestStrokes by remember { mutableStateOf<List<ScribbleStroke>>(emptyList()) }
     var activeStroke by remember { mutableStateOf<ScribbleStroke?>(null) }
+    var detectedLabel by remember { mutableStateOf<String?>(null) }
+    var isPadRecognizing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(userTestStrokes, activeStroke, scribbleSpeedMs) {
+        if (activeStroke != null || userTestStrokes.isEmpty()) return@LaunchedEffect
+        isPadRecognizing = true
+        delay(scribbleSpeedMs.toLong())
+        val output = if (scribbleRecognizer != null) {
+            scribbleRecognizer.recognizeStrokesDetailed(
+                strokes = userTestStrokes,
+                writingAreaWidth = 900f,
+                writingAreaHeight = 360f
+            )
+        } else {
+            val cands = OfflineLetterRecognizer.recognize(userTestStrokes)
+            com.freelauncher.app.data.service.ScribbleRecognitionOutput(cands, "offline")
+        }
+        val best = ScribbleRecognizer.resolveCandidate(output.candidates, userTestStrokes.size > 1)
+        isPadRecognizing = false
+        detectedLabel = if (best.isNotBlank()) {
+            val tag = if (output.source == "mlkit") "ML Kit" else "Offline"
+            "Detected: $best ($tag)"
+        } else {
+            "No letter detected — try larger strokes"
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -180,7 +217,9 @@ fun ScribbleTunerSheet(
                                         }
                                     }
                                     if (pts.size > 1) {
-                                        previewStrokes = (previewStrokes + ScribbleStroke(pts.toList())).takeLast(4)
+                                        val newStroke = ScribbleStroke(pts.toList())
+                                        previewStrokes = (userTestStrokes + newStroke).takeLast(4)
+                                        userTestStrokes = (userTestStrokes + newStroke).takeLast(4)
                                     }
                                     activeStroke = null
                                 }
@@ -196,7 +235,8 @@ fun ScribbleTunerSheet(
                             currentStroke = activeStroke,
                             strokeColor = MaterialTheme.colorScheme.primary,
                             strokeWidth = config.baseSizeDp.dp,
-                            tunerConfig = config
+                            tunerConfig = config,
+                            isRecognizing = isPadRecognizing
                         )
 
                         Row(
@@ -208,15 +248,19 @@ fun ScribbleTunerSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "LIVE SCRIBBLE PAD • DRAW HERE TO TEST",
+                                text = detectedLabel ?: "LIVE SCRIBBLE PAD • DRAW A LETTER TO TEST",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp
+                                    letterSpacing = 0.8.sp
                                 ),
-                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
+                                color = if (detectedLabel != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
                             )
                             TextButton(
-                                onClick = { previewStrokes = emptyList() },
+                                onClick = {
+                                    previewStrokes = emptyList()
+                                    userTestStrokes = emptyList()
+                                    detectedLabel = null
+                                },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier.height(26.dp)
                             ) {
@@ -296,6 +340,186 @@ fun ScribbleTunerSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
+                            }
+                        }
+                    }
+
+                    // 1b. Gesture Animation Style Selector
+                    item(key = "animation_styles") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "GESTURE ANIMATION STYLE",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.2.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(ScribbleAnimationStyle.entries, key = { it.id }) { style ->
+                                        val selected = config.animationStyle == style
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { onConfigChanged(config.copy(animationStyle = style)) },
+                                            label = {
+                                                Text(
+                                                    text = style.displayName,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                            },
+                                            leadingIcon = if (selected) {
+                                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                            } else null,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = config.animationStyle.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+
+                    // 1c. Ink Color Palette Selector
+                    item(key = "ink_color_palette") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Palette,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "INK COLOR PALETTE",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.2.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(ScribbleColorMode.entries, key = { it.id }) { mode ->
+                                        val selected = config.colorMode == mode
+                                        val swatch = when (mode) {
+                                            ScribbleColorMode.THEME_PRIMARY -> MaterialTheme.colorScheme.primary
+                                            ScribbleColorMode.PURE_WHITE -> Color.White
+                                            ScribbleColorMode.AURORA_GRADIENT -> Color(0xFF38BDF8)
+                                            ScribbleColorMode.SOLAR_GOLD -> Color(0xFFFB923C)
+                                            ScribbleColorMode.MINT_CYBER -> Color(0xFF34D399)
+                                        }
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { onConfigChanged(config.copy(colorMode = mode)) },
+                                            label = {
+                                                Text(
+                                                    text = mode.displayName,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(12.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatch)
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 1d. Handwriting Recognition Engine Status
+                    item(key = "engine_status") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "HANDWRITING ENGINE",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    val statusLabel = when (modelStatus) {
+                                        "ready" -> "ML Kit Digital Ink Ready (+ Offline Backup)"
+                                        "downloading" -> "Downloading ML Kit Model (Offline Engine Active)"
+                                        else -> "Offline Geometric Engine Active (A–Z Ready)"
+                                    }
+                                    Text(
+                                        text = statusLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                if (modelStatus != "ready") {
+                                    FilledTonalButton(
+                                        onClick = onRetryModelDownload,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Retry ML Kit", fontSize = 12.sp)
+                                    }
+                                }
                             }
                         }
                     }

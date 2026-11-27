@@ -15,7 +15,9 @@ data class ScribbleSearchState(
     val recognizedQuery: String = "",
     val matchingApps: List<AppMatchResult> = emptyList(),
     val isRecognizing: Boolean = false,
-    val requestId: Long = 0L
+    val requestId: Long = 0L,
+    val candidateSuggestions: List<String> = emptyList(),
+    val lastRecognitionSource: String = ""
 ) {
     val isActive: Boolean
         get() = recognizedQuery.isNotBlank()

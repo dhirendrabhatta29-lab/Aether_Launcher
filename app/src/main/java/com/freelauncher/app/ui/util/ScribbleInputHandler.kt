@@ -91,7 +91,7 @@ fun Modifier.scribbleInputHandler(
                 val startedAboveScribbleZone = !currentIsResultViewActive && startPt.y < currentScribbleZoneTopPx
                 val startedOnClockAnchor = !currentIsResultViewActive &&
                     (currentClockBounds?.contains(Offset(startPt.x, startPt.y)) == true)
-                val startedNearHorizontalEdge = startPt.x < screenWidthPx * 0.16f || startPt.x > screenWidthPx * 0.84f
+                val startedNearHorizontalEdge = startPt.x < screenWidthPx * 0.14f || startPt.x > screenWidthPx * 0.86f
                 val downUptimeMs = System.currentTimeMillis()
                 // Always allow handwriting everywhere below the top notification/control zone!
                 val allowHandwriting = !startedAboveScribbleZone
@@ -107,8 +107,14 @@ fun Modifier.scribbleInputHandler(
                         val deltaY = currentY - startPt.y
                         val totalDist = hypot(deltaX, deltaY)
                         val elapsedMs = (System.currentTimeMillis() - downUptimeMs).coerceAtLeast(1L)
-                        val speedPxPerMs = totalDist / elapsedMs
 
+                        // Always consume subsequent pointer events once scribble stroke has claimed the gesture
+                        if (isStrokeActive) {
+                            dragChange.consume()
+                        }
+
+                        // Yield to HorizontalPager ONLY when scribble is off, or when swipe begins
+                        // at screen edges / top panel zone / clock anchor — never steal center strokes!
                         val canYieldToPager = currentAllowPagerPassThrough &&
                             !currentHasPendingStrokes &&
                             !currentIsResultViewActive &&
@@ -118,9 +124,7 @@ fun Modifier.scribbleInputHandler(
                                 !currentScribbleEnabled -> totalDist > 8f && abs(deltaX) > abs(deltaY) * 1.15f
                                 startedNearHorizontalEdge || startedAboveScribbleZone || startedOnClockAnchor ->
                                     totalDist > 10f && abs(deltaX) > abs(deltaY) * 1.25f
-                                else ->
-                                    // From center canvas while scribble is active, only yield fast pure-horizontal swipes
-                                    abs(deltaX) > 28f && abs(deltaX) > abs(deltaY) * 2.35f && speedPxPerMs > 0.72f && elapsedMs < 140L
+                                else -> false
                             }
 
                         if (canYieldToPager) {
@@ -130,7 +134,7 @@ fun Modifier.scribbleInputHandler(
 
                         if (currentIsResultViewActive && !isStrokeActive && totalDist > 16f) {
                             val isLinearVerticalDrag = abs(deltaY) > abs(deltaX) * 2.2f
-                            if (isLinearVerticalDrag && dragChange.isConsumed) {
+                            if (isLinearVerticalDrag || dragChange.isConsumed) {
                                 isScrollActive = true
                                 break
                             }
@@ -181,13 +185,15 @@ fun Modifier.scribbleInputHandler(
                             lastX = currentX
                             lastY = currentY
 
-                            val strokeStartThreshold = if (currentAllowPagerPassThrough && !currentHasPendingStrokes && currentScribbleEnabled) 10f else 12f
+                            val strokeStartThreshold = if (currentScribbleEnabled && !startedAboveScribbleZone) 6f else 12f
                             if (totalDist > strokeStartThreshold || isStrokeActive) {
                                 isStrokeActive = true
                                 dragChange.consume()
 
                                 if (allowHandwriting) {
                                     val suppressInkForSwipe = !currentHasPendingStrokes &&
+                                        totalDist < 120f &&
+                                        elapsedMs < 80L &&
                                         ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
                                             points = strokePoints,
                                             smartFilterEnabled = currentSmartSwipeFilter
@@ -208,6 +214,9 @@ fun Modifier.scribbleInputHandler(
                             }
                         }
                     } else {
+                        if (isStrokeActive) {
+                            dragChange.consume()
+                        }
                         break
                     }
                 }

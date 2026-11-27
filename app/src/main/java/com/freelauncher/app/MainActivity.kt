@@ -690,7 +690,8 @@ class MainActivity : FragmentActivity() {
                                 onOpenClock = {},
                                 onOpenCalendar = {},
                                 onOpenMusicPlayer = {},
-                                iconPackManager = viewModel.iconPackManager
+                                iconPackManager = viewModel.iconPackManager,
+                                scribbleRecognizer = viewModel.scribbleRecognizer
                             )
                         }
                     }
@@ -807,7 +808,9 @@ class MainActivity : FragmentActivity() {
                                     onToggleForceLiquidGlassAllWidgets = { viewModel.setForceLiquidGlassWidgets(it) },
                                     onAddNote = { viewModel.addQuickNote(it) },
                                     onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) },
-                                    iconPackManager = viewModel.iconPackManager
+                                    iconPackManager = viewModel.iconPackManager,
+                                    scribbleRecognizer = viewModel.scribbleRecognizer,
+                                    onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) }
                                 )
                             } else {
                                 when (state.currentScreen) {
@@ -1110,7 +1113,9 @@ class MainActivity : FragmentActivity() {
                                     onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
                                     onUpdateStickyNote = { viewModel.setHomeStickyNoteText(it) },
                                     onHomeMenuBlurChanged = { isHomeMenuBlurActive = it },
-                                    iconPackManager = viewModel.iconPackManager
+                                    iconPackManager = viewModel.iconPackManager,
+                                    scribbleRecognizer = viewModel.scribbleRecognizer,
+                                    onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) }
                                 )
                             }
                             LauncherScreen.SIX_APPS -> {
@@ -1473,6 +1478,11 @@ class MainActivity : FragmentActivity() {
                             onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
                             autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,
                             onAutoLaunchSingleAllAppsMatchToggled = { viewModel.setAutoLaunchSingleAllAppsMatch(it) },
+                            isAiCategorizingApps = state.isAiCategorizingApps,
+                            aiCategorizationStatus = state.aiCategorizationStatus,
+                            autoAiCategorizeNewApps = state.autoAiCategorizeNewApps,
+                            onRunGeminiSmartCategorization = { onlyUncat -> viewModel.runGeminiSmartCategorization(onlyUncat) },
+                            onAutoAiCategorizeNewAppsToggled = { viewModel.setAutoAiCategorizeNewApps(it) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 
@@ -1493,7 +1503,10 @@ class MainActivity : FragmentActivity() {
                             scribbleSpeedMs = state.scribbleSpeedMs,
                             onConfigChanged = { viewModel.updateScribbleTunerConfig(it) },
                             onScribbleSpeedChanged = { viewModel.setScribbleSpeedMs(it) },
-                            onDismiss = { viewModel.setScribbleTunerSheetVisible(false) }
+                            onDismiss = { viewModel.setScribbleTunerSheetVisible(false) },
+                            scribbleRecognizer = viewModel.scribbleRecognizer,
+                            modelStatus = state.scribbleModelStatus,
+                            onRetryModelDownload = { viewModel.retryScribbleModelDownload() }
                         )
                     }
 
@@ -1653,6 +1666,14 @@ class MainActivity : FragmentActivity() {
                             onResetToDefaults = {
                                 viewModel.resetCategoriesToDefault()
                             },
+                            geminiApiKey = state.geminiApiKey,
+                            geminiKeyStatus = state.geminiKeyStatus,
+                            isAiCategorizing = state.isAiCategorizingApps,
+                            aiCategorizationStatus = state.aiCategorizationStatus,
+                            onSaveGeminiApiKey = { viewModel.setGeminiApiKey(it) },
+                            onRunAiCategorizeAll = { viewModel.runGeminiSmartCategorization(onlyUncategorized = false) },
+                            onRunAiCategorizeUncategorized = { viewModel.runGeminiSmartCategorization(onlyUncategorized = true) },
+                            onClearAiStatus = { viewModel.clearAiCategorizationStatus() },
                         ) { viewModel.setCategoryManagerSheetVisible(visible = false) }
                     }
                 }

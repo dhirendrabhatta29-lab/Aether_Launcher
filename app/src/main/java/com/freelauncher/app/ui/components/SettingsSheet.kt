@@ -229,6 +229,11 @@ fun SettingsSheet(
     onToggleTelemetryMetric: (String) -> Unit = {},
     autoLaunchSingleAllAppsMatch: Boolean = false,
     onAutoLaunchSingleAllAppsMatchToggled: (Boolean) -> Unit = {},
+    isAiCategorizingApps: Boolean = false,
+    aiCategorizationStatus: String? = null,
+    autoAiCategorizeNewApps: Boolean = false,
+    onRunGeminiSmartCategorization: (onlyUncategorized: Boolean) -> Unit = {},
+    onAutoAiCategorizeNewAppsToggled: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1491,7 +1496,7 @@ fun SettingsSheet(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("Gemini API Key (AI Greetings & Widgets)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Gemini API Key (Greetings, Widgets & Smart Categories)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                             when (geminiKeyStatus) {
                                                 "valid" -> Surface(
                                                     shape = CircleShape,
@@ -1546,6 +1551,38 @@ fun SettingsSheet(
                                             ) {
                                                 Text("Verify")
                                             }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onRunGeminiSmartCategorization(false)
+                                                },
+                                                enabled = !isAiCategorizingApps && geminiApiKey.isNotBlank(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                if (isAiCategorizingApps) {
+                                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("Organizing apps...")
+                                                } else {
+                                                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("✨ Smart Categorize Apps with Gemini")
+                                                }
+                                            }
+                                        }
+                                        if (!aiCategorizationStatus.isNullOrBlank()) {
+                                            Text(
+                                                text = aiCategorizationStatus,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
                                         }
                                     }
                                 }
@@ -2514,6 +2551,64 @@ fun SettingsSheet(
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
                                                 onEnableNiagaraAlphabetSliderToggled(it)
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Gemini AI Smart Categorization
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !isAiCategorizingApps) {
+                                                LauncherHaptics.playClick(context)
+                                                onRunGeminiSmartCategorization(false)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("✨ Gemini AI Smart Categorization", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                            val aiSub = when {
+                                                isAiCategorizingApps -> "Sorting installed apps with Gemini..."
+                                                !aiCategorizationStatus.isNullOrBlank() -> aiCategorizationStatus
+                                                geminiApiKey.isBlank() -> "Add Gemini API key in Home & AI settings to enable"
+                                                else -> "Automatically organize all apps into smart categories"
+                                            }
+                                            Text(aiSub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        if (isAiCategorizingApps) {
+                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Icon(Icons.Outlined.AutoAwesome, contentDescription = "Run AI Categorization", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Auto-Categorize Newly Installed Apps
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoAiCategorizeNewAppsToggled(!autoAiCategorizeNewApps)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Auto-Categorize New Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Automatically sort newly installed apps using Gemini API", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = autoAiCategorizeNewApps,
+                                            onCheckedChange = {
+                                                LauncherHaptics.playClick(context)
+                                                onAutoAiCategorizeNewAppsToggled(it)
                                             }
                                         )
                                     }

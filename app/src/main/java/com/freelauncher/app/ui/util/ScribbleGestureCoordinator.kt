@@ -22,11 +22,43 @@ enum class ScribbleBrushType(val id: String, val displayName: String, val descri
     GRAPHITE_PENCIL("graphite_pencil", "Apple Pencil Graphite", "Textured organic graphite stroke with pressure shading"),
     MONOLINE("monoline", "Monoline Technical", "Crisp uniform vector curve with streamlined stabilization"),
     MARKER_CHISEL("marker_chisel", "Chisel Marker", "Angled broad-edge stroke with directional thickness"),
-    WATERCOLOR_GLOW("watercolor_glow", "Neon / Liquid Ink", "Luminous multi-layered core with soft outer bloom");
+    WATERCOLOR_GLOW("watercolor_glow", "Neon / Liquid Ink", "Luminous multi-layered core with soft outer bloom"),
+    LASER_SABER("laser_saber", "Plasma Laser", "Electric plasma core with pulsing energy aura"),
+    RAINBOW_PRISM("rainbow_prism", "Chromatic Prism", "Iridescent spectrum gradient flowing along ink"),
+    STARDUST_TRAIL("stardust_trail", "Stardust Ribbon", "Luminous trail shedding twinkling micro-sparkles");
 
     companion object {
         fun fromId(id: String): ScribbleBrushType {
             return entries.find { it.id == id || it.name.equals(id, ignoreCase = true) } ?: FOUNTAIN_PEN
+        }
+    }
+}
+
+enum class ScribbleAnimationStyle(val id: String, val displayName: String, val description: String) {
+    COMET_SPARK("comet_spark", "Comet & Sparks", "Glowing fingertip orb with trailing spark particles"),
+    RIPPLE_DISSOLVE("ripple_dissolve", "Glass Ripple", "Expanding circular ripple pulse as ink resolves"),
+    ELECTRIC_PULSE("electric_pulse", "Energy Pulse", "Luminous wave traveling through the stroke while decoding"),
+    INK_BLOOM("ink_bloom", "Liquid Ink Bloom", "Soft organic ink-drop mist as strokes fade out"),
+    SMOOTH_FADE("smooth_fade", "Silky Fade", "Clean minimalist opacity dissolve"),
+    MINIMAL_SNAP("minimal_snap", "Instant Crisp", "Zero-delay snap disappear for minimal focus");
+
+    companion object {
+        fun fromId(id: String): ScribbleAnimationStyle {
+            return entries.find { it.id == id || it.name.equals(id, ignoreCase = true) } ?: COMET_SPARK
+        }
+    }
+}
+
+enum class ScribbleColorMode(val id: String, val displayName: String) {
+    THEME_PRIMARY("theme_primary", "Theme Accent"),
+    PURE_WHITE("pure_white", "Pure White"),
+    AURORA_GRADIENT("aurora_gradient", "Aurora Cyan-Violet"),
+    SOLAR_GOLD("solar_gold", "Solar Gold"),
+    MINT_CYBER("mint_cyber", "Cyber Mint");
+
+    companion object {
+        fun fromId(id: String): ScribbleColorMode {
+            return entries.find { it.id == id || it.name.equals(id, ignoreCase = true) } ?: THEME_PRIMARY
         }
     }
 }
@@ -39,7 +71,9 @@ data class ScribbleTunerConfig(
     val opacity: Float = 0.95f,
     val glowIntensity: Float = 0.35f,
     val fadeOutTail: Boolean = true,        // Comet-tail fade while drawing
-    val smartSwipeFilter: Boolean = true    // Suppress ugly accidental lines when just swiping
+    val smartSwipeFilter: Boolean = true,   // Suppress ugly accidental lines when just swiping
+    val animationStyle: ScribbleAnimationStyle = ScribbleAnimationStyle.COMET_SPARK,
+    val colorMode: ScribbleColorMode = ScribbleColorMode.THEME_PRIMARY
 )
 
 enum class GesturalAction {
@@ -170,24 +204,24 @@ object ScribbleGestureCoordinator {
 
         val straightnessRatio = if (pathLength > 0) totalDistance / pathLength else 0f
 
-        // System Swipe Determination (balanced so deliberate straight letters I/L/T/Z aren't lost):
-        val isLinearMovement = straightnessRatio > 0.84f && directionChanges == 0
-        val isHorizontalSwipeZone = smartSwipeFilter || start.x < (screenWidthPx * 0.38f) || start.x > (screenWidthPx * 0.62f)
-        val effectiveVelocityMin = if (smartSwipeFilter) 0.55f else 0.62f
+        // System Swipe Determination: strict linearity + long travel + high velocity so
+        // vertical/horizontal letter strokes (I, L, T, Z, H, E) are NEVER lost as swipes.
+        val effectiveSwipeDist = maxOf(swipeThresholdPx, screenWidthPx * 0.28f)
+        val isLinearMovement = straightnessRatio > 0.90f && directionChanges == 0
+        val effectiveVelocityMin = if (smartSwipeFilter) 0.72f else 0.78f
 
-        if (isLinearMovement) {
-            if (abs(deltaX) > abs(deltaY) * 1.35f) {
-                if (isHorizontalSwipeZone && totalDistance > swipeThresholdPx && velocity > effectiveVelocityMin) {
-                    if (deltaX < -swipeThresholdPx) return GesturalAction.SWIPE_LEFT
-                    if (deltaX > swipeThresholdPx) return GesturalAction.SWIPE_RIGHT
+        if (isLinearMovement && totalDistance > effectiveSwipeDist && velocity > effectiveVelocityMin) {
+            if (abs(deltaX) > abs(deltaY) * 1.45f) {
+                val isHorizontalSwipeZone = smartSwipeFilter || start.x < (screenWidthPx * 0.35f) || start.x > (screenWidthPx * 0.65f)
+                if (isHorizontalSwipeZone) {
+                    if (deltaX < 0f) return GesturalAction.SWIPE_LEFT
+                    if (deltaX > 0f) return GesturalAction.SWIPE_RIGHT
                 }
-            } else if (abs(deltaY) > abs(deltaX) * 1.35f) {
-                val upVelocityMin = if (smartSwipeFilter) 0.62f else 0.78f
-                if (deltaY < -swipeThresholdPx && velocity > upVelocityMin && (smartSwipeFilter || start.y > 400f)) {
+            } else if (abs(deltaY) > abs(deltaX) * 1.45f) {
+                if (deltaY < 0f && (smartSwipeFilter || start.y > 400f)) {
                     return GesturalAction.SWIPE_UP
                 }
-                val maxDownStartY = if (smartSwipeFilter) 900f else 300f
-                if (deltaY > swipeThresholdPx && start.y < maxDownStartY && velocity > upVelocityMin) {
+                if (deltaY > 0f && (start.y < screenWidthPx * 0.75f || deltaY > screenWidthPx * 0.34f)) {
                     return GesturalAction.SWIPE_DOWN
                 }
             }

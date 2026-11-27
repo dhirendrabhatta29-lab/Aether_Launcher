@@ -114,7 +114,9 @@ fun HomeScreen(
     onRefreshAiWidget: (String) -> Unit = {},
     onUpdateStickyNote: (String) -> Unit = {},
     onHomeMenuBlurChanged: (Boolean) -> Unit = {},
-    iconPackManager: IconPackManager? = null
+    iconPackManager: IconPackManager? = null,
+    scribbleRecognizer: ScribbleRecognizer? = null,
+    onSelectScribbleCandidate: (String) -> Unit = {}
 ) {
     BackHandler(enabled = true) {
         if (state.isClockEditMode) {
@@ -126,11 +128,14 @@ fun HomeScreen(
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    // On-Device ML Kit Scribble Recognizer Setup
-    val scribbleRecognizer = remember(context) { ScribbleRecognizer(context) }
-    DisposableEffect(scribbleRecognizer) {
-        onDispose { scribbleRecognizer.close() }
+    // Use shared ViewModel recognizer when supplied so page swipes never tear down ML Kit
+    val ownedRecognizer = remember(context, scribbleRecognizer) {
+        if (scribbleRecognizer == null) ScribbleRecognizer(context) else null
     }
+    DisposableEffect(ownedRecognizer) {
+        onDispose { ownedRecognizer?.close() }
+    }
+    val activeScribbleRecognizer = scribbleRecognizer ?: ownedRecognizer!!
 
     var lastScribbleTime by remember { mutableLongStateOf(0L) }
 
@@ -355,7 +360,7 @@ fun HomeScreen(
                             }
                             GesturalAction.HANDWRITING_STROKE -> {
                                 if (state.enableScribbleSearch) {
-                                    onScribbleStrokeCompleted(completedPoints, action, scribbleRecognizer)
+                                    onScribbleStrokeCompleted(completedPoints, action, activeScribbleRecognizer)
                                 } else {
                                     onClearScribble()
                                 }
@@ -1060,34 +1065,7 @@ fun HomeScreen(
             }
         }
 
-        // 5. Dedicated Home Screen Scribble Search Result Screen & Ink Canvas
-        if (!isEditMode && state.enableScribbleSearch) {
-            ScribbleSearchOverlay(
-                strokes = scribbleState.strokes,
-                currentStroke = scribbleState.currentStroke,
-                recognizedText = scribbleState.recognizedQuery,
-                matchingApps = scribbleState.matchingApps,
-                isRecognizing = scribbleState.isRecognizing,
-                onLaunchApp = { app ->
-                    onClearScribble()
-                    onLaunchApp(app)
-                },
-                onLongPressApp = { app ->
-                    onClearScribble()
-                    onLongPressApp(app)
-                },
-                onClearScribble = onClearScribble,
-                iconPackManager = iconPackManager,
-                appDrawerStyle = state.appDrawerStyle,
-                showMonograms = state.showMonograms,
-                iconDisplayMode = state.iconDisplayMode,
-                selectedIconPackPackage = state.selectedIconPackPackage,
-                minimalConfig = state.minimalIconPackConfig,
-                allAppsAlignment = state.allAppsAlignment,
-                sixAppsScale = state.sixAppsScale,
-                scribbleTunerConfig = state.scribbleTunerConfig
-            )
-        }
+        // 5. Telemetry, Sticky Note, Widgets & Finder Pill render underneath live scribble ink
 
         // Top-Left Vertically Stacked Live Telemetry Pills
         if (state.showTelemetryHomeWidget && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
@@ -1668,6 +1646,40 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+
+        // Dedicated Home Screen Scribble Search Overlay & Ink Canvas rendered above all widgets
+        if (!isEditMode && state.enableScribbleSearch) {
+            ScribbleSearchOverlay(
+                strokes = scribbleState.strokes,
+                currentStroke = scribbleState.currentStroke,
+                recognizedText = scribbleState.recognizedQuery,
+                matchingApps = scribbleState.matchingApps,
+                isRecognizing = scribbleState.isRecognizing,
+                onLaunchApp = { app ->
+                    onClearScribble()
+                    onLaunchApp(app)
+                },
+                onLongPressApp = { app ->
+                    onClearScribble()
+                    onLongPressApp(app)
+                },
+                onClearScribble = onClearScribble,
+                iconPackManager = iconPackManager,
+                appDrawerStyle = state.appDrawerStyle,
+                showMonograms = state.showMonograms,
+                iconDisplayMode = state.iconDisplayMode,
+                selectedIconPackPackage = state.selectedIconPackPackage,
+                minimalConfig = state.minimalIconPackConfig,
+                allAppsAlignment = state.allAppsAlignment,
+                sixAppsScale = state.sixAppsScale,
+                scribbleTunerConfig = state.scribbleTunerConfig,
+                candidateSuggestions = scribbleState.candidateSuggestions,
+                recognitionSource = scribbleState.lastRecognitionSource,
+                onSelectCandidate = onSelectScribbleCandidate,
+                onBackspaceScribble = onBackspaceScribble,
+                onOpenInFinder = onOpenSearchWithQuery
+            )
         }
 
         // 6. Floating Minimalist Music Player Overlay

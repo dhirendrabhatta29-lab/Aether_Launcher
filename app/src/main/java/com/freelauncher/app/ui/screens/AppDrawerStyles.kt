@@ -20,12 +20,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -255,9 +258,13 @@ fun IosAppLibraryDrawer(
     onSearchQueryChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
     iconPackManager: IconPackManager?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenCategoryManager: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val colCount = if (isLandscape) 3 else 2
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -345,45 +352,69 @@ fun IosAppLibraryDrawer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 10.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (state.searchQuery.isNotBlank()) state.searchQuery.lowercase(Locale.ROOT) else "app library",
-                        style = MaterialTheme.typography.displaySmall.copy(
+                        style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Light,
-                            letterSpacing = (-0.5).sp,
-                            fontSize = 30.sp
+                            letterSpacing = (-0.4).sp,
+                            fontSize = 24.sp
                         ),
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (state.searchQuery.isNotBlank()) "${matchingApps.size} apps found" else "${folderGroups.size} categories • ${state.installedApps.size} apps",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = if (state.searchQuery.isNotBlank()) "${matchingApps.size} apps found" else "${folderGroups.size} folders • ${state.installedApps.size} apps",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
                     )
                 }
 
-                Surface(
-                    onClick = {
-                        LauncherHaptics.playClick(context)
-                        onOpenSettings()
-                    },
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.12f),
-                    border = androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Surface(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onOpenCategoryManager()
+                        },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        border = androidx.compose.foundation.BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f))
                     ) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(16.dp))
-                        Text("Settings", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onBackground)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI Sort Categories", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                            Text("AI Sort", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onOpenSettings()
+                        },
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(14.dp))
+                            Text("Settings", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground)
+                        }
                     }
                 }
             }
@@ -433,197 +464,42 @@ fun IosAppLibraryDrawer(
                     }
                 }
             } else {
-                val rows = remember(folderGroups) { folderGroups.chunked(2) }
+                val rows = remember(folderGroups, colCount) { folderGroups.chunked(colCount) }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(rows, key = { r -> r.joinToString("_") { it.first } }) { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             pair.forEach { (catTitle, catApps) ->
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    LiquidGlassCard(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(1f),
-                                        cornerRadius = 26.dp,
-                                        forceGlass = true
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(14.dp),
-                                            verticalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                listOf(0, 1).forEach { idx ->
-                                                    val app = catApps.getOrNull(idx)
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(52.dp)
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .then(
-                                                                if (app != null) Modifier.combinedClickable(
-                                                                    onClick = { onLaunchApp(app) },
-                                                                    onLongClick = {
-                                                                        LauncherHaptics.playLongPress(context)
-                                                                        onLongPressApp(app)
-                                                                    }
-                                                                ) else Modifier
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        if (app != null) {
-                                                            AppIcon(
-                                                                app = app,
-                                                                mode = gridIconMode,
-                                                                iconPackPackage = state.selectedIconPackPackage,
-                                                                iconPackManager = effectiveIconPackManager,
-                                                                minimalConfig = state.minimalIconPackConfig,
-                                                                size = 46.dp
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                val app2 = catApps.getOrNull(2)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(52.dp)
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .then(
-                                                            if (app2 != null) Modifier.combinedClickable(
-                                                                onClick = { onLaunchApp(app2) },
-                                                                onLongClick = {
-                                                                    LauncherHaptics.playLongPress(context)
-                                                                    onLongPressApp(app2)
-                                                                }
-                                                            ) else Modifier
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    if (app2 != null) {
-                                                        AppIcon(
-                                                            app = app2,
-                                                            mode = gridIconMode,
-                                                            iconPackPackage = state.selectedIconPackPackage,
-                                                            iconPackManager = effectiveIconPackManager,
-                                                            minimalConfig = state.minimalIconPackConfig,
-                                                            size = 46.dp
-                                                        )
-                                                    }
-                                                }
-
-                                                // 4th quadrant: either 4th app directly or 2x2 mini-cluster opening folder sheet
-                                                if (catApps.size <= 4) {
-                                                    val app3 = catApps.getOrNull(3)
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(52.dp)
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .then(
-                                                                if (app3 != null) Modifier.combinedClickable(
-                                                                    onClick = { onLaunchApp(app3) },
-                                                                    onLongClick = {
-                                                                        LauncherHaptics.playLongPress(context)
-                                                                        onLongPressApp(app3)
-                                                                    }
-                                                                ) else Modifier
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        if (app3 != null) {
-                                                            AppIcon(
-                                                                app = app3,
-                                                                mode = gridIconMode,
-                                                                iconPackPackage = state.selectedIconPackPackage,
-                                                                iconPackManager = effectiveIconPackManager,
-                                                                minimalConfig = state.minimalIconPackConfig,
-                                                                size = 46.dp
-                                                            )
-                                                        }
-                                                    }
-                                                } else {
-                                                    val miniApps = catApps.drop(3).take(4)
-                                                    Column(
-                                                        modifier = Modifier
-                                                            .size(52.dp)
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .background(Color.White.copy(alpha = 0.08f))
-                                                            .clickable {
-                                                                LauncherHaptics.playClick(context)
-                                                                expandedFolderTitle = catTitle
-                                                                expandedFolderApps = catApps
-                                                            }
-                                                            .padding(5.dp),
-                                                        verticalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.SpaceBetween
-                                                        ) {
-                                                            listOf(0, 1).forEach { mIdx ->
-                                                                miniApps.getOrNull(mIdx)?.let { mApp ->
-                                                                    AppIcon(
-                                                                        app = mApp,
-                                                                        mode = gridIconMode,
-                                                                        iconPackPackage = state.selectedIconPackPackage,
-                                                                        iconPackManager = effectiveIconPackManager,
-                                                                        minimalConfig = state.minimalIconPackConfig,
-                                                                        size = 18.dp
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.SpaceBetween
-                                                        ) {
-                                                            listOf(2, 3).forEach { mIdx ->
-                                                                miniApps.getOrNull(mIdx)?.let { mApp ->
-                                                                    AppIcon(
-                                                                        app = mApp,
-                                                                        mode = gridIconMode,
-                                                                        iconPackPackage = state.selectedIconPackPackage,
-                                                                        iconPackManager = effectiveIconPackManager,
-                                                                        minimalConfig = state.minimalIconPackConfig,
-                                                                        size = 18.dp
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        text = catTitle,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                key(catTitle) {
+                                    CompactSwipeableCategoryFolder(
+                                        catTitle = catTitle,
+                                        catApps = catApps,
+                                        gridIconMode = gridIconMode,
+                                        selectedIconPackPackage = state.selectedIconPackPackage,
+                                        iconPackManager = effectiveIconPackManager,
+                                        minimalConfig = state.minimalIconPackConfig,
+                                        onLaunchApp = onLaunchApp,
+                                        onLongPressApp = onLongPressApp,
+                                        onOpenExpandedFolder = {
+                                            LauncherHaptics.playClick(context)
+                                            expandedFolderTitle = catTitle
+                                            expandedFolderApps = catApps
+                                        },
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
+                            if (pair.size < colCount) {
+                                repeat(colCount - pair.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -720,6 +596,149 @@ fun IosAppLibraryDrawer(
                 }
             }
         }
+    }
+}
+
+/**
+ * Compact Samsung Large Folder-style horizontal swipeable folder card inside [IosAppLibraryDrawer].
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CompactSwipeableCategoryFolder(
+    catTitle: String,
+    catApps: List<AppItem>,
+    gridIconMode: IconDisplayMode,
+    selectedIconPackPackage: String,
+    iconPackManager: IconPackManager,
+    minimalConfig: com.freelauncher.app.data.models.MinimalIconPackConfig,
+    onLaunchApp: (AppItem) -> Unit,
+    onLongPressApp: (AppItem) -> Unit,
+    onOpenExpandedFolder: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val pages = remember(catApps) { catApps.chunked(6) }
+    val folderPagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
+    var isFirstSettle by remember { mutableStateOf(true) }
+
+    LaunchedEffect(folderPagerState.settledPage) {
+        if (isFirstSettle) {
+            isFirstSettle = false
+        } else {
+            LauncherHaptics.playClick(context)
+        }
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        LiquidGlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(126.dp),
+            cornerRadius = 20.dp,
+            forceGlass = true
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HorizontalPager(
+                    state = folderPagerState,
+                    userScrollEnabled = pages.size > 1,
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) { pageIdx ->
+                    val pageApps = pages.getOrNull(pageIdx).orEmpty()
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        for (rowIndex in 0..1) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                for (colIndex in 0..2) {
+                                    val app = pageApps.getOrNull(rowIndex * 3 + colIndex)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .then(
+                                                if (app != null) Modifier.combinedClickable(
+                                                    onClick = { onLaunchApp(app) },
+                                                    onLongClick = {
+                                                        LauncherHaptics.playLongPress(context)
+                                                        onLongPressApp(app)
+                                                    }
+                                                ) else Modifier
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (app != null) {
+                                            AppIcon(
+                                                app = app,
+                                                mode = gridIconMode,
+                                                iconPackPackage = selectedIconPackPackage,
+                                                iconPackManager = iconPackManager,
+                                                minimalConfig = minimalConfig,
+                                                size = 36.dp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (pages.size > 1) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(pages.size.coerceAtMost(8)) { idx ->
+                            val isActive = folderPagerState.currentPage == idx
+                            Box(
+                                modifier = Modifier
+                                    .width(if (isActive) 12.dp else 4.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isActive) MaterialTheme.colorScheme.primary
+                                        else Color.White.copy(alpha = 0.35f)
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = "$catTitle · ${catApps.size}",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp
+            ),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onOpenExpandedFolder)
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }
 

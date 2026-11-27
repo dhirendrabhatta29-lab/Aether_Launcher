@@ -1,5 +1,7 @@
 package com.freelauncher.app.data.service
 
+import com.freelauncher.app.data.models.AppCategoryInfo
+import com.freelauncher.app.data.models.AppItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -8,6 +10,13 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
+import java.util.Locale
+
+data class AiCategorizationResult(
+    val assignments: Map<String, String>,
+    val categorizedCount: Int,
+    val errorMessage: String? = null
+)
 
 data class AiWidgetSpec(
     val id: String,
@@ -183,6 +192,115 @@ object GeminiService {
             items = emptyList(),
             footer = "Aether AI Widget"
         )
+    }
+
+    /**
+     * Uses Gemini to classify installed apps into the user's configured categories in batches of 70.
+     */
+    suspend fun categorizeAppsWithGemini(
+        apiKey: String,
+        apps: List<AppItem>,
+        categories: List<AppCategoryInfo>
+    ): AiCategorizationResult = withContext(Dispatchers.IO) {
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isBlank()) {
+            return@withContext AiCategorizationResult(emptyMap(), 0, "Gemini API key is empty.")
+        }
+        if (apps.isEmpty()) {
+            return@withContext AiCategorizationResult(emptyMap(), 0, "No apps available to categorize.")
+        }
+        if (categories.isEmpty()) {
+            return@withContext AiCategorizationResult(emptyMap(), 0, "No categories available.")
+        }
+
+        val activeCategories = categories.filter { !it.isHidden }.ifEmpty { categories }
+        val categoryListing = activeCategories.joinToString("\n") { "- ${it.id} (${it.title})" }
+        val merged = linkedMapOf<String, String>()
+        var lastError: String? = null
+
+        val batches = apps.chunked(70)
+        for (batch in batches) {
+            val appListing = batch.joinToString("\n") { "${it.packageName}|${it.label}" }
+            val prompt = """
+                You are an Android app organization engine. Assign every Android app below to the single best category ID from the allowed list.
+                Recognize regional/South Asian/Nepali apps accurately (e.g. eSewa/Khalti/IME Pay/ConnectIPS/banking -> FINANCE, Pathao/inDrive/Maps -> TRAVEL, Daraz/SastoDeal -> SHOPPING, Hamro Patro -> UTILITIES or NEWS, games -> GAMES).
+
+                Allowed Categories (use the exact ID before the parenthesis):
+                $categoryListing
+
+                Apps (format: packageName|App Label):
+                $appListing
+
+                Respond ONLY with a single raw valid JSON object mapping each packageName string to its exact category ID string, with NO markdown fences and NO extra text:
+                {"com.example.app":"TOOLS"}
+            """.trimIndent()
+
+            val raw = callGeminiText(trimmedKey, prompt)
+            if (raw.isNullOrBlank()) {
+                lastError = "No response from Gemini API. Check your internet connection."
+                continue
+            }
+            if (raw.startsWith("AI Error:")) {
+                lastError = raw
+                continue
+            }
+
+            val parsed = parseCategorizationJson(raw, categories)
+            if (parsed.isEmpty()) {
+                lastError = "Gemini returned an unexpected format."
+            } else {
+                merged.putAll(parsed)
+            }
+        }
+
+        AiCategorizationResult(
+            assignments = merged,
+            categorizedCount = merged.size,
+            errorMessage = if (merged.isEmpty()) (lastError ?: "Could not categorize apps.") else null
+        )
+    }
+
+    /**
+     * Parses a raw JSON (or fenced JSON) response from Gemini mapping packageName -> category ID or title.
+     * Uses pure Kotlin string scanning so it works reliably on both Android runtime and pure JVM unit tests.
+     */
+    fun parseCategorizationJson(raw: String, categories: List<AppCategoryInfo>): Map<String, String> {
+        if (raw.isBlank() || categories.isEmpty()) return emptyMap()
+        val idLookup = mutableMapOf<String, String>()
+        categories.forEach { cat ->
+            idLookup[cat.id.lowercase(Locale.ROOT)] = cat.id
+            idLookup[cat.title.lowercase(Locale.ROOT)] = cat.id
+        }
+
+        val cleaned = raw
+            .replace(Regex("```json\\s*", RegexOption.IGNORE_CASE), "")
+            .replace("```", "")
+            .trim()
+        val startIdx = cleaned.indexOf('{')
+        val endIdx = cleaned.lastIndexOf('}')
+        if (startIdx == -1 || endIdx <= startIdx) return emptyMap()
+        val jsonSlice = cleaned.substring(startIdx, endIdx + 1)
+
+        val pairRegex = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+        val result = linkedMapOf<String, String>()
+        for (match in pairRegex.findAll(jsonSlice)) {
+            val pkg = match.groupValues[1]
+                .replace("\\\"", "\"")
+                .replace("\\/", "/")
+                .replace("\\\\", "\\")
+                .trim()
+            val rawCat = match.groupValues[2]
+                .replace("\\\"", "\"")
+                .replace("\\/", "/")
+                .replace("\\\\", "\\")
+                .trim()
+            if (pkg.isBlank() || rawCat.isBlank()) continue
+            val resolvedId = idLookup[rawCat.lowercase(Locale.ROOT)]
+            if (resolvedId != null) {
+                result[pkg] = resolvedId
+            }
+        }
+        return result
     }
 
     private fun callGeminiText(apiKey: String, prompt: String): String? {

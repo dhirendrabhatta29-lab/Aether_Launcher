@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.*
@@ -57,6 +58,14 @@ fun CategoryManagerSheet(
     onMoveCategoryUp: (categoryId: String) -> Unit,
     onMoveCategoryDown: (categoryId: String) -> Unit,
     onResetToDefaults: () -> Unit,
+    geminiApiKey: String = "",
+    geminiKeyStatus: String = "idle",
+    isAiCategorizing: Boolean = false,
+    aiCategorizationStatus: String? = null,
+    onSaveGeminiApiKey: (String) -> Unit = {},
+    onRunAiCategorizeAll: () -> Unit = {},
+    onRunAiCategorizeUncategorized: () -> Unit = {},
+    onClearAiStatus: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -156,6 +165,166 @@ fun CategoryManagerSheet(
             }
 
             // Create New Category Section
+            item(key = "gemini_ai_smart_categorize") {
+                var keyInput by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(
+                            0.9.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            RoundedCornerShape(18.dp)
+                        ),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "GEMINI AI SMART CATEGORIZATION",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = if (geminiApiKey.isNotBlank()) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                else MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = when {
+                                        geminiKeyStatus == "valid" -> "Gemini Ready"
+                                        geminiApiKey.isNotBlank() -> "Key Saved"
+                                        else -> "API Key Needed"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                    color = if (geminiApiKey.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Automatically sort all ${installedApps.size} installed apps (including regional finance, transit & utility apps) into your categories.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (geminiApiKey.isBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = keyInput,
+                                    onValueChange = { keyInput = it },
+                                    placeholder = { Text("Paste Gemini API key...") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilledTonalButton(
+                                    onClick = { onSaveGeminiApiKey(keyInput) },
+                                    enabled = keyInput.isNotBlank(),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Save & Verify")
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    onRunAiCategorizeAll()
+                                },
+                                enabled = !isAiCategorizing && geminiApiKey.isNotBlank(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Smart Sort All", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    onRunAiCategorizeUncategorized()
+                                },
+                                enabled = !isAiCategorizing && geminiApiKey.isNotBlank(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Uncategorized Only", maxLines = 1)
+                            }
+                        }
+
+                        if (isAiCategorizing) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    text = "Gemini is organizing your apps...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        if (!aiCategorizationStatus.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = aiCategorizationStatus,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = onClearAiStatus,
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "create_category_section") {
                 Surface(
                     modifier = Modifier

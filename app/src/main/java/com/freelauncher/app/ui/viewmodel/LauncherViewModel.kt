@@ -216,7 +216,11 @@ data class LauncherUiState(
     val isGeneratingAiWidget: Boolean = false,
     val lockedAppPackages: Set<String> = emptySet(),
     val appPendingUnlock: AppItem? = null,
-    val mindfulPauseDurationSec: Int = 5
+    val mindfulPauseDurationSec: Int = 5,
+    val scribbleModelStatus: String = "downloading",
+    val isAiCategorizingApps: Boolean = false,
+    val aiCategorizationStatus: String? = null,
+    val autoAiCategorizeNewApps: Boolean = false
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -237,6 +241,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var failedPinAttempts = 0
     private var metroMigrationTriggered = false
     private var v710MigrationTriggered = false
+    private val autoAiCheckedPackages = mutableSetOf<String>()
 
     private val _currentTime = MutableStateFlow(Date())
     val currentTime: StateFlow<Date> = _currentTime.asStateFlow()
@@ -244,16 +249,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val weatherService = WeatherService(application)
     val iconPackManager = IconPackManager(application)
     val mediaSessionManager = NomaMediaSessionManager(application)
+    val scribbleRecognizer = com.freelauncher.app.data.service.ScribbleRecognizer(application)
 
     init {
         startTimeTicker()
         observeMediaSession()
+        observeScribbleModelStatus()
         loadSettings()
         observeDatabase()
         refreshApps()
         syncFeeds()
         refreshDigitalWellbeingStats()
         startBatteryAndWeatherMonitoring()
+    }
+
+    private fun observeScribbleModelStatus() {
+        viewModelScope.launch {
+            scribbleRecognizer.modelStatus.collect { status ->
+                _uiState.update { it.copy(scribbleModelStatus = status) }
+            }
+        }
     }
 
     private fun observeMediaSession() {
@@ -341,6 +356,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val scribbleGlow = settingsMap["scribble_glow"]?.toFloatOrNull() ?: 0.35f
                 val scribbleFadeTail = settingsMap["scribble_fade_tail"] != "false"
                 val scribbleSmartFilter = settingsMap["scribble_smart_swipe_filter"] != "false"
+                val scribbleAnimStyle = com.freelauncher.app.ui.util.ScribbleAnimationStyle.fromId(
+                    settingsMap["scribble_anim_style"] ?: "comet_spark"
+                )
+                val scribbleColorMode = com.freelauncher.app.ui.util.ScribbleColorMode.fromId(
+                    settingsMap["scribble_color_mode"] ?: "theme_primary"
+                )
                 val scribbleTunerConfig = ScribbleTunerConfig(
                     brushType = scribbleBrush,
                     baseSizeDp = scribbleSize,
@@ -348,7 +369,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     taperStrength = scribbleTaper,
                     glowIntensity = scribbleGlow,
                     fadeOutTail = scribbleFadeTail,
-                    smartSwipeFilter = scribbleSmartFilter
+                    smartSwipeFilter = scribbleSmartFilter,
+                    animationStyle = scribbleAnimStyle,
+                    colorMode = scribbleColorMode
                 )
                 val launcherPages = repository.getLauncherPages()
                 val boundWidgets = repository.getBoundWidgets()
@@ -502,6 +525,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val geminiApiKey = settingsMap["gemini_api_key"] ?: ""
                 val cachedGeminiGreeting = settingsMap["cached_gemini_greeting"] ?: ""
                 val aiWidgets = com.freelauncher.app.data.service.GeminiService.deserializeWidgets(settingsMap["ai_widgets_json"])
+                val autoAiCategorizeNewApps = settingsMap["auto_ai_categorize_new_apps"] == "true"
 
                 _uiState.update { state ->
                     state.copy(
@@ -607,7 +631,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         cachedGeminiGreeting = cachedGeminiGreeting,
                         aiWidgets = aiWidgets,
                         lockedAppPackages = lockedAppPackages,
-                        mindfulPauseDurationSec = mindfulPauseDurationSec
+                        mindfulPauseDurationSec = mindfulPauseDurationSec,
+                        autoAiCategorizeNewApps = autoAiCategorizeNewApps
                     )
                 }
             }
@@ -800,6 +825,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     categories = processed.userCategories,
                     categorizedApps = processed.categorizedApps,
                 )
+            }
+
+            // Optionally auto-categorize newly discovered uncategorized apps with Gemini
+            val currentState = _uiState.value
+            if (forceRefresh &&
+                currentState.autoAiCategorizeNewApps &&
+                currentState.geminiApiKey.isNotBlank() &&
+                !currentState.isAiCategorizingApps
+            ) {
+                val overrides = repository.getAppCategoryOverrides()
+                val candidatesForAi = processed.updatedApps.filter { app ->
+                    app.packageName !in overrides &&
+                        app.packageName !in autoAiCheckedPackages &&
+                        (app.categoryId == "TOOLS" || app.categoryId.isBlank())
+                }
+                if (candidatesForAi.isNotEmpty()) {
+                    candidatesForAi.forEach { autoAiCheckedPackages.add(it.packageName) }
+                    val res = com.freelauncher.app.data.service.GeminiService.categorizeAppsWithGemini(
+                        apiKey = currentState.geminiApiKey,
+                        apps = candidatesForAi,
+                        categories = processed.userCategories
+                    )
+                    if (res.assignments.isNotEmpty()) {
+                        val merged = overrides.toMutableMap().apply { putAll(res.assignments) }
+                        repository.saveAppCategoryOverrides(merged)
+                        refreshApps(forceRefresh = false)
+                    }
+                }
             }
         }
     }
@@ -1937,7 +1990,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onScribbleStrokeCompleted(
         points: List<com.freelauncher.app.ui.util.ScribblePoint>,
         action: com.freelauncher.app.ui.util.GesturalAction,
-        recognizer: com.freelauncher.app.data.service.ScribbleRecognizer
+        recognizer: com.freelauncher.app.data.service.ScribbleRecognizer = scribbleRecognizer
     ) {
         _scribbleSearchState.update { it.copy(currentStroke = null) }
 
@@ -1963,21 +2016,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     delay(_uiState.value.scribbleSpeedMs.milliseconds)
                     val dm = getApplication<Application>().resources.displayMetrics
                     val curExistingQuery = _scribbleSearchState.value.recognizedQuery
-                    val candidates = recognizer.recognizeStrokes(
+                    val activeRec = this@LauncherViewModel.scribbleRecognizer
+                    val output = activeRec.recognizeStrokesDetailed(
                         strokes = updatedStrokes,
                         preContext = curExistingQuery,
                         writingAreaWidth = dm.widthPixels.toFloat(),
-                        writingAreaHeight = dm.heightPixels.toFloat() * (1f - _uiState.value.scribbleZoneTopRatio)
+                        writingAreaHeight = dm.heightPixels.toFloat()
                     )
                     if (_scribbleSearchState.value.requestId == nextRequestId) {
                         _scribbleSearchState.update { it.copy(isRecognizing = false) }
-                        if (candidates.isNotEmpty()) {
-                            val resolvedCandidate = com.freelauncher.app.data.service.ScribbleRecognizer.resolveCandidate(
-                                candidates = candidates,
+                        if (output.candidates.isNotEmpty()) {
+                            val topCandidates = com.freelauncher.app.data.service.ScribbleRecognizer.resolveCandidates(
+                                candidates = output.candidates,
                                 isMultiStroke = updatedStrokes.size > 1,
                                 installedApps = _uiState.value.installedApps,
-                                existingQuery = curExistingQuery
+                                existingQuery = curExistingQuery,
+                                limit = 5
                             )
+                            val resolvedCandidate = topCandidates.firstOrNull().orEmpty()
                             if (resolvedCandidate.isNotBlank()) {
                                 com.freelauncher.app.ui.util.LauncherHaptics.playScribbleConfirm(getApplication())
                                 val currQuery = _scribbleSearchState.value.recognizedQuery
@@ -1992,6 +2048,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                                 } else {
                                     resolvedCandidate
                                 }
+                                _scribbleSearchState.update {
+                                    it.copy(
+                                        candidateSuggestions = topCandidates,
+                                        lastRecognitionSource = output.source
+                                    )
+                                }
                                 updateScribbleQuery(nextQuery)
                             } else {
                                 _scribbleSearchState.update { it.copy(strokes = emptyList(), currentStroke = null) }
@@ -2004,6 +2066,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             else -> { /* Tap or linear navigation swipe */ }
         }
+    }
+
+    fun replaceLastScribbleCandidate(candidate: String) {
+        val clean = candidate.trim()
+        if (clean.isBlank()) return
+        val curr = _scribbleSearchState.value.recognizedQuery
+        val next = if (curr.length <= 1 || clean.length > 1) {
+            clean
+        } else {
+            curr.dropLast(1) + clean
+        }
+        val preserved = _scribbleSearchState.value.candidateSuggestions
+        val source = _scribbleSearchState.value.lastRecognitionSource
+        updateScribbleQuery(next)
+        _scribbleSearchState.update {
+            it.copy(candidateSuggestions = preserved, lastRecognitionSource = source)
+        }
+    }
+
+    fun retryScribbleModelDownload() {
+        scribbleRecognizer.retryModelDownload()
     }
 
     fun onBackspaceScribble() {
@@ -2235,6 +2318,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             repository.updateSetting("scribble_glow", config.glowIntensity.toString())
             repository.updateSetting("scribble_fade_tail", config.fadeOutTail.toString())
             repository.updateSetting("scribble_smart_swipe_filter", config.smartSwipeFilter.toString())
+            repository.updateSetting("scribble_anim_style", config.animationStyle.id)
+            repository.updateSetting("scribble_color_mode", config.colorMode.id)
         }
     }
 
@@ -2975,8 +3060,80 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repository.updateSetting("auto_launch_single_all_apps_match", enabled.toString()) }
     }
 
+    fun setAutoAiCategorizeNewApps(enabled: Boolean) {
+        _uiState.update { it.copy(autoAiCategorizeNewApps = enabled) }
+        viewModelScope.launch { repository.updateSetting("auto_ai_categorize_new_apps", enabled.toString()) }
+    }
+
+    fun clearAiCategorizationStatus() {
+        _uiState.update { it.copy(aiCategorizationStatus = null) }
+    }
+
+    fun runGeminiSmartCategorization(onlyUncategorized: Boolean = false) {
+        val currentState = _uiState.value
+        val key = currentState.geminiApiKey.trim()
+        if (key.isBlank()) {
+            _uiState.update {
+                it.copy(aiCategorizationStatus = "Add your Gemini API key first to use AI Smart Categorization")
+            }
+            return
+        }
+        if (currentState.isAiCategorizingApps) return
+
+        _uiState.update { it.copy(isAiCategorizingApps = true, aiCategorizationStatus = null) }
+        viewModelScope.launch {
+            val existingOverrides = repository.getAppCategoryOverrides()
+            val allApps = currentState.installedApps
+            val targetApps = if (onlyUncategorized) {
+                allApps.filter { app ->
+                    app.packageName !in existingOverrides &&
+                        (app.categoryId == "TOOLS" || app.categoryId.isBlank())
+                }
+            } else {
+                allApps
+            }
+
+            if (targetApps.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        isAiCategorizingApps = false,
+                        aiCategorizationStatus = "All apps are already categorized"
+                    )
+                }
+                return@launch
+            }
+
+            val result = com.freelauncher.app.data.service.GeminiService.categorizeAppsWithGemini(
+                apiKey = key,
+                apps = targetApps,
+                categories = currentState.categories
+            )
+
+            if (result.assignments.isNotEmpty()) {
+                val merged = existingOverrides.toMutableMap().apply { putAll(result.assignments) }
+                repository.saveAppCategoryOverrides(merged)
+                refreshApps(forceRefresh = false)
+                _uiState.update {
+                    it.copy(
+                        isAiCategorizingApps = false,
+                        geminiKeyStatus = "valid",
+                        aiCategorizationStatus = "Smart sorted ${result.categorizedCount} apps with Gemini AI"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isAiCategorizingApps = false,
+                        aiCategorizationStatus = result.errorMessage ?: "Could not categorize apps. Check API key & internet."
+                    )
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        scribbleRecognizer.close()
         mediaSessionManager.release()
         weatherJob?.cancel()
         lockoutJob?.cancel()

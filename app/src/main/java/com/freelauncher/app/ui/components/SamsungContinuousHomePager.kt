@@ -28,6 +28,7 @@ import com.freelauncher.app.ui.viewmodel.LauncherUiState
 import java.util.Date
 import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
  * Samsung OneUI-style continuous horizontal canvas where Home and side pages form
@@ -99,7 +100,9 @@ fun SamsungContinuousHomePager(
     onAddNote: (String) -> Unit,
     onOpenPageManager: () -> Unit,
     iconPackManager: IconPackManager?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scribbleRecognizer: ScribbleRecognizer? = null,
+    onSelectScribbleCandidate: (String) -> Unit = {}
 ) {
     val ringSlots = remember(state.leftPage, state.rightPage) {
         buildList {
@@ -163,6 +166,7 @@ fun SamsungContinuousHomePager(
             state = pagerState,
             snapAnimationSpec = snapSpec
         )
+        val pagerScope = rememberCoroutineScope()
 
         var lastReportedScreen by remember { mutableStateOf(state.currentScreen) }
 
@@ -212,6 +216,7 @@ fun SamsungContinuousHomePager(
             state = pagerState,
             flingBehavior = flingBehavior,
             beyondViewportPageCount = 1,
+            userScrollEnabled = !scribbleState.isActive && !scribbleState.isDrawing,
             modifier = modifier.fillMaxSize()
         ) { page ->
             val slotKey = ringSlots[Math.floorMod(page, slotCount)]
@@ -276,8 +281,18 @@ fun SamsungContinuousHomePager(
                         onSkipNext = onSkipNext,
                         onSkipPrevious = onSkipPrevious,
                         onDismissMusicPlayer = onDismissMusicPlayer,
-                        onSwipeLeftPage = {},
-                        onSwipeRightPage = {},
+                        onSwipeLeftPage = {
+                            pagerScope.launch {
+                                val next = (pagerState.currentPage + 1).coerceAtMost(totalPageCount - 1)
+                                pagerState.animateScrollToPage(next, animationSpec = snapSpec)
+                            }
+                        },
+                        onSwipeRightPage = {
+                            pagerScope.launch {
+                                val prev = (pagerState.currentPage - 1).coerceAtLeast(0)
+                                pagerState.animateScrollToPage(prev, animationSpec = snapSpec)
+                            }
+                        },
                         onSwipeTopPage = onSwipeTopPage,
                         onSwipeBottomPage = onSwipeBottomPage,
                         disableHorizontalSwipe = true,
@@ -293,7 +308,9 @@ fun SamsungContinuousHomePager(
                         onRefreshAiWidget = onRefreshAiWidget,
                         onUpdateStickyNote = onUpdateStickyNote,
                         onHomeMenuBlurChanged = onHomeMenuBlurChanged,
-                        iconPackManager = iconPackManager
+                        iconPackManager = iconPackManager,
+                        scribbleRecognizer = scribbleRecognizer,
+                        onSelectScribbleCandidate = onSelectScribbleCandidate
                     )
                 }
                 LauncherScreen.WIDGETS -> {

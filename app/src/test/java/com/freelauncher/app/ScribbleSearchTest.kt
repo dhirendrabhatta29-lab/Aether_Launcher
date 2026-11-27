@@ -196,4 +196,110 @@ class ScribbleSearchTest {
         val ans = com.freelauncher.app.data.service.UniversalSearchManager.evaluateMathExpression("12 * 8 + 4")
         assertEquals("100", ans)
     }
+
+    @Test
+    fun testOfflineLetterRecognizer_RecognizesCommonLetters() {
+        fun makeStroke(vararg coords: Pair<Float, Float>): ScribbleStroke {
+            return ScribbleStroke(
+                coords.mapIndexed { idx, (nx, ny) ->
+                    ScribblePoint(x = 120f + nx * 300f, y = 200f + ny * 300f, timestamp = 1000L + idx * 25L)
+                }
+            )
+        }
+
+        val cStrokes = listOf(makeStroke(0.84f to 0.22f, 0.55f to 0.08f, 0.22f to 0.24f, 0.14f to 0.52f, 0.24f to 0.80f, 0.56f to 0.92f, 0.84f to 0.78f))
+        assertEquals("C", com.freelauncher.app.data.service.OfflineLetterRecognizer.recognize(cStrokes).firstOrNull())
+
+        val oStrokes = listOf(makeStroke(0.5f to 0.08f, 0.16f to 0.26f, 0.14f to 0.68f, 0.5f to 0.92f, 0.86f to 0.68f, 0.84f to 0.26f, 0.5f to 0.08f))
+        assertEquals("O", com.freelauncher.app.data.service.OfflineLetterRecognizer.recognize(oStrokes).firstOrNull())
+
+        val lStrokes = listOf(makeStroke(0.22f to 0.08f, 0.22f to 0.9f, 0.84f to 0.9f))
+        assertEquals("L", com.freelauncher.app.data.service.OfflineLetterRecognizer.recognize(lStrokes).firstOrNull())
+
+        val vStrokes = listOf(makeStroke(0.14f to 0.12f, 0.5f to 0.9f, 0.86f to 0.12f))
+        assertEquals("V", com.freelauncher.app.data.service.OfflineLetterRecognizer.recognize(vStrokes).firstOrNull())
+
+        val zStrokes = listOf(makeStroke(0.14f to 0.14f, 0.86f to 0.14f, 0.14f to 0.86f, 0.86f to 0.86f))
+        assertEquals("Z", com.freelauncher.app.data.service.OfflineLetterRecognizer.recognize(zStrokes).firstOrNull())
+
+        val tStrokes = listOf(
+            makeStroke(0.12f to 0.12f, 0.88f to 0.12f),
+            makeStroke(0.5f to 0.12f, 0.5f to 0.92f)
+        )
+        assertEquals("T", com.freelauncher.app.data.service.OfflineLetterRecognizer.recognize(tStrokes).firstOrNull())
+
+        val xStrokes = listOf(
+            makeStroke(0.16f to 0.14f, 0.84f to 0.86f),
+            makeStroke(0.84f to 0.14f, 0.16f to 0.86f)
+        )
+        assertEquals("X", com.freelauncher.app.data.service.OfflineLetterRecognizer.recognize(xStrokes).firstOrNull())
+    }
+
+    @Test
+    fun testResolveCandidates_PrioritizesInstalledAppsAndAlternatives() {
+        val ranked = com.freelauncher.app.data.service.ScribbleRecognizer.resolveCandidates(
+            candidates = listOf("5", "8", "c", "Q"),
+            isMultiStroke = false,
+            installedApps = sampleApps,
+            limit = 4
+        )
+        assertEquals("C", ranked.firstOrNull())
+        assertTrue(ranked.contains("B"))
+    }
+
+    @Test
+    fun testGestureCoordinator_PreservesLetterStemsAndDetectsLongSwipe() {
+        val verticalStem = listOf(
+            ScribblePoint(500f, 400f, timestamp = 1000L),
+            ScribblePoint(500f, 510f, timestamp = 1080L),
+            ScribblePoint(500f, 620f, timestamp = 1160L)
+        )
+        assertEquals(
+            com.freelauncher.app.ui.util.GesturalAction.HANDWRITING_STROKE,
+            com.freelauncher.app.ui.util.ScribbleGestureCoordinator.analyzeStroke(verticalStem, screenWidthPx = 1080f)
+        )
+
+        val tTopBar = listOf(
+            ScribblePoint(420f, 400f, timestamp = 1000L),
+            ScribblePoint(510f, 402f, timestamp = 1070L),
+            ScribblePoint(600f, 400f, timestamp = 1140L)
+        )
+        assertEquals(
+            com.freelauncher.app.ui.util.GesturalAction.HANDWRITING_STROKE,
+            com.freelauncher.app.ui.util.ScribbleGestureCoordinator.analyzeStroke(tTopBar, screenWidthPx = 1080f)
+        )
+
+        val longLeftSwipe = listOf(
+            ScribblePoint(820f, 600f, timestamp = 1000L),
+            ScribblePoint(520f, 602f, timestamp = 1090L),
+            ScribblePoint(220f, 604f, timestamp = 1180L)
+        )
+        assertEquals(
+            com.freelauncher.app.ui.util.GesturalAction.SWIPE_LEFT,
+            com.freelauncher.app.ui.util.ScribbleGestureCoordinator.analyzeStroke(longLeftSwipe, screenWidthPx = 1080f)
+        )
+    }
+
+    @Test
+    fun testGeminiCategorizationJsonParsing() {
+        val categories = listOf(
+            com.freelauncher.app.data.models.AppCategoryInfo("FINANCE", "FINANCE"),
+            com.freelauncher.app.data.models.AppCategoryInfo("HEALTH_FITNESS", "HEALTH & FITNESS"),
+            com.freelauncher.app.data.models.AppCategoryInfo("TOOLS", "TOOLS")
+        )
+        val fencedResponse = """
+            ```json
+            {
+              "com.esewa.nepal": "FINANCE",
+              "com.fit.app": "Health & Fitness",
+              "com.unknown.app": "NON_EXISTENT_CAT"
+            }
+            ```
+        """.trimIndent()
+        val parsed = com.freelauncher.app.data.service.GeminiService.parseCategorizationJson(fencedResponse, categories)
+        assertEquals(2, parsed.size)
+        assertEquals("FINANCE", parsed["com.esewa.nepal"])
+        assertEquals("HEALTH_FITNESS", parsed["com.fit.app"])
+        assertFalse(parsed.containsKey("com.unknown.app"))
+    }
 }
