@@ -116,7 +116,8 @@ fun HomeScreen(
     onHomeMenuBlurChanged: (Boolean) -> Unit = {},
     iconPackManager: IconPackManager? = null,
     scribbleRecognizer: ScribbleRecognizer? = null,
-    onSelectScribbleCandidate: (String) -> Unit = {}
+    onSelectScribbleCandidate: (String) -> Unit = {},
+    onScribbleTouchDown: () -> Unit = {}
 ) {
     BackHandler(enabled = true) {
         if (state.isClockEditMode) {
@@ -318,6 +319,7 @@ fun HomeScreen(
                         else -> {}
                     }
                 },
+                onTouchDown = onScribbleTouchDown,
                 onStrokeStarted = { pt ->
                     if (state.enableScribbleSearch) {
                         lastScribbleTime = System.currentTimeMillis()
@@ -366,7 +368,9 @@ fun HomeScreen(
                                 }
                             }
                             GesturalAction.NONE -> {
-                                onClearScribble()
+                                if (scribbleState.strokes.isEmpty()) {
+                                    onClearScribble()
+                                }
                             }
                         }
                     } else if (scribbleState.isActive) {

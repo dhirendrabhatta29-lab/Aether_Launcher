@@ -810,7 +810,8 @@ class MainActivity : FragmentActivity() {
                                     onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) },
                                     iconPackManager = viewModel.iconPackManager,
                                     scribbleRecognizer = viewModel.scribbleRecognizer,
-                                    onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) }
+                                    onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
+                                    onScribbleTouchDown = { viewModel.onScribbleTouchDown() }
                                 )
                             } else {
                                 when (state.currentScreen) {
@@ -1115,7 +1116,8 @@ class MainActivity : FragmentActivity() {
                                     onHomeMenuBlurChanged = { isHomeMenuBlurActive = it },
                                     iconPackManager = viewModel.iconPackManager,
                                     scribbleRecognizer = viewModel.scribbleRecognizer,
-                                    onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) }
+                                    onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
+                                    onScribbleTouchDown = { viewModel.onScribbleTouchDown() }
                                 )
                             }
                             LauncherScreen.SIX_APPS -> {

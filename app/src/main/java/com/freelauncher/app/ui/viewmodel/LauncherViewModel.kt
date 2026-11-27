@@ -123,7 +123,7 @@ data class LauncherUiState(
     val temperatureUnit: String = "F",
     val enableSwipeDownSearch: Boolean = false,
     val enableScribbleSearch: Boolean = true,
-    val scribbleSpeedMs: Int = 480,
+    val scribbleSpeedMs: Int = 550,
     val enableMindfulPause: Boolean = false,
     val appPendingMindfulPause: AppItem? = null,
     val sixAppsScale: Float = 0.9f,
@@ -314,7 +314,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val tempUnit = settingsMap["temperature_unit"] ?: "F"
                 val enableSwipeDownSearch = settingsMap["enable_swipe_down_search"] == "true"
                 val enableScribbleSearch = settingsMap["enable_scribble_search"] != "false"
-                val scribbleSpeedMs = settingsMap["scribble_speed_ms"]?.toIntOrNull()?.coerceIn(200, 900) ?: 480
+                val scribbleSpeedMs = settingsMap["scribble_speed_ms"]?.toIntOrNull()?.coerceIn(200, 1200) ?: 550
                 val enableMindfulPause = settingsMap["enable_mindful_pause"] == "true"
                 val sixAppsScale = settingsMap["six_apps_scale"]?.toFloatOrNull() ?: 0.9f
                 val lockMethod = settingsMap["lock_method"] ?: "pin"
@@ -1959,10 +1959,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setScribbleSpeedMs(speedMs: Int) {
-        val clamped = speedMs.coerceIn(200, 900)
+        val clamped = speedMs.coerceIn(200, 1200)
         _uiState.update { it.copy(scribbleSpeedMs = clamped) }
         viewModelScope.launch {
             repository.updateSetting("scribble_speed_ms", clamped.toString())
+        }
+    }
+
+    fun onScribbleTouchDown() {
+        if (_scribbleSearchState.value.strokes.isNotEmpty()) {
+            scribbleRecognitionJob?.cancel()
         }
     }
 
@@ -2014,14 +2020,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 scribbleRecognitionJob?.cancel()
                 scribbleRecognitionJob = viewModelScope.launch {
                     delay(_uiState.value.scribbleSpeedMs.milliseconds)
-                    val dm = getApplication<Application>().resources.displayMetrics
                     val curExistingQuery = _scribbleSearchState.value.recognizedQuery
                     val activeRec = this@LauncherViewModel.scribbleRecognizer
                     val output = activeRec.recognizeStrokesDetailed(
-                        strokes = updatedStrokes,
-                        preContext = curExistingQuery,
-                        writingAreaWidth = dm.widthPixels.toFloat(),
-                        writingAreaHeight = dm.heightPixels.toFloat()
+                        strokes = updatedStrokes
                     )
                     if (_scribbleSearchState.value.requestId == nextRequestId) {
                         _scribbleSearchState.update { it.copy(isRecognizing = false) }

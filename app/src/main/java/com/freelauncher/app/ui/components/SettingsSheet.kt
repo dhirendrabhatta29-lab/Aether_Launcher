@@ -2910,16 +2910,16 @@ fun SettingsSheet(
                                             }
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
-                                                text = "Delay window before evaluating multi-stroke letters (200 ms = fast, 900 ms = relaxed multi-stroke)",
+                                                text = "Delay window to finish multi-letter words or multi-stroke letters (200 ms = fast, 1200 ms = relaxed word writing)",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.secondary
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Slider(
-                                                value = scribbleSpeedMs.toFloat().coerceIn(200f, 900f),
+                                                value = scribbleSpeedMs.toFloat().coerceIn(200f, 1200f),
                                                 onValueChange = { onScribbleSpeedChanged(it.toInt()) },
-                                                valueRange = 200f..900f,
-                                                steps = 13,
+                                                valueRange = 200f..1200f,
+                                                steps = 19,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         }

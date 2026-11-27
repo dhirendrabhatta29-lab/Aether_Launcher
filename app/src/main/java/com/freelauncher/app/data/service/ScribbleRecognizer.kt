@@ -131,8 +131,9 @@ class ScribbleRecognizer(
     ).candidates
 
     /**
-     * Converts UI strokes to an ML Kit Ink object with relative monotonic timestamps and
-     * falls back immediately to [OfflineLetterRecognizer] if the ML Kit model is unavailable.
+     * Converts UI strokes directly to an ML Kit Ink object (matching upstream Noma Launcher's
+     * multi-letter word recognition without WritingArea/preContext constraints) and falls back
+     * to [OfflineLetterRecognizer] only if ML Kit fails or returns zero alphanumeric candidates.
      */
     suspend fun recognizeStrokesDetailed(
         strokes: List<ScribbleStroke>,
@@ -143,38 +144,16 @@ class ScribbleRecognizer(
         if (strokes.isEmpty()) return@withContext ScribbleRecognitionOutput(emptyList(), "none")
 
         val activeRecognizer = recognizer
-        val targetModel = model
-        if (activeRecognizer != null && targetModel != null && !isModelReady && !mlKitDownloadFailed) {
+        if (activeRecognizer != null) {
             try {
-                val remoteMgr = RemoteModelManager.getInstance()
-                val alreadyDownloaded = withTimeoutOrNull(800L) {
-                    remoteMgr.isModelDownloaded(targetModel).await()
-                } ?: false
-                if (alreadyDownloaded) {
-                    isModelReady = true
-                    _modelStatus.value = "ready"
-                } else {
-                    // Trigger non-blocking download while returning instant offline recognition on this stroke
-                    checkOrDownloadModel()
-                }
-            } catch (_: Exception) {
-                mlKitDownloadFailed = true
-                _modelStatus.value = "offline_fallback"
-            }
-        }
-
-        if (activeRecognizer != null && isModelReady) {
-            try {
-                val minTs = strokes.flatMap { it.points }.minOfOrNull { it.timestamp } ?: 0L
                 val inkBuilder = Ink.builder()
-                var lastRelTs = -1L
+                var lastTs = -1L
                 for (stroke in strokes) {
                     if (stroke.points.isEmpty()) continue
                     val mlStrokeBuilder = Ink.Stroke.builder()
                     for (pt in stroke.points) {
-                        val relTs = maxOf(0L, pt.timestamp - minTs)
-                        val monotonicTs = maxOf(relTs, lastRelTs + 1L)
-                        lastRelTs = monotonicTs
+                        val monotonicTs = maxOf(pt.timestamp, lastTs + 1L)
+                        lastTs = monotonicTs
                         mlStrokeBuilder.addPoint(Ink.Point.create(pt.x, pt.y, monotonicTs))
                     }
                     inkBuilder.addStroke(mlStrokeBuilder.build())
@@ -182,37 +161,30 @@ class ScribbleRecognizer(
 
                 val ink = inkBuilder.build()
                 if (ink.strokes.isNotEmpty()) {
-                    val result: RecognitionResult = if (preContext.isNotBlank() || (writingAreaWidth > 0f && writingAreaHeight > 0f)) {
-                        val contextBuilder = RecognitionContext.builder()
-                        if (preContext.isNotBlank()) {
-                            contextBuilder.setPreContext(preContext)
-                        }
-                        if (writingAreaWidth > 0f && writingAreaHeight > 0f) {
-                            contextBuilder.setWritingArea(WritingArea(writingAreaWidth, writingAreaHeight))
-                        }
-                        val firstAttempt = activeRecognizer.recognize(ink, contextBuilder.build()).await()
-                        if (firstAttempt.candidates.isEmpty() && preContext.isNotBlank()) {
-                            activeRecognizer.recognize(ink).await()
-                        } else {
-                            firstAttempt
-                        }
-                    } else {
-                        activeRecognizer.recognize(ink).await()
-                    }
-
+                    val result: RecognitionResult = activeRecognizer.recognize(ink).await()
                     val mlCands = result.candidates.map { it.text }.filter { it.isNotBlank() }
                     val hasAlphaNum = mlCands.any { it.any { ch -> ch.isLetterOrDigit() } }
                     if (hasAlphaNum) {
+                        isModelReady = true
+                        _modelStatus.value = "ready"
                         return@withContext ScribbleRecognitionOutput(mlCands, "mlkit")
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.e("ScribbleRecognizer", "Error recognizing handwriting ink, falling back offline", e)
+                android.util.Log.e("ScribbleRecognizer", "ML Kit ink recognition unavailable, triggering model check", e)
+                if (!isDownloadingModel) {
+                    checkOrDownloadModel()
+                }
             }
         }
 
-        val offline = OfflineLetterRecognizer.recognize(strokes)
-        ScribbleRecognitionOutput(offline, "offline")
+        if (strokes.size <= 3) {
+            val offline = OfflineLetterRecognizer.recognize(strokes)
+            if (offline.isNotEmpty()) {
+                return@withContext ScribbleRecognitionOutput(offline, "offline")
+            }
+        }
+        ScribbleRecognitionOutput(emptyList(), "offline")
     }
 
     fun close() {
@@ -249,7 +221,8 @@ class ScribbleRecognizer(
 
         /**
          * Resolves and ranks up to [limit] candidate strings from recognition results,
-         * boosting installed-app matches and lookalike corrections for the UI chip bar.
+         * preserving multi-letter words intact ahead of single-letter fragments and
+         * boosting installed-app matches.
          */
         fun resolveCandidates(
             candidates: List<String>,
@@ -271,26 +244,32 @@ class ScribbleRecognizer(
 
             if (fallbackRaw.isEmpty()) return emptyList()
 
-            val rankedPool = mutableListOf<String>()
+            val normalizedPool = mutableListOf<String>()
             for (cand in fallbackRaw.take(8)) {
                 val up = when {
                     cand == "|" -> "I"
                     cand.equals("i", ignoreCase = true) -> "I"
                     else -> cand.uppercase(Locale.ROOT)
                 }
-                if (up !in rankedPool) rankedPool.add(up)
+                if (up !in normalizedPool) normalizedPool.add(up)
             }
-            if (isMultiStroke) {
-                val reordered = rankedPool.sortedByDescending { c ->
+
+            val wordCandidates = normalizedPool.filter { c -> c.length >= 2 && c.all { it.isLetterOrDigit() } }
+            val hasWordCandidates = wordCandidates.isNotEmpty()
+
+            val rankedPool = if (hasWordCandidates) {
+                // Keep multi-letter words strictly ahead of 1-letter fragments so whole words never collapse to 1 letter
+                (wordCandidates + normalizedPool.filter { it !in wordCandidates }).toMutableList()
+            } else if (isMultiStroke) {
+                normalizedPool.sortedByDescending { c ->
                     when {
-                        c.length >= 2 && c.all { it.isLetter() } -> 3
                         c.length == 1 && c[0].isLetter() && c != "I" -> 2
                         c.length == 1 && c[0].isLetterOrDigit() -> 1
                         else -> 0
                     }
-                }
-                rankedPool.clear()
-                rankedPool.addAll(reordered)
+                }.toMutableList()
+            } else {
+                normalizedPool
             }
 
             if (installedApps.isEmpty()) {
@@ -298,14 +277,21 @@ class ScribbleRecognizer(
             }
 
             val ordered = linkedSetOf<String>()
-            // 1. Direct candidates that match installed apps
-            for (cand in rankedPool) {
+            val primaryPool = if (hasWordCandidates) wordCandidates else rankedPool
+            // 1. Direct candidates from primary pool that match installed apps
+            for (cand in primaryPool) {
                 val probeQuery = if (existingQuery.isNotBlank()) existingQuery + cand else cand
                 if (InstalledAppMatcher.matchApps(installedApps, probeQuery, limit = 1, isScribbleSearch = true).isNotEmpty()) {
                     ordered.add(cand)
                 }
             }
-            // 2. Lookalike corrections that match installed apps (only prioritized if no direct matches or as alternatives)
+            // 2. Remaining multi-letter word candidates before single-letter fallbacks
+            if (hasWordCandidates) {
+                for (cand in wordCandidates) {
+                    ordered.add(cand)
+                }
+            }
+            // 3. Lookalike corrections (only when not overriding valid multi-letter words)
             for (cand in rankedPool) {
                 val alt = LOOKALIKE_FALLBACKS[cand] ?: continue
                 val probeQuery = if (existingQuery.isNotBlank()) existingQuery + alt else alt
@@ -313,7 +299,7 @@ class ScribbleRecognizer(
                     ordered.add(alt)
                 }
             }
-            // 3. Remaining raw ranked candidates
+            // 4. All remaining candidates
             for (cand in rankedPool) {
                 ordered.add(cand)
             }

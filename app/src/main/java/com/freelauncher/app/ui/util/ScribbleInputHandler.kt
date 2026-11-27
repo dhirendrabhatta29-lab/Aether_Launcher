@@ -39,6 +39,7 @@ fun Modifier.scribbleInputHandler(
     onRealtimePulldownEnd: () -> Unit = {},
     onLsposedShadeTouch: (action: Int, x: Float, y: Float) -> Unit = { _, _, _ -> },
     onClockAnchorSwipe: (GesturalAction) -> Unit = {},
+    onTouchDown: () -> Unit = {},
     onStrokeStarted: (ScribblePoint) -> Unit,
     onStrokeUpdated: (ScribblePoint) -> Unit,
     onStrokeCompleted: (List<ScribblePoint>, GesturalAction) -> Unit
@@ -59,6 +60,7 @@ fun Modifier.scribbleInputHandler(
     val currentOnPulldownEnd by rememberUpdatedState(onRealtimePulldownEnd)
     val currentOnLsposedShadeTouch by rememberUpdatedState(onLsposedShadeTouch)
     val currentOnClockAnchorSwipe by rememberUpdatedState(onClockAnchorSwipe)
+    val currentOnTouchDown by rememberUpdatedState(onTouchDown)
     val currentOnStrokeStarted by rememberUpdatedState(onStrokeStarted)
     val currentOnStrokeUpdated by rememberUpdatedState(onStrokeUpdated)
     val currentOnStrokeCompleted by rememberUpdatedState(onStrokeCompleted)
@@ -91,10 +93,15 @@ fun Modifier.scribbleInputHandler(
                 val startedAboveScribbleZone = !currentIsResultViewActive && startPt.y < currentScribbleZoneTopPx
                 val startedOnClockAnchor = !currentIsResultViewActive &&
                     (currentClockBounds?.contains(Offset(startPt.x, startPt.y)) == true)
-                val startedNearHorizontalEdge = startPt.x < screenWidthPx * 0.14f || startPt.x > screenWidthPx * 0.86f
+                val startedNearHorizontalEdge = startPt.x < screenWidthPx * 0.07f || startPt.x > screenWidthPx * 0.93f
                 val downUptimeMs = System.currentTimeMillis()
                 // Always allow handwriting everywhere below the top notification/control zone!
                 val allowHandwriting = !startedAboveScribbleZone
+
+                // Immediately pause pending word recognition timer when touching down to continue a word
+                if (currentScribbleEnabled && !startedAboveScribbleZone && !currentIsResultViewActive) {
+                    currentOnTouchDown()
+                }
 
                 while (true) {
                     val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -214,7 +221,7 @@ fun Modifier.scribbleInputHandler(
                             }
                         }
                     } else {
-                        if (isStrokeActive) {
+                        if (isStrokeActive || currentHasPendingStrokes) {
                             dragChange.consume()
                         }
                         break
@@ -233,6 +240,15 @@ fun Modifier.scribbleInputHandler(
 
                 if (isPulldownGesture) {
                     currentOnPulldownEnd()
+                    continue
+                }
+
+                if (!isScrollActive && currentScribbleEnabled && currentHasPendingStrokes && !startedAboveScribbleZone && strokePoints.size <= 1) {
+                    val dotStroke = listOf(
+                        startPt,
+                        startPt.copy(x = startPt.x + 1f, timestamp = startPt.timestamp + 10L)
+                    )
+                    currentOnStrokeCompleted(dotStroke, GesturalAction.HANDWRITING_STROKE)
                     continue
                 }
 

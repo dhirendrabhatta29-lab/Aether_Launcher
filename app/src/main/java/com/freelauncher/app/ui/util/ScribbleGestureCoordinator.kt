@@ -190,16 +190,13 @@ object ScribbleGestureCoordinator {
             }
         }
 
-        // If user is mid-letter (multi-stroke character like T, H, E, F, A, X, K),
-        // treat short/medium straight crossbars strictly as handwriting strokes unless it's a huge left swipe-to-backspace.
+        // If user is continuing a multi-stroke letter/word (dots over i/j, crossbars over t/H/E),
+        // preserve all strokes as handwriting unless it is a large left swipe-to-backspace.
         if (isContinuingLetter) {
             if (deltaX < -(screenWidthPx * 0.45f) && abs(deltaX) > abs(deltaY) * 1.5f && velocity > 0.65f) {
                 return GesturalAction.SWIPE_LEFT
             }
-            if (pathLength > 10f) {
-                return GesturalAction.HANDWRITING_STROKE
-            }
-            return GesturalAction.NONE
+            return GesturalAction.HANDWRITING_STROKE
         }
 
         val straightnessRatio = if (pathLength > 0) totalDistance / pathLength else 0f

@@ -84,9 +84,7 @@ fun ScribbleTunerSheet(
         delay(scribbleSpeedMs.toLong())
         val output = if (scribbleRecognizer != null) {
             scribbleRecognizer.recognizeStrokesDetailed(
-                strokes = userTestStrokes,
-                writingAreaWidth = 900f,
-                writingAreaHeight = 360f
+                strokes = userTestStrokes
             )
         } else {
             val cands = OfflineLetterRecognizer.recognize(userTestStrokes)
@@ -218,8 +216,8 @@ fun ScribbleTunerSheet(
                                     }
                                     if (pts.size > 1) {
                                         val newStroke = ScribbleStroke(pts.toList())
-                                        previewStrokes = (userTestStrokes + newStroke).takeLast(4)
-                                        userTestStrokes = (userTestStrokes + newStroke).takeLast(4)
+                                        previewStrokes = (userTestStrokes + newStroke).takeLast(12)
+                                        userTestStrokes = (userTestStrokes + newStroke).takeLast(12)
                                     }
                                     activeStroke = null
                                 }
@@ -629,11 +627,11 @@ fun ScribbleTunerSheet(
 
                                 // Recognition Delay / Multi-stroke Timeout
                                 TunerSliderRow(
-                                    title = "Multi-Stroke Recognition Window",
+                                    title = "Word / Multi-Stroke Recognition Window",
                                     valueText = "$scribbleSpeedMs ms",
-                                    subtitle = "Time window to finish multi-stroke letters like X, H, T, K",
-                                    value = scribbleSpeedMs.toFloat().coerceIn(200f, 900f),
-                                    valueRange = 200f..900f,
+                                    subtitle = "Time window to finish multi-letter words & multi-stroke letters",
+                                    value = scribbleSpeedMs.toFloat().coerceIn(200f, 1200f),
+                                    valueRange = 200f..1200f,
                                     onValueChange = { onScribbleSpeedChanged(it.toInt()) }
                                 )
 

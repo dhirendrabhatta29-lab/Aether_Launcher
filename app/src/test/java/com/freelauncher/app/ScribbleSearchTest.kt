@@ -302,4 +302,37 @@ class ScribbleSearchTest {
         assertEquals("HEALTH_FITNESS", parsed["com.fit.app"])
         assertFalse(parsed.containsKey("com.unknown.app"))
     }
+
+    @Test
+    fun testMultiLetterWordCandidate_PreservedOverSingleLetter() {
+        val chromeResolved = com.freelauncher.app.data.service.ScribbleRecognizer.resolveCandidates(
+            candidates = listOf("chrome", "c", "chrme"),
+            isMultiStroke = true,
+            installedApps = sampleApps
+        )
+        assertEquals("CHROME", chromeResolved.firstOrNull())
+
+        val calResolved = com.freelauncher.app.data.service.ScribbleRecognizer.resolveCandidates(
+            candidates = listOf("cal", "c", "cat"),
+            isMultiStroke = true,
+            installedApps = sampleApps
+        )
+        assertEquals("CAL", calResolved.firstOrNull())
+    }
+
+    @Test
+    fun testContinuingWordDot_RecognizedAsHandwritingStroke() {
+        val dot = listOf(
+            ScribblePoint(300f, 250f, timestamp = 1000L),
+            ScribblePoint(302f, 251f, timestamp = 1015L)
+        )
+        assertEquals(
+            com.freelauncher.app.ui.util.GesturalAction.HANDWRITING_STROKE,
+            com.freelauncher.app.ui.util.ScribbleGestureCoordinator.analyzeStroke(
+                points = dot,
+                screenWidthPx = 1080f,
+                isContinuingLetter = true
+            )
+        )
+    }
 }

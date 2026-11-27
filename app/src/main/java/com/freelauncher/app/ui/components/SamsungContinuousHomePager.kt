@@ -102,7 +102,8 @@ fun SamsungContinuousHomePager(
     iconPackManager: IconPackManager?,
     modifier: Modifier = Modifier,
     scribbleRecognizer: ScribbleRecognizer? = null,
-    onSelectScribbleCandidate: (String) -> Unit = {}
+    onSelectScribbleCandidate: (String) -> Unit = {},
+    onScribbleTouchDown: () -> Unit = {}
 ) {
     val ringSlots = remember(state.leftPage, state.rightPage) {
         buildList {
@@ -310,7 +311,8 @@ fun SamsungContinuousHomePager(
                         onHomeMenuBlurChanged = onHomeMenuBlurChanged,
                         iconPackManager = iconPackManager,
                         scribbleRecognizer = scribbleRecognizer,
-                        onSelectScribbleCandidate = onSelectScribbleCandidate
+                        onSelectScribbleCandidate = onSelectScribbleCandidate,
+                        onScribbleTouchDown = onScribbleTouchDown
                     )
                 }
                 LauncherScreen.WIDGETS -> {
