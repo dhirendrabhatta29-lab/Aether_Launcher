@@ -3,6 +3,8 @@ package com.freelauncher.app.data.repository
 import android.content.Context
 import com.freelauncher.app.data.db.*
 import com.freelauncher.app.data.models.*
+import com.freelauncher.app.data.service.CustomAppIconOverride
+import com.freelauncher.app.data.service.IconPackManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -587,5 +589,83 @@ class LauncherRepository(
             arr.put(obj)
         }
         settingDao.setSetting(LauncherSettingEntity("bound_widgets_v1", arr.toString()))
+    }
+
+    suspend fun getCustomAppIcons(): Map<String, CustomAppIconOverride> = withContext(Dispatchers.IO) {
+        IconPackManager.deserializeCustomOverrides(settingDao.getSettingValue("custom_app_icons_json"))
+    }
+
+    suspend fun saveCustomAppIcons(overrides: Map<String, CustomAppIconOverride>) = withContext(Dispatchers.IO) {
+        settingDao.setSetting(
+            LauncherSettingEntity("custom_app_icons_json", IconPackManager.serializeCustomOverrides(overrides))
+        )
+    }
+
+    suspend fun getFolderAppOrders(): Map<String, List<String>> = withContext(Dispatchers.IO) {
+        deserializeFolderOrders(settingDao.getSettingValue("folder_app_orders_json"))
+    }
+
+    suspend fun saveFolderAppOrders(orders: Map<String, List<String>>) = withContext(Dispatchers.IO) {
+        settingDao.setSetting(
+            LauncherSettingEntity("folder_app_orders_json", serializeFolderOrders(orders))
+        )
+    }
+
+    companion object {
+        fun applyFolderOrder(apps: List<AppItem>, savedOrder: List<String>?): List<AppItem> {
+            if (savedOrder.isNullOrEmpty()) {
+                return apps.sortedBy { it.label.lowercase(Locale.ROOT) }
+            }
+            val indexMap = HashMap<String, Int>(savedOrder.size * 2)
+            savedOrder.forEachIndexed { idx, key ->
+                if (!indexMap.containsKey(key)) {
+                    indexMap[key] = idx
+                }
+            }
+            return apps.sortedWith(
+                compareBy<AppItem>(
+                    { indexMap[it.id] ?: indexMap[it.packageName] ?: Int.MAX_VALUE },
+                    { it.label.lowercase(Locale.ROOT) }
+                )
+            )
+        }
+
+        fun serializeFolderOrders(orders: Map<String, List<String>>): String {
+            if (orders.isEmpty()) return "{}"
+            fun esc(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"")
+            return orders.entries
+                .filter { it.value.isNotEmpty() }
+                .joinToString(",", prefix = "{", postfix = "}") { (catId, ids) ->
+                    val arrJson = ids.joinToString(",", prefix = "[", postfix = "]") { "\"${esc(it)}\"" }
+                    "\"${esc(catId)}\":$arrJson"
+                }
+        }
+
+        fun deserializeFolderOrders(raw: String?): Map<String, List<String>> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            val entryRegex = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:\\s*\\[(.*?)\\]", RegexOption.DOT_MATCHES_ALL)
+            val strRegex = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"")
+            val result = linkedMapOf<String, List<String>>()
+            for (m in entryRegex.findAll(raw)) {
+                val catId = m.groupValues[1]
+                    .replace("\\\"", "\"")
+                    .replace("\\\\", "\\")
+                    .trim()
+                if (catId.isBlank()) continue
+                val items = strRegex.findAll(m.groupValues[2])
+                    .map {
+                        it.groupValues[1]
+                            .replace("\\\"", "\"")
+                            .replace("\\\\", "\\")
+                            .trim()
+                    }
+                    .filter { it.isNotBlank() }
+                    .toList()
+                if (items.isNotEmpty()) {
+                    result[catId] = items
+                }
+            }
+            return result
+        }
     }
 }

@@ -220,7 +220,14 @@ data class LauncherUiState(
     val scribbleModelStatus: String = "downloading",
     val isAiCategorizingApps: Boolean = false,
     val aiCategorizationStatus: String? = null,
-    val autoAiCategorizeNewApps: Boolean = false
+    val autoAiCategorizeNewApps: Boolean = false,
+    val customAppIcons: Map<String, com.freelauncher.app.data.service.CustomAppIconOverride> = emptyMap(),
+    val appPendingIconPicker: AppItem? = null,
+    val showIconPackSheetFromDrawer: Boolean = false,
+    val folderAppOrders: Map<String, List<String>> = emptyMap(),
+    val cachedGeminiGreetingTs: Long = 0L,
+    val geminiGreetingIntervalMin: Int = 60,
+    val isRefreshingGeminiGreeting: Boolean = false
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -261,6 +268,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         syncFeeds()
         refreshDigitalWellbeingStats()
         startBatteryAndWeatherMonitoring()
+        startGeminiGreetingAutoRefresh()
+    }
+
+    private fun startGeminiGreetingAutoRefresh() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(300_000L)
+                val s = _uiState.value
+                if (s.customGreeting == "gemini_ai" && s.geminiApiKey.isNotBlank()) {
+                    refreshGeminiGreeting(force = false)
+                }
+            }
+        }
     }
 
     private fun observeScribbleModelStatus() {
@@ -523,9 +543,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val enableSplitNotificationSwipe = settingsMap["enable_split_notification_swipe"] != "false"
                 val notificationSplitRatio = settingsMap["notification_split_ratio"]?.toFloatOrNull()?.coerceIn(0.2f, 0.8f) ?: 0.5f
                 val geminiApiKey = settingsMap["gemini_api_key"] ?: ""
-                val cachedGeminiGreeting = settingsMap["cached_gemini_greeting"] ?: ""
+                val rawCachedGreeting = settingsMap["cached_gemini_greeting"] ?: ""
+                val cachedGeminiGreeting = if (rawCachedGreeting.startsWith("AI Error:")) "" else rawCachedGreeting
+                val cachedGeminiGreetingTs = settingsMap["cached_gemini_greeting_ts"]?.toLongOrNull() ?: 0L
+                val geminiGreetingIntervalMin = settingsMap["gemini_greeting_interval_min"]?.toIntOrNull()?.coerceIn(15, 1440) ?: 60
                 val aiWidgets = com.freelauncher.app.data.service.GeminiService.deserializeWidgets(settingsMap["ai_widgets_json"])
                 val autoAiCategorizeNewApps = settingsMap["auto_ai_categorize_new_apps"] == "true"
+                val customAppIcons = com.freelauncher.app.data.service.IconPackManager.deserializeCustomOverrides(
+                    settingsMap["custom_app_icons_json"]
+                )
+                iconPackManager.setCustomOverrides(customAppIcons)
+                val folderAppOrders = com.freelauncher.app.data.repository.LauncherRepository.deserializeFolderOrders(
+                    settingsMap["folder_app_orders_json"]
+                )
 
                 _uiState.update { state ->
                     state.copy(
@@ -629,10 +659,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         notificationSplitRatio = notificationSplitRatio,
                         geminiApiKey = geminiApiKey,
                         cachedGeminiGreeting = cachedGeminiGreeting,
+                        cachedGeminiGreetingTs = cachedGeminiGreetingTs,
+                        geminiGreetingIntervalMin = geminiGreetingIntervalMin,
                         aiWidgets = aiWidgets,
                         lockedAppPackages = lockedAppPackages,
                         mindfulPauseDurationSec = mindfulPauseDurationSec,
-                        autoAiCategorizeNewApps = autoAiCategorizeNewApps
+                        autoAiCategorizeNewApps = autoAiCategorizeNewApps,
+                        customAppIcons = customAppIcons,
+                        folderAppOrders = folderAppOrders
                     )
                 }
             }
@@ -2757,14 +2791,137 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshGeminiGreeting(force: Boolean = false) {
-        val key = _uiState.value.geminiApiKey
-        if (key.isBlank()) return
-        if (!force && _uiState.value.cachedGeminiGreeting.isNotBlank()) return
+        val currentState = _uiState.value
+        val key = currentState.geminiApiKey.trim()
+        if (key.isBlank() || currentState.isRefreshingGeminiGreeting) return
+        val nowMs = System.currentTimeMillis()
+        val shouldRefresh = com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(
+            lastUpdatedMs = currentState.cachedGeminiGreetingTs,
+            nowMs = nowMs,
+            intervalMinutes = currentState.geminiGreetingIntervalMin,
+            cachedGreeting = currentState.cachedGeminiGreeting,
+            force = force
+        )
+        if (!shouldRefresh) return
+
+        _uiState.update { it.copy(isRefreshingGeminiGreeting = true) }
         viewModelScope.launch {
-            val fresh = com.freelauncher.app.data.service.GeminiService.fetchGeminiLiteraryGreeting(key)
-            if (!fresh.isNullOrBlank()) {
-                _uiState.update { it.copy(cachedGeminiGreeting = fresh) }
-                repository.updateSetting("cached_gemini_greeting", fresh)
+            try {
+                val fresh = com.freelauncher.app.data.service.GeminiService.fetchGeminiLiteraryGreeting(
+                    apiKey = key,
+                    previousGreeting = currentState.cachedGeminiGreeting
+                )
+                if (!fresh.isNullOrBlank()) {
+                    val savedTs = System.currentTimeMillis()
+                    _uiState.update {
+                        it.copy(
+                            cachedGeminiGreeting = fresh,
+                            cachedGeminiGreetingTs = savedTs,
+                            isRefreshingGeminiGreeting = false
+                        )
+                    }
+                    repository.updateSetting("cached_gemini_greeting", fresh)
+                    repository.updateSetting("cached_gemini_greeting_ts", savedTs.toString())
+                } else {
+                    _uiState.update { it.copy(isRefreshingGeminiGreeting = false) }
+                }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isRefreshingGeminiGreeting = false) }
+            }
+        }
+    }
+
+    fun setGeminiGreetingIntervalMin(minutes: Int) {
+        val clamped = minutes.coerceIn(15, 1440)
+        _uiState.update { it.copy(geminiGreetingIntervalMin = clamped) }
+        viewModelScope.launch {
+            repository.updateSetting("gemini_greeting_interval_min", clamped.toString())
+        }
+        if (_uiState.value.customGreeting == "gemini_ai" && _uiState.value.geminiApiKey.isNotBlank()) {
+            refreshGeminiGreeting(force = false)
+        }
+    }
+
+    fun openAppIconPicker(app: AppItem) {
+        _uiState.update { it.copy(appPendingIconPicker = app) }
+    }
+
+    fun closeAppIconPicker() {
+        _uiState.update { it.copy(appPendingIconPicker = null) }
+    }
+
+    fun setShowIconPackSheetFromDrawer(visible: Boolean) {
+        _uiState.update { it.copy(showIconPackSheetFromDrawer = visible) }
+    }
+
+    fun setCustomAppIcon(packageName: String, iconPackPackage: String, drawableName: String) {
+        val updated = _uiState.value.customAppIcons.toMutableMap()
+        updated[packageName] = com.freelauncher.app.data.service.CustomAppIconOverride(
+            iconPackPackage = iconPackPackage,
+            drawableName = drawableName
+        )
+        iconPackManager.setCustomOverrides(updated)
+        _uiState.update { it.copy(customAppIcons = updated, appPendingIconPicker = null) }
+        viewModelScope.launch {
+            repository.saveCustomAppIcons(updated)
+        }
+    }
+
+    fun clearCustomAppIcon(packageName: String) {
+        val updated = _uiState.value.customAppIcons.toMutableMap()
+        updated.remove(packageName)
+        iconPackManager.setCustomOverrides(updated)
+        _uiState.update { it.copy(customAppIcons = updated, appPendingIconPicker = null) }
+        viewModelScope.launch {
+            repository.saveCustomAppIcons(updated)
+        }
+    }
+
+    fun moveAppInCategoryFolder(
+        categoryId: String,
+        currentOrderedIds: List<String>,
+        appId: String,
+        delta: Int
+    ) {
+        val list = currentOrderedIds.toMutableList()
+        val idx = list.indexOf(appId)
+        if (idx == -1) return
+        val targetIdx = (idx + delta).coerceIn(0, list.size - 1)
+        if (targetIdx == idx) return
+        val item = list.removeAt(idx)
+        list.add(targetIdx, item)
+        val updatedOrders = _uiState.value.folderAppOrders.toMutableMap()
+        updatedOrders[categoryId] = list
+        _uiState.update { it.copy(folderAppOrders = updatedOrders) }
+        viewModelScope.launch {
+            repository.saveFolderAppOrders(updatedOrders)
+        }
+    }
+
+    fun promoteAppToFirstInFolder(
+        categoryId: String,
+        currentOrderedIds: List<String>,
+        appId: String
+    ) {
+        val list = currentOrderedIds.toMutableList()
+        val idx = list.indexOf(appId)
+        if (idx <= 0) return
+        val item = list.removeAt(idx)
+        list.add(0, item)
+        val updatedOrders = _uiState.value.folderAppOrders.toMutableMap()
+        updatedOrders[categoryId] = list
+        _uiState.update { it.copy(folderAppOrders = updatedOrders) }
+        viewModelScope.launch {
+            repository.saveFolderAppOrders(updatedOrders)
+        }
+    }
+
+    fun resetCategoryFolderOrder(categoryId: String) {
+        val updatedOrders = _uiState.value.folderAppOrders.toMutableMap()
+        if (updatedOrders.remove(categoryId) != null) {
+            _uiState.update { it.copy(folderAppOrders = updatedOrders) }
+            viewModelScope.launch {
+                repository.saveFolderAppOrders(updatedOrders)
             }
         }
     }

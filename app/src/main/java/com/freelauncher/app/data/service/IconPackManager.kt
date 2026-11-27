@@ -11,8 +11,21 @@ import android.os.Build
 import android.os.Process
 import android.util.LruCache
 import androidx.core.content.res.ResourcesCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.xmlpull.v1.XmlPullParser
 import java.util.Locale
+
+data class CustomAppIconOverride(
+    val iconPackPackage: String,
+    val drawableName: String
+)
+
+data class IconPackDrawableEntry(
+    val drawableName: String,
+    val displayLabel: String
+)
 
 data class IconPackInfo(
     val packageName: String,
@@ -25,6 +38,17 @@ class IconPackManager(private val context: Context) {
     private val packageManager: PackageManager = context.packageManager
     private val iconCache = LruCache<String, Drawable>(150) // LruCache is internally synchronized
     private val appFilterCache = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+    private val packDrawablesCache = java.util.concurrent.ConcurrentHashMap<String, List<IconPackDrawableEntry>>()
+
+    private val _customOverrides = MutableStateFlow<Map<String, CustomAppIconOverride>>(emptyMap())
+    val customOverrides: StateFlow<Map<String, CustomAppIconOverride>> = _customOverrides.asStateFlow()
+
+    fun setCustomOverrides(overrides: Map<String, CustomAppIconOverride>) {
+        if (_customOverrides.value != overrides) {
+            _customOverrides.value = overrides
+            iconCache.evictAll()
+        }
+    }
 
     companion object {
         private val ICON_PACK_ACTIONS = listOf(
@@ -35,6 +59,38 @@ class IconPackManager(private val context: Context) {
             "com.fede.launcher.THEME_ICONPACK",
             "com.anddoes.launcher.THEME"
         )
+
+        fun serializeCustomOverrides(map: Map<String, CustomAppIconOverride>): String {
+            if (map.isEmpty()) return "{}"
+            fun esc(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"")
+            return map.entries.joinToString(",", prefix = "{", postfix = "}") { (pkg, ov) ->
+                "\"${esc(pkg)}\":\"${esc(ov.iconPackPackage)}|${esc(ov.drawableName)}\""
+            }
+        }
+
+        fun deserializeCustomOverrides(raw: String?): Map<String, CustomAppIconOverride> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            val pairRegex = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+            val result = linkedMapOf<String, CustomAppIconOverride>()
+            for (match in pairRegex.findAll(raw)) {
+                val pkg = match.groupValues[1]
+                    .replace("\\\"", "\"")
+                    .replace("\\\\", "\\")
+                    .trim()
+                val value = match.groupValues[2]
+                    .replace("\\\"", "\"")
+                    .replace("\\\\", "\\")
+                val sep = value.indexOf('|')
+                if (pkg.isNotBlank() && sep > 0) {
+                    val packPkg = value.substring(0, sep).trim()
+                    val drawable = value.substring(sep + 1).trim()
+                    if (packPkg.isNotBlank() && drawable.isNotBlank()) {
+                        result[pkg] = CustomAppIconOverride(packPkg, drawable)
+                    }
+                }
+            }
+            return result
+        }
     }
 
     /**
@@ -227,6 +283,63 @@ class IconPackManager(private val context: Context) {
         } else {
             ""
         }
+    }
+
+    fun loadDrawableByName(iconPackPackage: String, drawableName: String): Drawable? {
+        if (iconPackPackage.isBlank() || drawableName.isBlank()) return null
+        val cacheKey = "byname:$iconPackPackage:$drawableName"
+        iconCache.get(cacheKey)?.let { return it }
+        val loaded = loadDrawableFromIconPack(iconPackPackage, drawableName)
+        if (loaded != null) {
+            iconCache.put(cacheKey, loaded)
+        }
+        return loaded
+    }
+
+    fun listDrawablesInIconPack(iconPackPackage: String): List<IconPackDrawableEntry> {
+        if (iconPackPackage.isBlank()) return emptyList()
+        packDrawablesCache[iconPackPackage]?.let { return it }
+
+        val unique = linkedMapOf<String, IconPackDrawableEntry>()
+        try {
+            val res = packageManager.getResourcesForApplication(iconPackPackage)
+            // 1. Parse drawable.xml if provided by the icon pack
+            @Suppress("DiscouragedApi")
+            val drawableXmlId = res.getIdentifier("drawable", "xml", iconPackPackage)
+            if (drawableXmlId != 0) {
+                val xpp = res.getXml(drawableXmlId)
+                var ev = xpp.eventType
+                while (ev != XmlPullParser.END_DOCUMENT) {
+                    if (ev == XmlPullParser.START_TAG && xpp.name == "item") {
+                        val dName = xpp.getAttributeValue(null, "drawable")?.trim()
+                        if (!dName.isNullOrBlank() && !unique.containsKey(dName)) {
+                            unique[dName] = IconPackDrawableEntry(dName, formatDrawableLabel(dName))
+                        }
+                    }
+                    ev = xpp.next()
+                }
+            }
+        } catch (_: Exception) {}
+
+        // 2. Also include any entries from appfilter.xml
+        getOrParseAppFilter(iconPackPackage).values.forEach { dName ->
+            val clean = dName.trim()
+            if (clean.isNotBlank() && !unique.containsKey(clean)) {
+                unique[clean] = IconPackDrawableEntry(clean, formatDrawableLabel(clean))
+            }
+        }
+
+        val sorted = unique.values.sortedBy { it.displayLabel.lowercase(Locale.ROOT) }
+        packDrawablesCache[iconPackPackage] = sorted
+        return sorted
+    }
+
+    private fun formatDrawableLabel(drawableName: String): String {
+        return drawableName
+            .removePrefix("ic_")
+            .replace('_', ' ')
+            .trim()
+            .ifBlank { drawableName }
     }
 
     private fun loadDrawableFromIconPack(iconPackPackage: String, drawableName: String): Drawable? {

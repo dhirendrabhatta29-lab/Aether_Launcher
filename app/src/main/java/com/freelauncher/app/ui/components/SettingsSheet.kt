@@ -234,6 +234,10 @@ fun SettingsSheet(
     autoAiCategorizeNewApps: Boolean = false,
     onRunGeminiSmartCategorization: (onlyUncategorized: Boolean) -> Unit = {},
     onAutoAiCategorizeNewAppsToggled: (Boolean) -> Unit = {},
+    geminiGreetingIntervalMin: Int = 60,
+    isRefreshingGeminiGreeting: Boolean = false,
+    onGeminiGreetingIntervalChanged: (Int) -> Unit = {},
+    onRefreshGeminiGreetingNow: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1665,6 +1669,63 @@ fun SettingsSheet(
                                                 label = { Text(label) },
                                                 shape = RoundedCornerShape(12.dp)
                                             )
+                                        }
+                                    }
+
+                                    if (currentGreeting == "gemini_ai") {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                                        Text(
+                                            text = "AUTO-UPDATE INTERVAL (TAP GREETING ON HOME TO REFRESH ANYTIME)",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.7.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        val intervals = listOf(
+                                            15 to "15m",
+                                            30 to "30m",
+                                            60 to "1h",
+                                            180 to "3h",
+                                            360 to "6h",
+                                            1440 to "24h"
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            intervals.forEach { (mins, label) ->
+                                                FilterChip(
+                                                    selected = geminiGreetingIntervalMin == mins,
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        onGeminiGreetingIntervalChanged(mins)
+                                                    },
+                                                    label = { Text(label) },
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                            }
+                                        }
+                                        FilledTonalButton(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onRefreshGeminiGreetingNow()
+                                            },
+                                            enabled = !isRefreshingGeminiGreeting && geminiApiKey.isNotBlank(),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            if (isRefreshingGeminiGreeting) {
+                                                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Fetching fresh Gemini greeting...")
+                                            } else {
+                                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Refresh Greeting Now")
+                                            }
                                         }
                                     }
                                 }

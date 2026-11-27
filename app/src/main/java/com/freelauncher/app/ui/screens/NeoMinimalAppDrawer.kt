@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -113,7 +114,8 @@ fun NeoMinimalAppDrawer(
     onOpenCategoryManager: () -> Unit = {},
     iconPackManager: com.freelauncher.app.data.service.IconPackManager? = null,
     onRequestFinderPermissions: () -> Unit = {},
-    onRequestRootAccess: () -> Unit = {}
+    onRequestRootAccess: () -> Unit = {},
+    onOpenIconPackSheet: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -408,34 +410,70 @@ fun NeoMinimalAppDrawer(
                         )
                     }
 
-                    Surface(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            onOpenSettings()
-                        },
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.8.dp,
-                            Color.White.copy(alpha = 0.22f)
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Surface(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                onOpenIconPackSheet()
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.8.dp,
+                                Color.White.copy(alpha = 0.22f)
+                            )
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Aether Settings",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(16.dp)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Palette,
+                                    contentDescription = "Customize Icons",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Icons",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                onOpenSettings()
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.8.dp,
+                                Color.White.copy(alpha = 0.22f)
                             )
-                            Text(
-                                text = "Settings",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = "Aether Settings",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Settings",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
                         }
                     }
                 }

@@ -811,7 +811,8 @@ class MainActivity : FragmentActivity() {
                                     iconPackManager = viewModel.iconPackManager,
                                     scribbleRecognizer = viewModel.scribbleRecognizer,
                                     onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
-                                    onScribbleTouchDown = { viewModel.onScribbleTouchDown() }
+                                    onScribbleTouchDown = { viewModel.onScribbleTouchDown() },
+                                    onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) }
                                 )
                             } else {
                                 when (state.currentScreen) {
@@ -831,7 +832,17 @@ class MainActivity : FragmentActivity() {
                                         },
                                         onOpenSettings = onOpenSettings,
                                         onExitSearchOnlyMode = { viewModel.exitSearchOnlyMode() },
-                                        onOpenCategoryManager = { viewModel.setCategoryManagerSheetVisible(true) }
+                                        onOpenCategoryManager = { viewModel.setCategoryManagerSheetVisible(true) },
+                                        onOpenIconPackSheet = { viewModel.setShowIconPackSheetFromDrawer(true) },
+                                        onMoveAppInFolder = { catId, orderedIds, appId, delta ->
+                                            viewModel.moveAppInCategoryFolder(catId, orderedIds, appId, delta)
+                                        },
+                                        onPromoteAppInFolder = { catId, orderedIds, appId ->
+                                            viewModel.promoteAppToFirstInFolder(catId, orderedIds, appId)
+                                        },
+                                        onResetFolderOrder = { catId ->
+                                            viewModel.resetCategoryFolderOrder(catId)
+                                        }
                                     )
                                     LauncherScreen.FINDER -> FinderScreen(
                                         state = state,
@@ -1117,7 +1128,8 @@ class MainActivity : FragmentActivity() {
                                     iconPackManager = viewModel.iconPackManager,
                                     scribbleRecognizer = viewModel.scribbleRecognizer,
                                     onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
-                                    onScribbleTouchDown = { viewModel.onScribbleTouchDown() }
+                                    onScribbleTouchDown = { viewModel.onScribbleTouchDown() },
+                                    onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) }
                                 )
                             }
                             LauncherScreen.SIX_APPS -> {
@@ -1154,7 +1166,17 @@ class MainActivity : FragmentActivity() {
                                     },
                                     onOpenSettings = onOpenSettings,
                                     onExitSearchOnlyMode = { viewModel.exitSearchOnlyMode() },
-                                    onOpenCategoryManager = { viewModel.setCategoryManagerSheetVisible(true) }
+                                    onOpenCategoryManager = { viewModel.setCategoryManagerSheetVisible(true) },
+                                    onOpenIconPackSheet = { viewModel.setShowIconPackSheetFromDrawer(true) },
+                                    onMoveAppInFolder = { catId, orderedIds, appId, delta ->
+                                        viewModel.moveAppInCategoryFolder(catId, orderedIds, appId, delta)
+                                    },
+                                    onPromoteAppInFolder = { catId, orderedIds, appId ->
+                                        viewModel.promoteAppToFirstInFolder(catId, orderedIds, appId)
+                                    },
+                                    onResetFolderOrder = { catId ->
+                                        viewModel.resetCategoryFolderOrder(catId)
+                                    }
                                 )
                             }
                             LauncherScreen.FINDER -> {
@@ -1274,10 +1296,56 @@ class MainActivity : FragmentActivity() {
                             onAllAppsAlignmentChanged = { viewModel.setAllAppsAlignment(it) },
                             isAppLocked = selectedApp.packageName in state.lockedAppPackages,
                             onToggleAppLocked = { viewModel.toggleAppLocked(selectedApp.packageName) },
+                            iconPackManager = viewModel.iconPackManager,
+                            iconDisplayMode = state.iconDisplayMode,
+                            selectedIconPackPackage = state.selectedIconPackPackage,
+                            minimalConfig = state.minimalIconPackConfig,
+                            hasCustomIcon = selectedApp.packageName in state.customAppIcons,
+                            onCustomizeIcon = { appToCustomize -> viewModel.openAppIconPicker(appToCustomize) },
                             onDismiss = { viewModel.closePinDialog() },
                             onConfirmPin = { viewModel.pinApp(it) },
                             onConfirmUnpin = { viewModel.unpinApp(it) },
                             onSetCategory = onSetAppCategory
+                        )
+                    }
+
+                    // Per-App Custom Icon Picker Sheet
+                    if (state.appPendingIconPicker != null) {
+                        val pickerApp = state.appPendingIconPicker!!
+                        com.freelauncher.app.ui.components.AppIconPickerDialog(
+                            app = pickerApp,
+                            installedIconPacks = state.installedIconPacks,
+                            defaultIconPackPackage = state.selectedIconPackPackage,
+                            currentOverride = state.customAppIcons[pickerApp.packageName],
+                            iconPackManager = viewModel.iconPackManager,
+                            onSelectIcon = { packPkg, drawableName ->
+                                viewModel.setCustomAppIcon(pickerApp.packageName, packPkg, drawableName)
+                            },
+                            onResetIcon = {
+                                viewModel.clearCustomAppIcon(pickerApp.packageName)
+                            },
+                            onOpenIconPackSheet = {
+                                viewModel.closeAppIconPicker()
+                                viewModel.setShowIconPackSheetFromDrawer(true)
+                            },
+                            onDismiss = { viewModel.closeAppIconPicker() }
+                        )
+                    }
+
+                    // Quick Icon Pack & Styles Sheet opened directly from Apps Screen
+                    if (state.showIconPackSheetFromDrawer) {
+                        IconPackSheet(
+                            iconDisplayMode = state.iconDisplayMode,
+                            selectedIconPackPackage = state.selectedIconPackPackage,
+                            installedIconPacks = state.installedIconPacks,
+                            minimalIconPackConfig = state.minimalIconPackConfig,
+                            onIconDisplayModeChanged = { viewModel.setIconDisplayMode(it) },
+                            onSelectedIconPackChanged = { viewModel.setSelectedIconPack(it) },
+                            onOpenMinimalIconPackCreator = {
+                                viewModel.setShowIconPackSheetFromDrawer(false)
+                                viewModel.setShowMinimalIconPackCreator(true)
+                            },
+                            onDismiss = { viewModel.setShowIconPackSheetFromDrawer(false) }
                         )
                     }
 
@@ -1485,199 +1553,22 @@ class MainActivity : FragmentActivity() {
                             autoAiCategorizeNewApps = state.autoAiCategorizeNewApps,
                             onRunGeminiSmartCategorization = { onlyUncat -> viewModel.runGeminiSmartCategorization(onlyUncat) },
                             onAutoAiCategorizeNewAppsToggled = { viewModel.setAutoAiCategorizeNewApps(it) },
+                            geminiGreetingIntervalMin = state.geminiGreetingIntervalMin,
+                            isRefreshingGeminiGreeting = state.isRefreshingGeminiGreeting,
+                            onGeminiGreetingIntervalChanged = { viewModel.setGeminiGreetingIntervalMin(it) },
+                            onRefreshGeminiGreetingNow = { viewModel.refreshGeminiGreeting(force = true) },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 
-                    // Gemini AI Widget Creator Dialog
-                    if (state.showAiWidgetCreator) {
-                        com.freelauncher.app.ui.components.AiWidgetCreatorDialog(
-                            hasApiKey = state.geminiApiKey.isNotBlank(),
-                            isGenerating = state.isGeneratingAiWidget,
-                            onGenerate = { prompt -> viewModel.createAiWidget(prompt) },
-                            onDismiss = { viewModel.setShowAiWidgetCreator(false) }
-                        )
-                    }
-
-                    // Apple Pencil Scribble Animation Tuner Sheet
-                    if (state.showScribbleTunerSheet) {
-                        ScribbleTunerSheet(
-                            config = state.scribbleTunerConfig,
-                            scribbleSpeedMs = state.scribbleSpeedMs,
-                            onConfigChanged = { viewModel.updateScribbleTunerConfig(it) },
-                            onScribbleSpeedChanged = { viewModel.setScribbleSpeedMs(it) },
-                            onDismiss = { viewModel.setScribbleTunerSheetVisible(false) },
-                            scribbleRecognizer = viewModel.scribbleRecognizer,
-                            modelStatus = state.scribbleModelStatus,
-                            onRetryModelDownload = { viewModel.retryScribbleModelDownload() }
-                        )
-                    }
-
-                    // Spatial 2D Page Manager Sheet
-                    if (state.showPageManagerSheet) {
-                        PageManagerSheet(
-                            topPage = state.topPage,
-                            leftPage = state.leftPage,
-                            rightPage = state.rightPage,
-                            bottomPage = state.bottomPage,
-                            onApply = { top, left, right, bottom ->
-                                viewModel.saveDirectionalPages(top, left, right, bottom)
-                            },
-                            onDismiss = { viewModel.setPageManagerSheetVisible(false) }
-                        )
-                    }
-
-                    // Minimal Icon Pack Creator Dialog
-                    if (state.showMinimalIconPackCreator) {
-                        MinimalIconPackCreatorDialog(
-                            initialConfig = state.minimalIconPackConfig,
-                            onDismiss = { viewModel.setShowMinimalIconPackCreator(false) },
-                            onSaveConfig = { viewModel.saveMinimalIconPackConfig(it) },
-                            iconPackManager = viewModel.iconPackManager
-                        )
-                    }
-
-                    // About noma & Support Sheet
-                    if (state.showAboutSheet) {
-                        AboutSheet(
-                            onOpenUrl = { url -> viewModel.openWebUrl(this@MainActivity, url) },
-                            onCheckForUpdates = { viewModel.checkForUpdates(this@MainActivity) },
-                            onDismiss = { viewModel.setAboutSheetVisible(false) }
-                        )
-                    }
-
-                    // Mindful Pause Dialog
-                    if (state.appPendingMindfulPause != null) {
-                        MindfulPauseDialog(
-                            app = state.appPendingMindfulPause!!,
-                            durationSeconds = state.mindfulPauseDurationSec,
-                            onContinue = { viewModel.confirmMindfulPause(this@MainActivity) },
-                            onCancel = { viewModel.cancelMindfulPause() }
-                        )
-                    }
-
-                    // Set/Change 4-Digit PIN Dialog
-                    if (state.showSetPinDialog) {
-                        SetPinDialog(
-                            existingPin = state.customPin,
-                            onDismiss = { viewModel.setSetPinDialogVisible(false) },
-                            onConfirmPin = { pin ->
-                                viewModel.setCustomPin(pin)
-                            }
-                        )
-                    }
-
-                    // Backup & Restore Sheet
-                    if (state.showBackupSheet) {
-                        BackupRestoreSheet(
-                            onExportBackupJson = { viewModel.exportBackupJson() },
-                            onImportBackupJson = { json -> viewModel.importBackupJson(json) },
-                            onDismiss = { viewModel.setBackupSheetVisible(false) }
-                        )
-                    }
-
-                    // 4-Digit PIN Unlock Numpad Sheet
-                    if (state.showPinUnlockSheet) {
-                        PinUnlockSheet(
-                            targetPin = state.customPin,
-                            lockoutSeconds = state.pinLockoutSeconds,
-                            onVerifyPin = { pin -> viewModel.verifyEnteredPin(pin) },
-                            onPinCorrect = {
-                                viewModel.unlockAllApps(this@MainActivity)
-                            },
-                            onSwitchToBiometric = {
-                                viewModel.setPinUnlockSheetVisible(false)
-                                viewModel.setLockMethod("biometric")
-                                viewModel.requestAccessToAllApps()
-                            },
-                            onDismiss = {
-                                viewModel.setPinUnlockSheetVisible(false)
-                                viewModel.onBiometricPromptHandled()
-                            }
-                        )
-                    }
-
-                    // Onboarding & Gesture Guide Sheet
-                    if (state.showOnboardingGuide) {
-                        OnboardingSheet(
-                            onSetDefaultLauncher = {
-                                viewModel.openDefaultLauncherChooser(this@MainActivity)
-                            },
-                            onCompleteOnboarding = {
-                                viewModel.completeOnboarding()
-                            },
-                            onDismiss = {
-                                viewModel.completeOnboarding()
-                            }
-                        )
-                    }
-
-                    // Sheet 2: Transparent Atmosphere & Wallpaper Selector
-                    if (state.showWallpaperPicker) {
-                        TransparentWallpaperSheet(
-                            currentWallpaperId = state.wallpaperId,
-                            customWallpaperUri = state.customWallpaperUri,
-                            userWallpapers = state.customWallpapers,
-                            wallpaperDim = state.wallpaperDim,
-                            wallpaperTintColorLong = state.wallpaperTintColorLong,
-                            wallpaperTintAlpha = state.wallpaperTintAlpha,
-                            onSelectWallpaper = onSelectWallpaper,
-                            onSelectCustomWallpaperUri = saveCustomWallpaper,
-                            onRemoveCustomWallpaper = removeCustomWallpaper,
-                            onWallpaperDimChange = setWallpaperDim,
-                            onWallpaperTintChange = { colorLong, alpha -> viewModel.setWallpaperTint(colorLong, alpha) },
-                            onOpenCreator = onOpenCreator,
-                            onDeleteTheme = onDeleteTheme,
-                        ) { viewModel.setWallpaperPickerVisible(visible = false) }
-                    }
-
-
-
-                    // Atmospheric Theme Creator Dialog
-                    if (state.showAtmosphericCreator) {
-                        AtmosphericThemeCreatorDialog(
-                            onSave = { name, colors, isDark, applyAsWallpaper ->
-                                viewModel.saveAtmosphericTheme(name, colors, isDark, applyAsWallpaper)
-                            },
-                            onDismiss = { viewModel.setAtmosphericCreatorVisible(false) }
-                        )
-                    }
-
-                    // Sheet 3: Full Category Manager & Restructuring Sheet
-                    if (state.showCategoryManagerSheet) {
-                        CategoryManagerSheet(
-                            categories = state.categories,
-                            installedApps = state.installedApps,
-                            onAddCategory = { title ->
-                                viewModel.addCategory(title)
-                            },
-                            onRenameCategory = { id, title ->
-                                viewModel.renameCategory(id, title)
-                            },
-                            onDeleteCategory = { id ->
-                                viewModel.deleteCategory(id)
-                            },
-                            onToggleCategoryVisibility = { id ->
-                                viewModel.toggleCategoryVisibility(id)
-                            },
-                            onMoveCategoryUp = { id ->
-                                viewModel.moveCategoryUp(id)
-                            },
-                            onMoveCategoryDown = { id ->
-                                viewModel.moveCategoryDown(id)
-                            },
-                            onResetToDefaults = {
-                                viewModel.resetCategoriesToDefault()
-                            },
-                            geminiApiKey = state.geminiApiKey,
-                            geminiKeyStatus = state.geminiKeyStatus,
-                            isAiCategorizing = state.isAiCategorizingApps,
-                            aiCategorizationStatus = state.aiCategorizationStatus,
-                            onSaveGeminiApiKey = { viewModel.setGeminiApiKey(it) },
-                            onRunAiCategorizeAll = { viewModel.runGeminiSmartCategorization(onlyUncategorized = false) },
-                            onRunAiCategorizeUncategorized = { viewModel.runGeminiSmartCategorization(onlyUncategorized = true) },
-                            onClearAiStatus = { viewModel.clearAiCategorizationStatus() },
-                        ) { viewModel.setCategoryManagerSheetVisible(visible = false) }
-                    }
+                    LauncherSecondaryOverlays(
+                        state = state,
+                        onSelectWallpaper = onSelectWallpaper,
+                        saveCustomWallpaper = saveCustomWallpaper,
+                        removeCustomWallpaper = removeCustomWallpaper,
+                        setWallpaperDim = setWallpaperDim,
+                        onOpenCreator = onOpenCreator,
+                        onDeleteTheme = onDeleteTheme
+                    )
                 }
             }
         }
@@ -1700,6 +1591,9 @@ class MainActivity : FragmentActivity() {
             viewModel.setShowAiWidgetCreator(false)
             viewModel.setAtmosphericCreatorVisible(false)
             viewModel.navigateTo(LauncherScreen.HOME)
+            if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {
+                viewModel.refreshGeminiGreeting(force = false)
+            }
         }
     }
 
@@ -1717,6 +1611,9 @@ class MainActivity : FragmentActivity() {
         viewModel.refreshApps(forceRefresh = true)
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()
+        if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {
+            viewModel.refreshGeminiGreeting(force = false)
+        }
     }
 
     override fun onDestroy() {
@@ -1724,5 +1621,205 @@ class MainActivity : FragmentActivity() {
         try {
             appWidgetHost?.stopListening()
         } catch (_: Exception) {}
+    }
+
+    @Composable
+    private fun LauncherSecondaryOverlays(
+        state: com.freelauncher.app.ui.viewmodel.LauncherUiState,
+        onSelectWallpaper: (String) -> Unit,
+        saveCustomWallpaper: (android.net.Uri) -> Unit,
+        removeCustomWallpaper: () -> Unit,
+        setWallpaperDim: (Float) -> Unit,
+        onOpenCreator: () -> Unit,
+        onDeleteTheme: (String) -> Unit
+    ) {
+        // Gemini AI Widget Creator Dialog
+        if (state.showAiWidgetCreator) {
+            com.freelauncher.app.ui.components.AiWidgetCreatorDialog(
+                hasApiKey = state.geminiApiKey.isNotBlank(),
+                isGenerating = state.isGeneratingAiWidget,
+                onGenerate = { prompt -> viewModel.createAiWidget(prompt) },
+                onDismiss = { viewModel.setShowAiWidgetCreator(false) }
+            )
+        }
+
+        // Apple Pencil Scribble Animation Tuner Sheet
+        if (state.showScribbleTunerSheet) {
+            ScribbleTunerSheet(
+                config = state.scribbleTunerConfig,
+                scribbleSpeedMs = state.scribbleSpeedMs,
+                onConfigChanged = { viewModel.updateScribbleTunerConfig(it) },
+                onScribbleSpeedChanged = { viewModel.setScribbleSpeedMs(it) },
+                onDismiss = { viewModel.setScribbleTunerSheetVisible(false) },
+                scribbleRecognizer = viewModel.scribbleRecognizer,
+                modelStatus = state.scribbleModelStatus,
+                onRetryModelDownload = { viewModel.retryScribbleModelDownload() }
+            )
+        }
+
+        // Spatial 2D Page Manager Sheet
+        if (state.showPageManagerSheet) {
+            PageManagerSheet(
+                topPage = state.topPage,
+                leftPage = state.leftPage,
+                rightPage = state.rightPage,
+                bottomPage = state.bottomPage,
+                onApply = { top, left, right, bottom ->
+                    viewModel.saveDirectionalPages(top, left, right, bottom)
+                },
+                onDismiss = { viewModel.setPageManagerSheetVisible(false) }
+            )
+        }
+
+        // Minimal Icon Pack Creator Dialog
+        if (state.showMinimalIconPackCreator) {
+            MinimalIconPackCreatorDialog(
+                initialConfig = state.minimalIconPackConfig,
+                onDismiss = { viewModel.setShowMinimalIconPackCreator(false) },
+                onSaveConfig = { viewModel.saveMinimalIconPackConfig(it) },
+                iconPackManager = viewModel.iconPackManager
+            )
+        }
+
+        // About noma & Support Sheet
+        if (state.showAboutSheet) {
+            AboutSheet(
+                onOpenUrl = { url -> viewModel.openWebUrl(this@MainActivity, url) },
+                onCheckForUpdates = { viewModel.checkForUpdates(this@MainActivity) },
+                onDismiss = { viewModel.setAboutSheetVisible(false) }
+            )
+        }
+
+        // Mindful Pause Dialog
+        if (state.appPendingMindfulPause != null) {
+            MindfulPauseDialog(
+                app = state.appPendingMindfulPause,
+                durationSeconds = state.mindfulPauseDurationSec,
+                onContinue = { viewModel.confirmMindfulPause(this@MainActivity) },
+                onCancel = { viewModel.cancelMindfulPause() }
+            )
+        }
+
+        // Set/Change 4-Digit PIN Dialog
+        if (state.showSetPinDialog) {
+            SetPinDialog(
+                existingPin = state.customPin,
+                onDismiss = { viewModel.setSetPinDialogVisible(false) },
+                onConfirmPin = { pin ->
+                    viewModel.setCustomPin(pin)
+                }
+            )
+        }
+
+        // Backup & Restore Sheet
+        if (state.showBackupSheet) {
+            BackupRestoreSheet(
+                onExportBackupJson = { viewModel.exportBackupJson() },
+                onImportBackupJson = { json -> viewModel.importBackupJson(json) },
+                onDismiss = { viewModel.setBackupSheetVisible(false) }
+            )
+        }
+
+        // 4-Digit PIN Unlock Numpad Sheet
+        if (state.showPinUnlockSheet) {
+            PinUnlockSheet(
+                targetPin = state.customPin,
+                lockoutSeconds = state.pinLockoutSeconds,
+                onVerifyPin = { pin -> viewModel.verifyEnteredPin(pin) },
+                onPinCorrect = {
+                    viewModel.unlockAllApps(this@MainActivity)
+                },
+                onSwitchToBiometric = {
+                    viewModel.setPinUnlockSheetVisible(false)
+                    viewModel.setLockMethod("biometric")
+                    viewModel.requestAccessToAllApps()
+                },
+                onDismiss = {
+                    viewModel.setPinUnlockSheetVisible(false)
+                    viewModel.onBiometricPromptHandled()
+                }
+            )
+        }
+
+        // Onboarding & Gesture Guide Sheet
+        if (state.showOnboardingGuide) {
+            OnboardingSheet(
+                onSetDefaultLauncher = {
+                    viewModel.openDefaultLauncherChooser(this@MainActivity)
+                },
+                onCompleteOnboarding = {
+                    viewModel.completeOnboarding()
+                },
+                onDismiss = {
+                    viewModel.completeOnboarding()
+                }
+            )
+        }
+
+        // Sheet 2: Transparent Atmosphere & Wallpaper Selector
+        if (state.showWallpaperPicker) {
+            TransparentWallpaperSheet(
+                currentWallpaperId = state.wallpaperId,
+                customWallpaperUri = state.customWallpaperUri,
+                userWallpapers = state.customWallpapers,
+                wallpaperDim = state.wallpaperDim,
+                wallpaperTintColorLong = state.wallpaperTintColorLong,
+                wallpaperTintAlpha = state.wallpaperTintAlpha,
+                onSelectWallpaper = onSelectWallpaper,
+                onSelectCustomWallpaperUri = saveCustomWallpaper,
+                onRemoveCustomWallpaper = removeCustomWallpaper,
+                onWallpaperDimChange = setWallpaperDim,
+                onWallpaperTintChange = { colorLong, alpha -> viewModel.setWallpaperTint(colorLong, alpha) },
+                onOpenCreator = onOpenCreator,
+                onDeleteTheme = onDeleteTheme,
+            ) { viewModel.setWallpaperPickerVisible(visible = false) }
+        }
+
+        // Atmospheric Theme Creator Dialog
+        if (state.showAtmosphericCreator) {
+            AtmosphericThemeCreatorDialog(
+                onSave = { name, colors, isDark, applyAsWallpaper ->
+                    viewModel.saveAtmosphericTheme(name, colors, isDark, applyAsWallpaper)
+                },
+                onDismiss = { viewModel.setAtmosphericCreatorVisible(false) }
+            )
+        }
+
+        // Sheet 3: Full Category Manager & Restructuring Sheet
+        if (state.showCategoryManagerSheet) {
+            CategoryManagerSheet(
+                categories = state.categories,
+                installedApps = state.installedApps,
+                onAddCategory = { title ->
+                    viewModel.addCategory(title)
+                },
+                onRenameCategory = { id, title ->
+                    viewModel.renameCategory(id, title)
+                },
+                onDeleteCategory = { id ->
+                    viewModel.deleteCategory(id)
+                },
+                onToggleCategoryVisibility = { id ->
+                    viewModel.toggleCategoryVisibility(id)
+                },
+                onMoveCategoryUp = { id ->
+                    viewModel.moveCategoryUp(id)
+                },
+                onMoveCategoryDown = { id ->
+                    viewModel.moveCategoryDown(id)
+                },
+                onResetToDefaults = {
+                    viewModel.resetCategoriesToDefault()
+                },
+                geminiApiKey = state.geminiApiKey,
+                geminiKeyStatus = state.geminiKeyStatus,
+                isAiCategorizing = state.isAiCategorizingApps,
+                aiCategorizationStatus = state.aiCategorizationStatus,
+                onSaveGeminiApiKey = { viewModel.setGeminiApiKey(it) },
+                onRunAiCategorizeAll = { viewModel.runGeminiSmartCategorization(onlyUncategorized = false) },
+                onRunAiCategorizeUncategorized = { viewModel.runGeminiSmartCategorization(onlyUncategorized = true) },
+                onClearAiStatus = { viewModel.clearAiCategorizationStatus() },
+            ) { viewModel.setCategoryManagerSheetVisible(visible = false) }
+        }
     }
 }

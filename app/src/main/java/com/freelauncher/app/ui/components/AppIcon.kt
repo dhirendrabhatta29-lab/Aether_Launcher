@@ -57,6 +57,32 @@ fun AppIcon(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp
 ) {
+    val customOverrides by (iconPackManager?.customOverrides?.collectAsState()
+        ?: remember { mutableStateOf(emptyMap()) })
+    val customOverride = if (mode != IconDisplayMode.TEXT_ONLY) customOverrides[app.packageName] else null
+
+    if (customOverride != null && iconPackManager != null) {
+        val customDrawable by produceState<Drawable?>(
+            initialValue = null,
+            app.packageName,
+            customOverride.iconPackPackage,
+            customOverride.drawableName,
+            iconPackManager
+        ) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                iconPackManager.loadDrawableByName(customOverride.iconPackPackage, customOverride.drawableName)
+            }
+        }
+        if (customDrawable != null) {
+            DrawableImageIcon(
+                drawable = customDrawable!!,
+                size = size,
+                modifier = modifier
+            )
+            return
+        }
+    }
+
     when (mode) {
         IconDisplayMode.TEXT_ONLY -> {
             // Text only mode: No icon or monogram badge is rendered

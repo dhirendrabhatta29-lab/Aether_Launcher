@@ -281,6 +281,48 @@ class ScribbleSearchTest {
     }
 
     @Test
+    fun testFolderOrderPersistenceAndSorting() {
+        val apps = listOf(
+            AppItem(id = "a", packageName = "com.alpha", label = "Alpha"),
+            AppItem(id = "b", packageName = "com.beta", label = "Beta"),
+            AppItem(id = "c", packageName = "com.gamma", label = "Gamma")
+        )
+        val orders = mapOf("WORK" to listOf("c", "a"))
+        val json = com.freelauncher.app.data.repository.LauncherRepository.serializeFolderOrders(orders)
+        val decoded = com.freelauncher.app.data.repository.LauncherRepository.deserializeFolderOrders(json)
+        assertEquals(listOf("c", "a"), decoded["WORK"])
+
+        val reordered = com.freelauncher.app.data.repository.LauncherRepository.applyFolderOrder(apps, decoded["WORK"])
+        assertEquals(listOf("Gamma", "Alpha", "Beta"), reordered.map { it.label })
+    }
+
+    @Test
+    fun testCustomAppIconOverrideSerialization() {
+        val overrides = mapOf(
+            "com.android.chrome" to com.freelauncher.app.data.service.CustomAppIconOverride(
+                iconPackPackage = "com.pack.delta",
+                drawableName = "chrome_alt"
+            )
+        )
+        val json = com.freelauncher.app.data.service.IconPackManager.serializeCustomOverrides(overrides)
+        val decoded = com.freelauncher.app.data.service.IconPackManager.deserializeCustomOverrides(json)
+        assertEquals(1, decoded.size)
+        assertEquals("com.pack.delta", decoded["com.android.chrome"]?.iconPackPackage)
+        assertEquals("chrome_alt", decoded["com.android.chrome"]?.drawableName)
+    }
+
+    @Test
+    fun testGeminiGreetingRefreshPolicy() {
+        val now = 1_700_000_000_000L
+        assertTrue(com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(now - 1000L, now, 60, "", force = false))
+        assertTrue(com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(now - 1000L, now, 60, "AI Error: 429", force = false))
+        assertTrue(com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(0L, now, 60, "Komorebi", force = false))
+        assertTrue(com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(now - 3_700_000L, now, 60, "Komorebi", force = false))
+        assertFalse(com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(now - 600_000L, now, 60, "Komorebi", force = false))
+        assertTrue(com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(now - 600_000L, now, 60, "Komorebi", force = true))
+    }
+
+    @Test
     fun testGeminiCategorizationJsonParsing() {
         val categories = listOf(
             com.freelauncher.app.data.models.AppCategoryInfo("FINANCE", "FINANCE"),

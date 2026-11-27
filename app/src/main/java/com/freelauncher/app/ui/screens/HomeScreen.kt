@@ -117,7 +117,8 @@ fun HomeScreen(
     iconPackManager: IconPackManager? = null,
     scribbleRecognizer: ScribbleRecognizer? = null,
     onSelectScribbleCandidate: (String) -> Unit = {},
-    onScribbleTouchDown: () -> Unit = {}
+    onScribbleTouchDown: () -> Unit = {},
+    onRefreshGeminiGreeting: () -> Unit = {}
 ) {
     BackHandler(enabled = true) {
         if (state.isClockEditMode) {
@@ -849,18 +850,49 @@ fun HomeScreen(
                     }
 
                     // Contextual Greeting
-                    Text(
-                        text = greetingText,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Light,
-                            letterSpacing = 1.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center,
+                    val canTapGeminiGreeting = state.customGreeting == "gemini_ai" && !isEditMode
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .scale(clockAnimScale.coerceAtMost(1.15f))
-                            .testTag("contextual_greeting_text")
-                    )
+                            .then(
+                                if (canTapGeminiGreeting) Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        LauncherHaptics.playClick(context)
+                                        onRefreshGeminiGreeting()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                else Modifier
+                            )
+                    ) {
+                        AnimatedContent(
+                            targetState = greetingText,
+                            transitionSpec = {
+                                fadeIn(tween(320)) togetherWith fadeOut(tween(220))
+                            },
+                            label = "home_greeting_crossfade"
+                        ) { targetGreeting ->
+                            Text(
+                                text = targetGreeting,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Light,
+                                    letterSpacing = 1.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("contextual_greeting_text")
+                            )
+                        }
+                        if (canTapGeminiGreeting && state.isRefreshingGeminiGreeting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(10.dp),
+                                strokeWidth = 1.4.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
 
                     // Active Screen Time Today Indicator
                     if (state.showTimeAway && state.hasUsagePermission && state.timeAwayStats != null) {

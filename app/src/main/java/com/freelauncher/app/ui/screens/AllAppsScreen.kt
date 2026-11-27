@@ -75,7 +75,11 @@ fun AllAppsScreen(
     onRequestRootAccess: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onExitSearchOnlyMode: () -> Unit = {},
-    onOpenCategoryManager: () -> Unit = {}
+    onOpenCategoryManager: () -> Unit = {},
+    onOpenIconPackSheet: () -> Unit = {},
+    onMoveAppInFolder: (categoryId: String, orderedIds: List<String>, appId: String, delta: Int) -> Unit = { _, _, _, _ -> },
+    onPromoteAppInFolder: (categoryId: String, orderedIds: List<String>, appId: String) -> Unit = { _, _, _ -> },
+    onResetFolderOrder: (categoryId: String) -> Unit = {}
 ) {
     when (state.appDrawerStyle) {
         com.freelauncher.app.data.models.AppDrawerStyle.IOS_LIBRARY -> IosAppLibraryDrawer(
@@ -87,7 +91,11 @@ fun AllAppsScreen(
             onOpenSettings = onOpenSettings,
             iconPackManager = iconPackManager,
             modifier = modifier,
-            onOpenCategoryManager = onOpenCategoryManager
+            onOpenCategoryManager = onOpenCategoryManager,
+            onOpenIconPackSheet = onOpenIconPackSheet,
+            onMoveAppInFolder = onMoveAppInFolder,
+            onPromoteAppInFolder = onPromoteAppInFolder,
+            onResetFolderOrder = onResetFolderOrder
         )
         com.freelauncher.app.data.models.AppDrawerStyle.PIXEL_DRAWER -> PixelAppDrawer(
             state = state,
@@ -97,7 +105,8 @@ fun AllAppsScreen(
             onSearchQueryChange = onSearchQueryChange,
             onOpenSettings = onOpenSettings,
             iconPackManager = iconPackManager,
-            modifier = modifier
+            modifier = modifier,
+            onOpenIconPackSheet = onOpenIconPackSheet
         )
         com.freelauncher.app.data.models.AppDrawerStyle.CLASSIC -> NeoMinimalAppDrawer(
             state = state,
@@ -112,7 +121,8 @@ fun AllAppsScreen(
             onRequestRootAccess = onRequestRootAccess,
             onOpenSettings = onOpenSettings,
             onExitSearchOnlyMode = onExitSearchOnlyMode,
-            onOpenCategoryManager = onOpenCategoryManager
+            onOpenCategoryManager = onOpenCategoryManager,
+            onOpenIconPackSheet = onOpenIconPackSheet
         )
         com.freelauncher.app.data.models.AppDrawerStyle.NEO_MINIMAL -> NeoMinimalAppDrawer(
             state = state,
@@ -127,7 +137,8 @@ fun AllAppsScreen(
             onRequestRootAccess = onRequestRootAccess,
             onOpenSettings = onOpenSettings,
             onExitSearchOnlyMode = onExitSearchOnlyMode,
-            onOpenCategoryManager = onOpenCategoryManager
+            onOpenCategoryManager = onOpenCategoryManager,
+            onOpenIconPackSheet = onOpenIconPackSheet
         )
     }
 }

@@ -134,10 +134,50 @@ object GeminiService {
         }
     }
 
-    suspend fun fetchGeminiLiteraryGreeting(apiKey: String): String? = withContext(Dispatchers.IO) {
+    fun shouldRefreshGeminiGreeting(
+        lastUpdatedMs: Long,
+        nowMs: Long,
+        intervalMinutes: Int,
+        cachedGreeting: String,
+        force: Boolean
+    ): Boolean {
+        if (force) return true
+        val trimmed = cachedGreeting.trim()
+        if (trimmed.isBlank() || trimmed.startsWith("AI Error:")) return true
+        if (lastUpdatedMs <= 0L) return true
+        val thresholdMs = intervalMinutes.coerceAtLeast(15).toLong() * 60_000L
+        return (nowMs - lastUpdatedMs) >= thresholdMs
+    }
+
+    suspend fun fetchGeminiLiteraryGreeting(
+        apiKey: String,
+        previousGreeting: String = "",
+        calendar: Calendar = Calendar.getInstance()
+    ): String? = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) return@withContext null
-        val prompt = "Give ONE short, inspiring literary greeting (max 18 words): either a rare evocative English word with its brief meaning, OR a short authentic quote from a renowned writer (e.g. Murakami, Devkota, Borges, Woolf, Rumi, Marcus Aurelius, Tagore). Output ONLY the single line, no markdown."
-        callGeminiText(apiKey, prompt)?.trim()?.trim('"')
+        val hour = calendar.get(Calendar.HOUR_OF_DAY)
+        val timeOfDay = when (hour) {
+            in 5..11 -> "morning"
+            in 12..16 -> "afternoon"
+            in 17..21 -> "evening"
+            else -> "late night"
+        }
+        val dayName = calendar.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, java.util.Locale.ENGLISH) ?: "today"
+        val themes = listOf(
+            "a rare evocative English word with its brief definition",
+            "an authentic literary quote from a renowned writer (e.g. Murakami, Borges, Woolf, Devkota, Rumi, Tagore, Marcus Aurelius)",
+            "a tranquil poetic nature observation fitting $timeOfDay",
+            "a brief philosophical reflection on stillness and focus"
+        )
+        val themeIdx = ((calendar.get(Calendar.MINUTE) + hour + calendar.get(Calendar.DAY_OF_YEAR)) and 0x7FFFFFFF) % themes.size
+        val avoidClause = if (previousGreeting.isNotBlank()) {
+            " Do NOT repeat or paraphrase: \"$previousGreeting\"."
+        } else {
+            ""
+        }
+        val prompt = "Give ONE fresh, inspiring literary greeting (max 18 words) for $dayName $timeOfDay: ${themes[themeIdx]}.$avoidClause Output ONLY the single line, no markdown."
+        val raw = callGeminiText(apiKey, prompt)?.trim()?.trim('"')
+        if (raw.isNullOrBlank() || raw.startsWith("AI Error:")) null else raw
     }
 
     suspend fun generateAiWidget(apiKey: String, userPrompt: String): AiWidgetSpec = withContext(Dispatchers.IO) {
