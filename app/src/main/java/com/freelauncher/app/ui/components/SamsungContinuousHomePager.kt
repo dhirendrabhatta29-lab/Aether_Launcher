@@ -8,6 +8,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -214,10 +215,13 @@ fun SamsungContinuousHomePager(
             }
         }
 
+        androidx.compose.runtime.CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = flingBehavior,
-            beyondViewportPageCount = 1,
+            // Keep adjacent pages out of composition: widgets pages can host several expensive
+            // RemoteViews trees and composing them while scrolling caused visible frame drops.
+            beyondViewportPageCount = 0,
             userScrollEnabled = !scribbleState.isActive && !scribbleState.isDrawing,
             modifier = modifier.fillMaxSize()
         ) { page ->
@@ -393,6 +397,7 @@ fun SamsungContinuousHomePager(
                 else -> {}
             }
             }
+        }
         }
     }
 }
