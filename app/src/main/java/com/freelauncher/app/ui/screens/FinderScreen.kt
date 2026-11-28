@@ -2,9 +2,13 @@ package com.freelauncher.app.ui.screens
 
 import android.app.SearchManager
 import android.content.Intent
+import android.media.ThumbnailUtils
 import android.net.Uri
+import android.os.Build
+import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.freelauncher.app.ui.util.TrackScrollHaptics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -138,13 +149,13 @@ fun FinderScreen(
         }
     }
 
-    val matchingApps = remember(state.installedApps, state.finderQuery, state.isScribbleSearchMode) {
+    val matchingApps = remember(state.installedApps, state.finderQuery) {
         if (state.finderQuery.isNotBlank()) {
             InstalledAppMatcher.matchApps(
                 installedApps = state.installedApps,
                 query = state.finderQuery,
                 limit = 100,
-                isScribbleSearch = state.isScribbleSearchMode
+                isScribbleSearch = false
             )
         } else {
             emptyList()
@@ -522,6 +533,17 @@ fun FinderScreen(
 
                         // Matching Apps
                         if (matchingApps.isNotEmpty()) {
+                            item(key = "finder_apps_header") {
+                                Text(
+                                    text = "APPS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                                )
+                            }
                             items(
                                 items = matchingApps,
                                 key = { "finder_app_${it.id.ifBlank { "${it.packageName}/${it.activityName}" }}" }
@@ -536,6 +558,7 @@ fun FinderScreen(
                                     AllAppsAlignment.CENTER -> Alignment.Center
                                     AllAppsAlignment.RIGHT -> Alignment.CenterEnd
                                 }
+                                val showIcon = state.iconDisplayMode != IconDisplayMode.TEXT_ONLY
 
                                 Box(
                                     modifier = Modifier
@@ -563,14 +586,14 @@ fun FinderScreen(
                                             AllAppsAlignment.RIGHT -> Arrangement.End
                                         }
                                     ) {
-                                        if (state.iconDisplayMode != IconDisplayMode.TEXT_ONLY && state.allAppsAlignment == AllAppsAlignment.LEFT) {
+                                        if (showIcon && state.allAppsAlignment != AllAppsAlignment.RIGHT) {
                                             AppIcon(
                                                 app = app,
                                                 mode = state.iconDisplayMode,
                                                 iconPackPackage = state.selectedIconPackPackage,
                                                 iconPackManager = effectiveIconPackManager,
                                                 minimalConfig = state.minimalIconPackConfig,
-                                                size = (22.sp.value * state.sixAppsScale).dp
+                                                size = (26.sp.value * state.sixAppsScale).dp
                                             )
                                             Spacer(modifier = Modifier.width(12.dp))
                                         }
@@ -587,6 +610,18 @@ fun FinderScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+
+                                        if (showIcon && state.allAppsAlignment == AllAppsAlignment.RIGHT) {
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            AppIcon(
+                                                app = app,
+                                                mode = state.iconDisplayMode,
+                                                iconPackPackage = state.selectedIconPackPackage,
+                                                iconPackManager = effectiveIconPackManager,
+                                                minimalConfig = state.minimalIconPackConfig,
+                                                size = (26.sp.value * state.sixAppsScale).dp
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -711,26 +746,111 @@ fun FinderScreen(
                                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                                 )
                             }
+                            val visualMedia = state.finderSearchBundle.files.filter { it.isVisualMedia }
+                            if (visualMedia.size >= 2) {
+                                item(key = "finder_media_strip") {
+                                    androidx.compose.foundation.lazy.LazyRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(visualMedia, key = { "strip_${it.contentUri}_${it.path}" }) { media ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(width = 92.dp, height = 116.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable {
+                                                        LauncherHaptics.playClick(context)
+                                                        keyboardController?.hide()
+                                                        if (!UniversalSearchManager.openDeviceFile(context, media)) {
+                                                            android.widget.Toast.makeText(context, "No app can open this file", android.widget.Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                            ) {
+                                                FinderMediaThumbnail(
+                                                    file = media,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                if (media.isVideo) {
+                                                    Text(
+                                                        text = "▶",
+                                                        color = Color.White,
+                                                        fontSize = 18.sp,
+                                                        modifier = Modifier
+                                                            .align(Alignment.Center)
+                                                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             items(
                                 items = state.finderSearchBundle.files,
-                                key = { "file_${it.path}_${it.name}" }
+                                key = { "file_${it.path}_${it.name}_${it.contentUri}" }
                             ) { fileRes ->
                                 LiquidGlassCard(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            LauncherHaptics.playClick(context)
+                                            keyboardController?.hide()
+                                            if (!UniversalSearchManager.openDeviceFile(context, fileRes)) {
+                                                android.widget.Toast.makeText(context, "No app can open this file", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
                                     cornerRadius = 16.dp
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (fileRes.isVisualMedia) {
+                                                FinderMediaThumbnail(file = fileRes, modifier = Modifier.fillMaxSize())
+                                            } else {
+                                                Text(
+                                                    text = finderFileBadge(fileRes),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = fileRes.name,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = buildString {
+                                                    if (!fileRes.isDirectory && fileRes.sizeBytes > 0) {
+                                                        append(android.text.format.Formatter.formatShortFileSize(context, fileRes.sizeBytes))
+                                                        append(" • ")
+                                                    }
+                                                    append(fileRes.path.substringBeforeLast('/').substringAfterLast('/').ifBlank { fileRes.path })
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         Text(
-                                            text = fileRes.name,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = fileRes.path,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            text = if (fileRes.isDirectory) "BROWSE" else "OPEN",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -1107,5 +1227,83 @@ fun FinderScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FinderMediaThumbnail(
+    file: com.freelauncher.app.data.service.DeviceFileSearchResult,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val resolvedUri = remember(file.contentUri, file.path) {
+        UniversalSearchManager.resolveFileUri(context, file)
+    }
+
+    if (file.isVideo) {
+        val videoThumb by produceState<android.graphics.Bitmap?>(
+            initialValue = null,
+            key1 = file.contentUri,
+            key2 = file.path
+        ) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && resolvedUri != null) {
+                        context.contentResolver.loadThumbnail(resolvedUri, Size(256, 256), null)
+                    } else if (file.path.isNotBlank()) {
+                        @Suppress("DEPRECATION")
+                        ThumbnailUtils.createVideoThumbnail(
+                            file.path,
+                            android.provider.MediaStore.Video.Thumbnails.MINI_KIND
+                        )
+                    } else null
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+        }
+
+        if (videoThumb != null) {
+            Image(
+                bitmap = videoThumb!!.asImageBitmap(),
+                contentDescription = file.name,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+            )
+        } else {
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                Text(
+                    text = "VID",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    } else {
+        val modelData: Any? = resolvedUri ?: file.path.takeIf { it.isNotBlank() }?.let { File(it) }
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(modelData)
+                .size(256)
+                .crossfade(true)
+                .build(),
+            contentDescription = file.name,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    }
+}
+
+private fun finderFileBadge(file: com.freelauncher.app.data.service.DeviceFileSearchResult): String = when {
+    file.isDirectory -> "DIR"
+    file.isAudio -> "AUD"
+    file.mimeType.equals("application/pdf", ignoreCase = true) ||
+        file.name.endsWith(".pdf", ignoreCase = true) -> "PDF"
+    else -> {
+        val ext = file.name.substringAfterLast('.', "")
+            .ifBlank { file.mimeType.substringAfterLast('/', "") }
+            .uppercase(Locale.ROOT)
+            .take(4)
+        ext.ifBlank { "FILE" }
     }
 }

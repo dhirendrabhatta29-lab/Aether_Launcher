@@ -25,4 +25,14 @@ class BikramSambatCalendarTest {
             assertEquals("Round trip failed for $y-$m-$d", Triple(y, m, d), backAd)
         }
     }
+
+    @Test
+    fun `2083 BS dates match official Nepal Panchanga calendar`() {
+        assertEquals(BsDate(2083, 1, 1), BikramSambatCalendar.adToBs(2026, 4, 14))
+        assertEquals(BsDate(2083, 8, 12), BikramSambatCalendar.adToBs(2026, 11, 28))
+        assertEquals(Triple(2026, 11, 28), BikramSambatCalendar.bsToAd(2083, 8, 12))
+        assertEquals(BsDate(2084, 1, 1), BikramSambatCalendar.adToBs(2027, 4, 14))
+        assertEquals(31, BikramSambatCalendar.daysInBsMonth(2083, 6)) // Ashwin
+        assertEquals(29, BikramSambatCalendar.daysInBsMonth(2083, 8)) // Mangsir
+    }
 }

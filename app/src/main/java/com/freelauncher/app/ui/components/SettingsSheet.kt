@@ -292,20 +292,23 @@ fun SettingsSheet(
         }
     }
 
-    val categoryTitle = when (selectedCategory) {
-        "personalization" -> "Personalization"
-        "animations" -> "Animations & Transitions"
-        "layout" -> "Home Screen"
-        "apps" -> "Apps & Icons"
-        "app_screen_styles" -> "App Screen Styles"
-        "gestures" -> "Gestures"
-        "haptics" -> "Haptics & Tactile"
-        "focus" -> "Focus & Privacy"
-        "feeds" -> "Feeds & Content"
-        "backup" -> "Backup & Restore"
-        "about" -> "About Aether"
-        else -> "Settings"
+    val categoryMeta = remember {
+        mapOf(
+            "personalization" to ("Themes & Visuals" to "Palettes, Liquid Glass, wallpaper & fonts"),
+            "layout" to ("Home & Widgets" to "Clock style, greetings, blur, glance & AI"),
+            "animations" to ("Motion & Transitions" to "Samsung canvas, Windows Metro & response curves"),
+            "app_screen_styles" to ("App Drawer" to "Neo Minimal, iOS Library, Pixel Grid & search"),
+            "apps" to ("Apps & Icons" to "Icon packs, categories, Quick Access & Finder"),
+            "gestures" to ("Gestures & Ink" to "Navigation map, split shade & scribble"),
+            "haptics" to ("Haptics & Tactile" to "Per-action vibration profiles & intensity"),
+            "focus" to ("Focus & Security" to "Per-app lock, PIN, biometrics & mindful pause"),
+            "feeds" to ("News & Reader" to "Nepali RSS sources & native article view"),
+            "backup" to ("Backup & Restore" to "Export & import launcher configuration JSON"),
+            "about" to ("About Aether" to "Build info, source repository & credits")
+        )
     }
+    val categoryTitle = categoryMeta[selectedCategory]?.first ?: "Settings"
+    val categorySubtitle = categoryMeta[selectedCategory]?.second ?: "Tune your launcher"
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Live preview of Settings Index underneath when swiping back from any sub-menu
@@ -327,35 +330,34 @@ fun SettingsSheet(
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = "settings",
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontWeight = FontWeight.Light,
-                            letterSpacing = (-0.5).sp,
-                            fontSize = 34.sp
+                        text = "Settings",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.5).sp
                         ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("AETHER LAUNCHER", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp), color = MaterialTheme.colorScheme.primary)
-                            Text("Control Center • v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                            Text("v${BuildConfig.VERSION_NAME} • ${currentTheme.displayName}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     listOf(
-                        "Themes & Personalization",
-                        "Home, Blur, Widgets & AI",
-                        "Apps & Quick Access",
-                        "Gestures & Navigation",
-                        "News Feeds & Reader",
-                        "Focus & Privacy"
+                        "Themes & Visuals",
+                        "Home & Widgets",
+                        "Motion & Transitions",
+                        "App Drawer",
+                        "Gestures & Ink",
+                        "Focus & Security"
                     ).forEach { label ->
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -400,157 +402,110 @@ fun SettingsSheet(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 24.dp),
-                contentPadding = PaddingValues(top = 18.dp, bottom = 50.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                    .padding(horizontal = 20.dp),
+                contentPadding = PaddingValues(top = 14.dp, bottom = 52.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Windows Phone Panoramic Header
+                // Revamped Adaptive Top App Bar (clean index title vs subpage Back + Title + Close)
                 item(key = "metro_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 6.dp),
+                            .padding(bottom = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (selectedCategory == "index") "settings" else categoryTitle.lowercase(Locale.ROOT),
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontWeight = FontWeight.Light,
-                                letterSpacing = (-0.5).sp,
-                                fontSize = 34.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (selectedCategory != "index") {
+                                Surface(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        selectedCategory = "index"
+                                    },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                            contentDescription = "Back to Settings",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (selectedCategory == "index") "Settings" else categoryTitle,
+                                    style = (if (selectedCategory == "index") {
+                                        MaterialTheme.typography.headlineLarge
+                                    } else {
+                                        MaterialTheme.typography.headlineSmall
+                                    }).copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = (-0.4).sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (selectedCategory == "index") {
+                                        "Aether Launcher • v${BuildConfig.VERSION_NAME}"
+                                    } else {
+                                        categorySubtitle
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
 
-                        IconButton(
-                            onClick = { if (selectedCategory == "index") onDismiss() else selectedCategory = "index" },
+                        Surface(
+                            onClick = {
+                                LauncherHaptics.playTick(context)
+                                onDismiss()
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(38.dp)
                                 .testTag("close_settings_button")
                         ) {
-                            Icon(
-                                imageVector = if (selectedCategory == "index") Icons.Default.Close else Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = if (selectedCategory == "index") "Close Settings" else "Back to settings",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close Settings",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                     }
                 }
 
                 // -------------------------------------------------------------
-                // HOMEPAGE INDEX PAGE
+                // HOMEPAGE INDEX PAGE (REVAMPED BENTO + DEEP SEARCH + SECTIONS)
                 // -------------------------------------------------------------
                 if (selectedCategory == "index") {
-                    // Aether Hero Header Card (Redesigned Settings UI)
-                    item(key = "aether_settings_hero") {
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "AETHER LAUNCHER",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = 1.6.sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = "Control Center",
-                                            style = MaterialTheme.typography.headlineSmall.copy(
-                                                fontWeight = FontWeight.SemiBold
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                    ) {
-                                        Text(
-                                            text = "v${BuildConfig.VERSION_NAME}",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            LauncherHaptics.playClick(context)
-                                            selectedCategory = "personalization"
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Themes", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            LauncherHaptics.playClick(context)
-                                            selectedCategory = "layout"
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Home & Glass", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            LauncherHaptics.playClick(context)
-                                            selectedCategory = "gestures"
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Outlined.TouchApp, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Gestures", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Search Bar
+                    // Search Bar (searches both categories and individual settings!)
                     item(key = "search_settings_bar") {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
                             border = androidx.compose.foundation.BorderStroke(
-                                0.5.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                1.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
                             ),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -562,8 +517,8 @@ fun SettingsSheet(
                                 Icon(
                                     imageVector = Icons.Default.Search,
                                     contentDescription = "Search Settings",
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
                                 )
                                 BasicTextField(
                                     value = searchQuery,
@@ -578,9 +533,9 @@ fun SettingsSheet(
                                     decorationBox = { inner ->
                                         if (searchQuery.isEmpty()) {
                                             Text(
-                                                text = "Search settings...",
+                                                text = "Search settings, clocks, gestures, locks...",
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
+                                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f)
                                             )
                                         }
                                         inner()
@@ -589,7 +544,7 @@ fun SettingsSheet(
                                 if (searchQuery.isNotEmpty()) {
                                     IconButton(
                                         onClick = { searchQuery = "" },
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(26.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
@@ -603,46 +558,259 @@ fun SettingsSheet(
                         }
                     }
 
+                    // Bento Overview + 2x2 Quick Controls (hidden while actively filtering a query)
+                    if (searchQuery.isBlank()) {
+                        item(key = "aether_settings_hero") {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    // Live Setup Strip
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        SettingsStatusPill(
+                                            label = currentTheme.displayName,
+                                            accent = MaterialTheme.colorScheme.primary,
+                                            onClick = { selectedCategory = "personalization" }
+                                        )
+                                        SettingsStatusPill(
+                                            label = currentClockStyle.displayName,
+                                            accent = MaterialTheme.colorScheme.tertiary,
+                                            onClick = { selectedCategory = "layout" }
+                                        )
+                                        SettingsStatusPill(
+                                            label = appDrawerStyle.displayName,
+                                            accent = MaterialTheme.colorScheme.secondary,
+                                            onClick = { selectedCategory = "app_screen_styles" }
+                                        )
+                                    }
+
+                                    data class QuickTile(
+                                        val key: String,
+                                        val title: String,
+                                        val value: String,
+                                        val icon: ImageVector,
+                                        val tint: Color
+                                    )
+                                    val tiles = listOf(
+                                        QuickTile("personalization", "Wallpaper & Look", currentTheme.displayName, Icons.Outlined.Palette, Color(0xFF7C3AED)),
+                                        QuickTile("layout", "Clock & Home", currentClockStyle.displayName, Icons.Outlined.Schedule, Color(0xFF0EA5E9)),
+                                        QuickTile("app_screen_styles", "App Drawer", appDrawerStyle.displayName, Icons.Outlined.ViewModule, Color(0xFF10B981)),
+                                        QuickTile("gestures", "Gestures & Ink", if (enableScribbleSearch) "Scribble On" else "Swipe Mode", Icons.Outlined.Draw, Color(0xFFF59E0B))
+                                    )
+                                    tiles.chunked(2).forEach { rowTiles ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowTiles.forEach { tile ->
+                                                Surface(
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        selectedCategory = tile.key
+                                                    },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(34.dp)
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .background(tile.tint.copy(alpha = 0.16f)),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = tile.icon,
+                                                                contentDescription = null,
+                                                                tint = tile.tint,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = tile.title,
+                                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = tile.value,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.secondary,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item(key = "settings_metro_categories") {
                         data class SettingsNavItem(
                             val key: String,
                             val title: String,
                             val description: String,
-                            val icon: androidx.compose.ui.graphics.vector.ImageVector
+                            val icon: ImageVector,
+                            val tint: Color,
+                            val statusChip: String? = null
                         )
+                        data class DeepSettingShortcut(
+                            val title: String,
+                            val categoryKey: String,
+                            val categoryLabel: String,
+                            val keywords: String
+                        )
+
+                        val deepShortcuts = remember {
+                            listOf(
+                                DeepSettingShortcut("Color Theme (Catppuccin, Nord, OLED)", "personalization", "Themes & Visuals", "theme dark oled catppuccin nord pastel"),
+                                DeepSettingShortcut("Wallpaper, Dim & Tint", "personalization", "Themes & Visuals", "wallpaper lockscreen dim blur tint background"),
+                                DeepSettingShortcut("Design Elements & Liquid Glass", "personalization", "Themes & Visuals", "liquid glass blur frost material"),
+                                DeepSettingShortcut("System Font & Typography", "personalization", "Themes & Visuals", "font typography mono serif"),
+                                DeepSettingShortcut("Home Clock Styles (XOS 3D Bubble, Swiss...)", "layout", "Home & Widgets", "clock style xos kwgt bubble swiss flip analog"),
+                                DeepSettingShortcut("Contextual & Gemini AI Greetings", "layout", "Home & Widgets", "greeting gemini literary interval auto update"),
+                                DeepSettingShortcut("Gemini API Key & Smart Features", "layout", "Home & Widgets", "gemini api key ai"),
+                                DeepSettingShortcut("Home Widgets & Telemetry Glance", "layout", "Home & Widgets", "widgets calendar weather battery telemetry sticky note"),
+                                DeepSettingShortcut("Samsung OneUI Canvas & Metro Swipes", "animations", "Motion & Transitions", "samsung canvas windows metro animations transitions loop spring"),
+                                DeepSettingShortcut("Uniform Swipe-to-Home Animation", "animations", "Motion & Transitions", "uniform swipe home zoom"),
+                                DeepSettingShortcut("App Drawer Style (iOS Library / Pixel / Neo)", "app_screen_styles", "App Drawer", "app screen drawer ios pixel neo minimal alphabet"),
+                                DeepSettingShortcut("Icon Pack, Icon Style & Drawer Search", "apps", "Apps & Icons", "icon pack monogram custom icon auto launch"),
+                                DeepSettingShortcut("Edit App Categories & AI Categorize", "apps", "Apps & Icons", "category folder smart categorize"),
+                                DeepSettingShortcut("Quick Access (6 Pinned Apps)", "apps", "Apps & Icons", "quick access pinned scale most used"),
+                                DeepSettingShortcut("Finder Index Permissions & Root (su)", "apps", "Apps & Icons", "finder contacts calendar files root su"),
+                                DeepSettingShortcut("Scribble to Search & Apple Pencil Tuner", "gestures", "Gestures & Ink", "scribble draw ink pencil brush animation speed"),
+                                DeepSettingShortcut("Split Notification Shade & Spatial Pages", "gestures", "Gestures & Ink", "split notification control shade page manager swipe"),
+                                DeepSettingShortcut("Master & Per-Action Haptics Engine", "haptics", "Haptics & Tactile", "haptic vibration tactile strength click scroll"),
+                                DeepSettingShortcut("Nepali RSS News Feeds & Reader", "feeds", "News & Reader", "rss news feed article"),
+                                DeepSettingShortcut("App Lock, PIN, Biometrics & Mindful Pause", "focus", "Focus & Security", "lock app pin biometric mindful breathing pause time away"),
+                                DeepSettingShortcut("Export / Import Backup JSON", "backup", "Backup & Restore", "backup export import restore json"),
+                                DeepSettingShortcut("Gesture Guide & Onboarding", "onboarding", "System", "onboarding guide tutorial welcome"),
+                                DeepSettingShortcut("Version, Source Repo & Updates", "about", "About Aether", "about version github updates")
+                            )
+                        }
+
                         val groups = listOf(
-                            "APPEARANCE & DISPLAY" to listOf(
-                                SettingsNavItem("personalization", "Themes & Personalization", "Catppuccin, Nord, wallpaper & typography", Icons.Outlined.Palette),
-                                SettingsNavItem("animations", "Animations & Transitions", "Samsung canvas, Windows Metro, curves & live visuals", Icons.Outlined.Animation),
-                                SettingsNavItem("layout", "Home, Blur, Widgets & AI", "Live blur, clock, Gemini AI, greetings & widgets", Icons.Outlined.Widgets)
+                            "LOOK & FEEL" to listOf(
+                                SettingsNavItem("personalization", "Themes & Visuals", "Themes, wallpaper, Liquid Glass & typography", Icons.Outlined.Palette, Color(0xFF7C3AED), currentTheme.displayName),
+                                SettingsNavItem("layout", "Home & Widgets", "Clock styles, Gemini greetings, quick icons & glass", Icons.Outlined.Widgets, Color(0xFF0EA5E9), currentClockStyle.displayName),
+                                SettingsNavItem("animations", "Motion & Transitions", "Samsung canvas, Metro curves & spring physics", Icons.Outlined.Animation, Color(0xFF06B6D4), pageTransitionPreset.replace('_', ' '))
                             ),
-                            "INTERACTION & APPS" to listOf(
-                                SettingsNavItem("app_screen_styles", "App Screen Styles", "Neo Minimal, iOS App Library, Pixel Grid & search behavior", Icons.Outlined.ViewModule),
-                                SettingsNavItem("apps", "Apps & Icons", "Icon packs, categories & Quick Access recommendations", Icons.Outlined.Apps),
-                                SettingsNavItem("gestures", "Gestures & Navigation", "Page manager, split shade & scribble search", Icons.Outlined.TouchApp),
-                                SettingsNavItem("haptics", "Haptics & Tactile Engine", "Per-action vibration styles, strength & profiles", Icons.Outlined.Vibration)
+                            "APPS & DRAWER" to listOf(
+                                SettingsNavItem("app_screen_styles", "App Screen Styles", "Neo Minimal, iOS Library, Pixel Grid & search bar", Icons.Outlined.ViewModule, Color(0xFF10B981), appDrawerStyle.displayName),
+                                SettingsNavItem("apps", "Apps, Icons & Finder", "Icon packs, categories, Quick Access & search permissions", Icons.Outlined.Apps, Color(0xFF3B82F6), if (selectedIconPackPackage.isNotBlank()) "Pack Active" else null)
                             ),
-                            "CONTENT & PRIVACY" to listOf(
-                                SettingsNavItem("feeds", "News Feeds & Reader", "Nepali RSS feeds & native article reader", Icons.Outlined.Newspaper),
-                                SettingsNavItem("focus", "Focus & Privacy", "App lock, PIN, biometrics & mindful pause", Icons.Outlined.Lock)
+                            "INTERACTION" to listOf(
+                                SettingsNavItem("gestures", "Gestures & Scribble", "Spatial page manager, split shade & ink tuner", Icons.Outlined.TouchApp, Color(0xFFF59E0B), if (enableScribbleSearch) "Scribble On" else null),
+                                SettingsNavItem("haptics", "Haptics & Tactile Engine", "Per-action vibration curves & master intensity", Icons.Outlined.Vibration, Color(0xFFEC4899), if (hapticsConfig.masterEnabled) "${(hapticsConfig.intensity * 100).toInt()}%" else "Off")
                             ),
-                            "SYSTEM" to listOf(
-                                SettingsNavItem("backup", "Backup & Restore", "Export or import launcher setup JSON", Icons.Outlined.Backup),
-                                SettingsNavItem("onboarding", "Gesture Guide", "Spatial navigation map & quick tips", Icons.Outlined.Explore),
-                                SettingsNavItem("about", "About Aether", "Version ${BuildConfig.VERSION_NAME}, repository & credits", Icons.Outlined.Info)
+                            "WELLBEING & CONTENT" to listOf(
+                                SettingsNavItem("focus", "Focus & Security", "Per-app lock, PIN, biometrics & mindful breathing", Icons.Outlined.Lock, Color(0xFFEF4444), if (lockedAppPackages.isNotEmpty()) "${lockedAppPackages.size} locked" else null),
+                                SettingsNavItem("feeds", "News Feeds & Reader", "Nepali RSS feeds & distraction-free reader", Icons.Outlined.Newspaper, Color(0xFF14B8A6), if (showNewsFeed) "Enabled" else "Hidden")
+                            ),
+                            "SYSTEM & DATA" to listOf(
+                                SettingsNavItem("backup", "Backup & Restore", "Export or import launcher configuration JSON", Icons.Outlined.Backup, Color(0xFF6366F1)),
+                                SettingsNavItem("onboarding", "Gesture Guide", "Spatial navigation walkthrough & tips", Icons.Outlined.Explore, Color(0xFF8B5CF6)),
+                                SettingsNavItem("about", "About Aether", "Version ${BuildConfig.VERSION_NAME}, repo & credits", Icons.Outlined.Info, Color(0xFF64748B))
                             )
                         )
 
                         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            if (searchQuery.isNotBlank()) {
+                                val matchingDeep = deepShortcuts.filter {
+                                    it.title.contains(searchQuery, ignoreCase = true) ||
+                                        it.keywords.contains(searchQuery, ignoreCase = true) ||
+                                        it.categoryLabel.contains(searchQuery, ignoreCase = true)
+                                }
+                                if (matchingDeep.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetroSectionHeader(title = "MATCHING SETTINGS (${matchingDeep.size})")
+                                        MaterialYouCard {
+                                            Column {
+                                                matchingDeep.forEachIndexed { idx, shortcut ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable {
+                                                                LauncherHaptics.playClick(context)
+                                                                if (shortcut.categoryKey == "onboarding") {
+                                                                    onOpenOnboardingGuide()
+                                                                } else {
+                                                                    selectedCategory = shortcut.categoryKey
+                                                                }
+                                                            }
+                                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(
+                                                                text = shortcut.title,
+                                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            Text(
+                                                                text = "in ${shortcut.categoryLabel}",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        }
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.ChevronRight,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.secondary
+                                                        )
+                                                    }
+                                                    if (idx < matchingDeep.lastIndex) {
+                                                        HorizontalDivider(
+                                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
+                                                            modifier = Modifier.padding(horizontal = 16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            var anyGroupMatched = false
                             groups.forEach { (sectionTitle, itemsInGroup) ->
                                 val filtered = if (searchQuery.isNotBlank()) {
                                     itemsInGroup.filter {
                                         it.title.contains(searchQuery, ignoreCase = true) ||
-                                        it.description.contains(searchQuery, ignoreCase = true)
+                                        it.description.contains(searchQuery, ignoreCase = true) ||
+                                        (it.statusChip?.contains(searchQuery, ignoreCase = true) == true)
                                     }
                                 } else itemsInGroup
 
                                 if (filtered.isNotEmpty()) {
+                                    anyGroupMatched = true
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         MetroSectionHeader(title = sectionTitle)
                                         MaterialYouCard {
@@ -659,22 +827,22 @@ fun SettingsSheet(
                                                                     selectedCategory = item.key
                                                                 }
                                                             }
-                                                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                                                            .padding(horizontal = 14.dp, vertical = 13.dp)
                                                             .testTag("settings_category_${item.key}"),
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(13.dp)
                                                     ) {
                                                         Box(
                                                             modifier = Modifier
-                                                                .size(38.dp)
+                                                                .size(40.dp)
                                                                 .clip(RoundedCornerShape(12.dp))
-                                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                                                .background(item.tint.copy(alpha = 0.14f)),
                                                             contentAlignment = Alignment.Center
                                                         ) {
                                                             Icon(
                                                                 imageVector = item.icon,
                                                                 contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                tint = item.tint,
                                                                 modifier = Modifier.size(20.dp)
                                                             )
                                                         }
@@ -687,25 +855,59 @@ fun SettingsSheet(
                                                             Text(
                                                                 text = item.description,
                                                                 style = MaterialTheme.typography.bodySmall,
-                                                                color = MaterialTheme.colorScheme.secondary
+                                                                color = MaterialTheme.colorScheme.secondary,
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis
                                                             )
+                                                        }
+                                                        if (!item.statusChip.isNullOrBlank()) {
+                                                            Surface(
+                                                                shape = RoundedCornerShape(8.dp),
+                                                                color = item.tint.copy(alpha = 0.12f)
+                                                            ) {
+                                                                Text(
+                                                                    text = item.statusChip,
+                                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 10.sp),
+                                                                    color = item.tint,
+                                                                    maxLines = 1,
+                                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                                )
+                                                            }
                                                         }
                                                         Icon(
                                                             imageVector = Icons.Outlined.ChevronRight,
                                                             contentDescription = "Open ${item.title}",
-                                                            tint = MaterialTheme.colorScheme.secondary
+                                                            tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                     }
                                                     if (idx < filtered.lastIndex) {
                                                         HorizontalDivider(
-                                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f),
-                                                            modifier = Modifier.padding(horizontal = 16.dp)
+                                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
+                                                            modifier = Modifier.padding(start = 67.dp, end = 16.dp)
                                                         )
                                                     }
                                                 }
                                             }
                                         }
                                     }
+                                }
+                            }
+
+                            if (searchQuery.isNotBlank() && !anyGroupMatched && deepShortcuts.none {
+                                    it.title.contains(searchQuery, ignoreCase = true) ||
+                                        it.keywords.contains(searchQuery, ignoreCase = true) ||
+                                        it.categoryLabel.contains(searchQuery, ignoreCase = true)
+                                }) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "No settings match \"$searchQuery\"",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
                                 }
                             }
                         }
@@ -3540,6 +3742,27 @@ private fun MetroActionRowItem(
 }
 
 @Composable
+private fun SettingsStatusPill(
+    label: String,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = accent.copy(alpha = 0.14f)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+            color = accent,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
 private fun MetroSectionHeader(title: String) {
     Text(
         text = title.uppercase(Locale.ROOT),
@@ -3563,7 +3786,7 @@ private fun ClockStyleCard(
     Surface(
         modifier = Modifier
             .width(170.dp)
-            .height(125.dp)
+            .height(132.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -3573,22 +3796,39 @@ private fun ClockStyleCard(
             if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
         )
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
-                    .requiredSize(280.dp, 200.dp)
-                    .scale(0.40f),
+                    .fillMaxSize()
+                    .padding(bottom = 18.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val previewTimeFlow = remember(previewTime) { kotlinx.coroutines.flow.MutableStateFlow(previewTime) }
-                MinimalistClock(
-                    timeFlow = previewTimeFlow,
-                    clockStyle = style
-                )
+                Box(
+                    modifier = Modifier
+                        .requiredSize(280.dp, 200.dp)
+                        .scale(0.38f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val previewTimeFlow = remember(previewTime) { kotlinx.coroutines.flow.MutableStateFlow(previewTime) }
+                    MinimalistClock(
+                        timeFlow = previewTimeFlow,
+                        clockStyle = style
+                    )
+                }
             }
+            Text(
+                text = style.displayName,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 10.sp
+                ),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
         }
     }
 }

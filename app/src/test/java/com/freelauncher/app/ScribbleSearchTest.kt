@@ -377,4 +377,35 @@ class ScribbleSearchTest {
             )
         )
     }
+
+    @Test
+    fun testFinderMessengerMatchesFacebookMessengerNotTelegramOnly() {
+        val apps = listOf(
+            AppItem(id = "tg", label = "Telegram", packageName = "org.telegram.messenger"),
+            AppItem(id = "msg", label = "Messenger", packageName = "com.facebook.orca"),
+            AppItem(id = "msglite", label = "Messenger Lite", packageName = "com.facebook.mlite")
+        )
+        val matches = InstalledAppMatcher.matchAppsWithHighlight(
+            installedApps = apps,
+            query = "messenger",
+            isScribbleSearch = false
+        )
+        assertTrue(matches.any { it.app.packageName == "com.facebook.orca" })
+        assertEquals("Messenger", matches.first().app.label)
+        assertFalse(matches.any { it.app.packageName == "org.telegram.messenger" })
+    }
+
+    @Test
+    fun testScribbleCandidateHealsEmbeddedLookalikeDigits() {
+        val apps = listOf(
+            AppItem(id = "sp", label = "Spotify", packageName = "com.spotify.music"),
+            AppItem(id = "ig", label = "Instagram", packageName = "com.instagram.android")
+        )
+        val healedSpot = com.freelauncher.app.data.service.ScribbleRecognizer.resolveCandidates(
+            candidates = listOf("SP0T", "5P0T", "s"),
+            isMultiStroke = true,
+            installedApps = apps
+        )
+        assertEquals("SPOT", healedSpot.firstOrNull())
+    }
 }

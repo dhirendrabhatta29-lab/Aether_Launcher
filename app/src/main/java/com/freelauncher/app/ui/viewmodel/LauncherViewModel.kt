@@ -2053,7 +2053,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
                 scribbleRecognitionJob?.cancel()
                 scribbleRecognitionJob = viewModelScope.launch {
-                    delay(_uiState.value.scribbleSpeedMs.milliseconds)
+                    val baseDelayMs = _uiState.value.scribbleSpeedMs
+                    // Give multi-stroke letters (H, E, F, A, T, X, K) + words slightly extra breathing room
+                    val settleMs = if (updatedStrokes.size >= 2) (baseDelayMs + 65).coerceAtMost(baseDelayMs + 100) else baseDelayMs
+                    delay(settleMs.milliseconds)
                     val curExistingQuery = _scribbleSearchState.value.recognizedQuery
                     val activeRec = this@LauncherViewModel.scribbleRecognizer
                     val output = activeRec.recognizeStrokesDetailed(
@@ -2074,13 +2077,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                                 com.freelauncher.app.ui.util.LauncherHaptics.playScribbleConfirm(getApplication())
                                 val currQuery = _scribbleSearchState.value.recognizedQuery
                                 val nextQuery = if (currQuery.isNotEmpty()) {
-                                    val combined = currQuery + resolvedCandidate
-                                    val combinedMatches = com.freelauncher.app.data.service.InstalledAppMatcher.matchAppsWithHighlight(
-                                        installedApps = _uiState.value.installedApps,
-                                        query = combined,
-                                        isScribbleSearch = true
-                                    )
-                                    if (combinedMatches.isNotEmpty()) combined else resolvedCandidate
+                                    // Try appending each top candidate to currQuery; prefer strongest combined app match
+                                    val bestCombined = topCandidates
+                                        .map { cand ->
+                                            val combined = currQuery + cand
+                                            val topScore = com.freelauncher.app.data.service.InstalledAppMatcher.matchAppsWithHighlight(
+                                                installedApps = _uiState.value.installedApps,
+                                                query = combined,
+                                                limit = 1,
+                                                isScribbleSearch = true
+                                            ).firstOrNull()?.score ?: -1
+                                            combined to topScore
+                                        }
+                                        .filter { it.second > 0 }
+                                        .maxByOrNull { it.second }
+                                    when {
+                                        bestCombined != null -> bestCombined.first
+                                        resolvedCandidate.length >= 2 -> resolvedCandidate
+                                        else -> currQuery + resolvedCandidate
+                                    }
                                 } else {
                                     resolvedCandidate
                                 }

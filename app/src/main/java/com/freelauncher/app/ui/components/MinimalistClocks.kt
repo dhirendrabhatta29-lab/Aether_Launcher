@@ -66,7 +66,8 @@ enum class ClockStyle(val id: String, val displayName: String) {
     ONEUI_STACK("oneui_stack", "OneUI Bold Stack"),
     ANALOG_MINIMAL("analog_minimal", "Minimalist Analog"),
     GLASS_PILL("glass_pill", "Liquid Glass Capsule"),
-    SWISS_RAILWAY("swiss_railway", "Swiss Railway")
+    SWISS_RAILWAY("swiss_railway", "Swiss Railway"),
+    XOS_BUBBLE("xos_bubble", "XOS 3D Bubble")
 }
 
 enum class TimeCardVerticalAlign(val id: String, val displayName: String) {
@@ -120,8 +121,129 @@ fun MinimalistClock(
                 ClockStyle.ANALOG_MINIMAL -> MinimalistAnalogClock(currentTime)
                 ClockStyle.GLASS_PILL -> LiquidGlassCapsuleClock(currentTime)
                 ClockStyle.SWISS_RAILWAY -> SwissRailwayClock(currentTime)
+                ClockStyle.XOS_BUBBLE -> XosBubbleClock(currentTime)
             }
         }
+    }
+}
+
+private fun kwgtDigitResId(ch: Char): Int = when (ch) {
+    '0' -> com.freelauncher.app.R.drawable.kwgt_digit_0
+    '1' -> com.freelauncher.app.R.drawable.kwgt_digit_1
+    '2' -> com.freelauncher.app.R.drawable.kwgt_digit_2
+    '3' -> com.freelauncher.app.R.drawable.kwgt_digit_3
+    '4' -> com.freelauncher.app.R.drawable.kwgt_digit_4
+    '5' -> com.freelauncher.app.R.drawable.kwgt_digit_5
+    '6' -> com.freelauncher.app.R.drawable.kwgt_digit_6
+    '7' -> com.freelauncher.app.R.drawable.kwgt_digit_7
+    '8' -> com.freelauncher.app.R.drawable.kwgt_digit_8
+    '9' -> com.freelauncher.app.R.drawable.kwgt_digit_9
+    else -> com.freelauncher.app.R.drawable.kwgt_digit_0
+}
+
+/**
+ * Recreates the attached KWGT "Homescreen clock IMG xos3" preset using its bundled 3D beveled
+ * digit assets (`kwgt_digit_0`..`kwgt_digit_9` + `kwgt_colon`), overlapping rotated pairs, and
+ * alternating pearly-white / obsidian-charcoal specular shading.
+ */
+@Composable
+fun XosBubbleClock(time: Date) {
+    val locale = Locale.getDefault()
+    val h = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_HOUR, locale).padStart(2, '0')
+    val m = DateTimeUtils.format(time, DateTimeUtils.Patterns.TIME_MINUTE, locale).padStart(2, '0')
+
+    val whiteBubbleFilter = remember {
+        androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+            androidx.compose.ui.graphics.ColorMatrix(
+                floatArrayOf(
+                    1.55f, 0f, 0f, 0f, 100f,
+                    0f, 1.55f, 0f, 0f, 100f,
+                    0f, 0f, 1.55f, 0f, 100f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+    }
+    val darkBubbleFilter = remember {
+        androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+            androidx.compose.ui.graphics.ColorMatrix(
+                floatArrayOf(
+                    1.65f, 0f, 0f, 0f, -195f,
+                    0f, 1.65f, 0f, 0f, -195f,
+                    0f, 0f, 1.65f, 0f, -195f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+    }
+    val colonFilter = remember {
+        androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+            androidx.compose.ui.graphics.ColorMatrix(
+                floatArrayOf(
+                    1.3f, 0f, 0f, 0f, 52f,
+                    0f, 1.3f, 0f, 0f, 52f,
+                    0f, 0f, 1.3f, 0f, 52f,
+                    0f, 0f, 0f, 0.9f, 0f
+                )
+            )
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .width(236.dp)
+            .height(94.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = kwgtDigitResId(h[0])),
+            contentDescription = h[0].toString(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            colorFilter = whiteBubbleFilter,
+            modifier = Modifier
+                .offset(x = 0.dp)
+                .size(width = 72.dp, height = 82.dp)
+                .graphicsLayer { rotationZ = 5f }
+        )
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = kwgtDigitResId(h[1])),
+            contentDescription = h[1].toString(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            colorFilter = darkBubbleFilter,
+            modifier = Modifier
+                .offset(x = 38.dp)
+                .size(width = 72.dp, height = 82.dp)
+                .graphicsLayer { rotationZ = -7f }
+        )
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = com.freelauncher.app.R.drawable.kwgt_colon),
+            contentDescription = ":",
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            colorFilter = colonFilter,
+            modifier = Modifier
+                .offset(x = 76.dp)
+                .size(width = 84.dp, height = 88.dp)
+        )
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = kwgtDigitResId(m[0])),
+            contentDescription = m[0].toString(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            colorFilter = whiteBubbleFilter,
+            modifier = Modifier
+                .offset(x = 126.dp)
+                .size(width = 72.dp, height = 82.dp)
+                .graphicsLayer { rotationZ = 9f }
+        )
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = kwgtDigitResId(m[1])),
+            contentDescription = m[1].toString(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            colorFilter = darkBubbleFilter,
+            modifier = Modifier
+                .offset(x = 164.dp)
+                .size(width = 72.dp, height = 82.dp)
+                .graphicsLayer { rotationZ = -4f }
+        )
     }
 }
 

@@ -44,8 +44,17 @@ data class DeviceFileSearchResult(
     val name: String,
     val path: String,
     val mimeType: String,
-    val sizeBytes: Long
-)
+    val sizeBytes: Long,
+    /** content:// Uri from MediaStore (preferred for opening + thumbnails), blank for raw folder-scan hits. */
+    val contentUri: String = "",
+    val isDirectory: Boolean = false,
+    val dateModifiedSec: Long = 0L
+) {
+    val isImage: Boolean get() = mimeType.startsWith("image/", ignoreCase = true)
+    val isVideo: Boolean get() = mimeType.startsWith("video/", ignoreCase = true)
+    val isAudio: Boolean get() = mimeType.startsWith("audio/", ignoreCase = true)
+    val isVisualMedia: Boolean get() = isImage || isVideo
+}
 
 data class AppShortcutSearchResult(
     val id: String,
@@ -572,62 +581,184 @@ object UniversalSearchManager {
     private fun searchDeviceFiles(context: Context, query: String): List<DeviceFileSearchResult> {
         val results = mutableListOf<DeviceFileSearchResult>()
         val lower = query.lowercase(Locale.ROOT)
+        // "screenshots" should also find files named "Screenshot_2026..." and the Screenshots folder contents
+        val singular = if (lower.length > 3 && lower.endsWith("s")) lower.dropLast(1) else lower
+        val maxResults = 18
 
-        // 1. Direct external storage folders scan (Documents, Download, DCIM, Pictures) if All Files Access is granted
+        // 1. MediaStore query (gives content:// Uris that can be opened and thumbnailed)
         try {
-            val rootDir = Environment.getExternalStorageDirectory()
-            if (rootDir != null && rootDir.canRead()) {
-                val targetFolders = listOf("Download", "Documents", "Pictures", "DCIM", "Music")
-                for (folderName in targetFolders) {
-                    val dir = File(rootDir, folderName)
-                    if (dir.exists() && dir.canRead()) {
-                        dir.listFiles()?.forEach { file ->
-                            if (results.size < 8 && file.name.lowercase(Locale.ROOT).contains(lower)) {
-                                results.add(
-                                    DeviceFileSearchResult(
-                                        name = file.name,
-                                        path = file.absolutePath,
-                                        mimeType = if (file.isDirectory) " folder" else file.extension.uppercase(Locale.ROOT),
-                                        sizeBytes = file.length()
-                                    )
-                                )
-                            }
-                        }
+            val uri = MediaStore.Files.getContentUri("external")
+            val projection = mutableListOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+                MediaStore.Files.FileColumns.DATA,
+                MediaStore.Files.FileColumns.MIME_TYPE,
+                MediaStore.Files.FileColumns.SIZE,
+                MediaStore.Files.FileColumns.MEDIA_TYPE,
+                MediaStore.Files.FileColumns.DATE_MODIFIED
+            ).toTypedArray()
+            val selection: String
+            val args: Array<String>
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                selection = "(${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? OR ${MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ?) AND ${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL"
+                args = arrayOf("%$singular%", "%$singular%")
+            } else {
+                selection = "(${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? OR ${MediaStore.Files.FileColumns.DATA} LIKE ?) AND ${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL"
+                args = arrayOf("%$singular%", "%/$singular%")
+            }
+            context.contentResolver.query(
+                uri, projection, selection, args,
+                "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+                val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val dataIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                val typeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                val dateIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                while (cursor.moveToNext() && results.size < maxResults) {
+                    val id = if (idIdx >= 0) cursor.getLong(idIdx) else continue
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
+                    val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
+                    val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
+                    val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                    val mediaType = if (typeIdx >= 0) cursor.getInt(typeIdx) else 0
+                    val date = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
+                    if (name.isBlank()) continue
+                    val baseUri = when (mediaType) {
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                        else -> uri
+                    }
+                    val contentUri = android.content.ContentUris.withAppendedId(baseUri, id).toString()
+                    if (results.none { it.contentUri == contentUri || (path.isNotBlank() && it.path == path) }) {
+                        results.add(DeviceFileSearchResult(name, path, mime, size, contentUri, false, date))
                     }
                 }
             }
         } catch (_: Exception) {}
 
-        // 2. MediaStore fallback query
-        if (results.size < 6) {
-            try {
-                val uri = MediaStore.Files.getContentUri("external")
-                val projection = arrayOf(
-                    MediaStore.Files.FileColumns.DISPLAY_NAME,
-                    MediaStore.Files.FileColumns.DATA,
-                    MediaStore.Files.FileColumns.MIME_TYPE,
-                    MediaStore.Files.FileColumns.SIZE
-                )
-                val selection = "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
-                val args = arrayOf("%$query%")
-                context.contentResolver.query(uri, projection, selection, args, "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC")?.use { cursor ->
-                    val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                    val dataIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
-                    val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
-                    val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
-                    while (cursor.moveToNext() && results.size < 8) {
-                        val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
-                        val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
-                        val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "File" else "File"
-                        val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
-                        if (name.isNotBlank() && results.none { it.path == path && it.name == name }) {
-                            results.add(DeviceFileSearchResult(name, path, mime, size))
-                        }
+        // 2. Direct external storage folder scan (folders + non-indexed files) if All Files Access is granted
+        try {
+            val rootDir = Environment.getExternalStorageDirectory()
+            if (rootDir != null && rootDir.canRead()) {
+                val targetFolders = listOf("Download", "Documents", "Pictures", "DCIM", "Music", "Movies")
+                val candidates = mutableListOf<File>()
+                for (folderName in targetFolders) {
+                    val dir = File(rootDir, folderName)
+                    if (!dir.exists() || !dir.canRead()) continue
+                    if (folderName.lowercase(Locale.ROOT).contains(singular)) candidates.add(dir)
+                    dir.listFiles()?.forEach { child ->
+                        candidates.add(child)
+                        // one level deeper (e.g. Pictures/Screenshots, DCIM/Camera)
+                        if (child.isDirectory) child.listFiles()?.take(200)?.forEach { candidates.add(it) }
                     }
                 }
+                for (file in candidates) {
+                    if (results.size >= maxResults) break
+                    if (!file.name.lowercase(Locale.ROOT).contains(singular)) continue
+                    if (results.any { it.path == file.absolutePath }) continue
+                    val ext = file.extension.lowercase(Locale.ROOT)
+                    val mime = if (file.isDirectory) "vnd.android.document/directory"
+                        else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+                    results.add(
+                        DeviceFileSearchResult(
+                            name = file.name,
+                            path = file.absolutePath,
+                            mimeType = mime,
+                            sizeBytes = if (file.isDirectory) 0L else file.length(),
+                            contentUri = "",
+                            isDirectory = file.isDirectory,
+                            dateModifiedSec = file.lastModified() / 1000L
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+
+        // Folders first, then visual media, then everything else (newest first)
+        return results.sortedWith(
+            compareByDescending<DeviceFileSearchResult> { it.isDirectory }
+                .thenByDescending { it.isVisualMedia }
+                .thenByDescending { it.dateModifiedSec }
+        )
+    }
+
+    /** Resolves a shareable content:// Uri for a Finder file result (MediaStore Uri or FileProvider Uri). */
+    fun resolveFileUri(context: Context, file: DeviceFileSearchResult): Uri? {
+        if (file.contentUri.isNotBlank()) return file.contentUri.toUri()
+        if (file.path.isBlank()) return null
+        return try {
+            androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                File(file.path)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Opens a Finder file/media/folder result in the best matching app (Gallery, Photos, video
+     * player, PDF viewer, Files app...). Returns false if nothing could handle it.
+     */
+    fun openDeviceFile(context: Context, file: DeviceFileSearchResult): Boolean {
+        if (file.isDirectory) return openFolder(context, file.path)
+        val uri = resolveFileUri(context, file) ?: return false
+        val mime = file.mimeType.takeIf { it.contains("/") && it != "*/*" }
+            ?: context.contentResolver.getType(uri)
+            ?: "*/*"
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(viewIntent)
+            true
+        } catch (_: Exception) {
+            try {
+                context.startActivity(
+                    Intent.createChooser(viewIntent, "Open ${file.name}").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    private fun openFolder(context: Context, absolutePath: String): Boolean {
+        val root = try { Environment.getExternalStorageDirectory().absolutePath } catch (_: Exception) { "/storage/emulated/0" }
+        val relative = absolutePath.removePrefix(root).trimStart('/')
+        val docUri = Uri.parse(
+            "content://com.android.externalstorage.documents/document/primary%3A" + Uri.encode(relative)
+        )
+        val attempts = listOf(
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(docUri, "vnd.android.document/directory")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES").apply {
+                putExtra("samsung.myfiles.intent.extra.START_PATH", absolutePath)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            context.packageManager.getLaunchIntentForPackage("com.sec.android.app.myfiles")?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+            context.packageManager.getLaunchIntentForPackage("com.google.android.apps.nbu.files")?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+            context.packageManager.getLaunchIntentForPackage("com.google.android.documentsui")?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        )
+        for (intent in attempts) {
+            if (intent == null) continue
+            try {
+                context.startActivity(intent)
+                return true
             } catch (_: Exception) {}
         }
-        return results
+        return false
     }
 
     private fun searchAppShortcuts(context: Context, query: String): List<AppShortcutSearchResult> {

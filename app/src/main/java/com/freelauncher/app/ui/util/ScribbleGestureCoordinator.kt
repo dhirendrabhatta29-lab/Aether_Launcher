@@ -132,11 +132,11 @@ object ScribbleGestureCoordinator {
         val straightness = if (pathLength > 0f) totalDistance / pathLength else 1f
         val isStronglyAxisAligned = abs(deltaX) > abs(deltaY) * 1.35f || abs(deltaY) > abs(deltaX) * 1.35f
 
-        // During the first ~140ms or < 180px of a fast straight gesture, hold ink until the user
-        // either slows down or makes a curve/turn characteristic of handwriting.
-        if (sharpTurns == 0 && straightness > 0.88f) {
-            if (velocity > 0.85f && isStronglyAxisAligned) return true
-            if (durationMs < 115L && totalDistance < 160f && isStronglyAxisAligned) return true
+        // Suppress ink only for genuinely fast linear flicks so deliberate stems (I, L, T, H)
+        // start rendering immediately.
+        if (sharpTurns == 0 && straightness > 0.93f) {
+            if (velocity > 1.45f && isStronglyAxisAligned) return true
+            if (durationMs < 95L && totalDistance < 120f && isStronglyAxisAligned) return true
         }
         return false
     }

@@ -130,7 +130,7 @@ object BikramSambatCalendar {
         2080 to intArrayOf(31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30),
         2081 to intArrayOf(31, 31, 32, 32, 31, 30, 30, 30, 29, 30, 29, 31),
         2082 to intArrayOf(31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30),
-        2083 to intArrayOf(31, 31, 32, 31, 31, 30, 30, 30, 29, 30, 30, 30),
+        2083 to intArrayOf(31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30),
         2084 to intArrayOf(31, 32, 31, 32, 30, 31, 30, 29, 30, 29, 30, 31),
         2085 to intArrayOf(31, 31, 32, 31, 31, 30, 30, 30, 29, 30, 29, 31),
         2086 to intArrayOf(30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31),
@@ -275,7 +275,8 @@ object BikramSambatCalendar {
                 null,
                 "${CalendarContract.Instances.BEGIN} ASC"
             )?.use { cursor ->
-                val cal = Calendar.getInstance()
+                val localCal = Calendar.getInstance()
+                val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
                 val idxId = cursor.getColumnIndex(CalendarContract.Instances.EVENT_ID)
                 val idxTitle = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
                 val idxBegin = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
@@ -287,6 +288,7 @@ object BikramSambatCalendar {
                     val begin = if (idxBegin >= 0) cursor.getLong(idxBegin) else 0L
                     val end = if (idxEnd >= 0) cursor.getLong(idxEnd) else begin + 3600_000L
                     val allDay = if (idxAllDay >= 0) cursor.getInt(idxAllDay) == 1 else false
+                    val cal = if (allDay) utcCal else localCal
                     cal.timeInMillis = begin
                     val bs = adToBs(
                         cal.get(Calendar.YEAR),
@@ -303,6 +305,91 @@ object BikramSambatCalendar {
                             bsDate = bs
                         )
                         result.getOrPut(bs.day) { mutableListOf() }.add(event)
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return result
+    }
+
+    /**
+     * Queries upcoming device calendar events starting from [fromMillis] across [daysAhead]
+     * converted to Bikram Sambat dates so the widget always surfaces the next scheduled event(s).
+     */
+    fun queryUpcomingEvents(
+        context: Context,
+        fromMillis: Long = System.currentTimeMillis(),
+        daysAhead: Int = 90,
+        limit: Int = 3
+    ): List<BsCalendarEvent> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            return emptyList()
+        }
+        val startCal = Calendar.getInstance().apply {
+            timeInMillis = fromMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val startMs = startCal.timeInMillis
+        val endMs = startMs + daysAhead.toLong() * DAY_MS
+
+        val result = mutableListOf<BsCalendarEvent>()
+        val seenKeys = mutableSetOf<String>()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .appendPath(startMs.toString())
+            .appendPath(endMs.toString())
+            .build()
+        val projection = arrayOf(
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY
+        )
+        try {
+            context.contentResolver.query(
+                uri,
+                projection,
+                null,
+                null,
+                "${CalendarContract.Instances.BEGIN} ASC"
+            )?.use { cursor ->
+                val localCal = Calendar.getInstance()
+                val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+                val idxId = cursor.getColumnIndex(CalendarContract.Instances.EVENT_ID)
+                val idxTitle = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
+                val idxBegin = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
+                val idxEnd = cursor.getColumnIndex(CalendarContract.Instances.END)
+                val idxAllDay = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
+                while (cursor.moveToNext() && result.size < limit) {
+                    val title = if (idxTitle >= 0) cursor.getString(idxTitle) ?: "" else ""
+                    if (title.isBlank()) continue
+                    val begin = if (idxBegin >= 0) cursor.getLong(idxBegin) else 0L
+                    val end = if (idxEnd >= 0) cursor.getLong(idxEnd) else begin + 3600_000L
+                    val allDay = if (idxAllDay >= 0) cursor.getInt(idxAllDay) == 1 else false
+                    if (!allDay && end < fromMillis) continue
+                    val cal = if (allDay) utcCal else localCal
+                    cal.timeInMillis = begin
+                    val bs = adToBs(
+                        cal.get(Calendar.YEAR),
+                        cal.get(Calendar.MONTH) + 1,
+                        cal.get(Calendar.DAY_OF_MONTH)
+                    )
+                    val evId = if (idxId >= 0) cursor.getLong(idxId) else begin
+                    if (seenKeys.add("${evId}_$begin")) {
+                        result.add(
+                            BsCalendarEvent(
+                                id = evId,
+                                title = title,
+                                startMillis = begin,
+                                endMillis = end,
+                                allDay = allDay,
+                                bsDate = bs
+                            )
+                        )
                     }
                 }
             }

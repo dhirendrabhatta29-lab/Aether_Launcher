@@ -204,6 +204,36 @@ class ScribbleRecognizer(
             "|" to "I"
         )
 
+        private val EMBEDDED_DIGIT_TO_LETTER = mapOf(
+            '0' to 'O',
+            '1' to 'I',
+            '2' to 'Z',
+            '3' to 'E',
+            '4' to 'A',
+            '5' to 'S',
+            '6' to 'G',
+            '7' to 'T',
+            '8' to 'B',
+            '9' to 'G'
+        )
+
+        /** Repairs digits or ligatures embedded in multi-char handwriting ("SP0T" -> "SPOT", "RN" -> "M"). */
+        private fun healCandidateVariants(cand: String): List<String> {
+            val out = linkedSetOf(cand)
+            if (cand.length >= 2) {
+                if (cand.any { it in EMBEDDED_DIGIT_TO_LETTER }) {
+                    val healedDigits = buildString {
+                        for (ch in cand) append(EMBEDDED_DIGIT_TO_LETTER[ch] ?: ch)
+                    }
+                    out.add(healedDigits)
+                }
+                if (cand.contains("RN")) out.add(cand.replace("RN", "M"))
+                if (cand.contains("VV")) out.add(cand.replace("VV", "W"))
+                if (cand.contains("CL")) out.add(cand.replace("CL", "D"))
+            }
+            return out.toList()
+        }
+
         fun resolveCandidate(
             candidates: List<String>,
             isMultiStroke: Boolean,
@@ -221,8 +251,8 @@ class ScribbleRecognizer(
 
         /**
          * Resolves and ranks up to [limit] candidate strings from recognition results,
-         * preserving multi-letter words intact ahead of single-letter fragments and
-         * boosting installed-app matches.
+         * preserving multi-letter words intact ahead of single-letter fragments, healing
+         * common digit/ligature confusions, and ranking by installed-app match strength.
          */
         fun resolveCandidates(
             candidates: List<String>,
@@ -245,7 +275,7 @@ class ScribbleRecognizer(
             if (fallbackRaw.isEmpty()) return emptyList()
 
             val normalizedPool = mutableListOf<String>()
-            for (cand in fallbackRaw.take(8)) {
+            for (cand in fallbackRaw.take(10)) {
                 val up = when {
                     cand == "|" -> "I"
                     cand.equals("i", ignoreCase = true) -> "I"
@@ -254,14 +284,21 @@ class ScribbleRecognizer(
                 if (up !in normalizedPool) normalizedPool.add(up)
             }
 
-            val wordCandidates = normalizedPool.filter { c -> c.length >= 2 && c.all { it.isLetterOrDigit() } }
+            val expandedPool = mutableListOf<String>()
+            for (cand in normalizedPool) {
+                for (variant in healCandidateVariants(cand)) {
+                    if (variant !in expandedPool) expandedPool.add(variant)
+                }
+            }
+
+            val wordCandidates = expandedPool.filter { c -> c.length >= 2 && c.all { it.isLetterOrDigit() } }
             val hasWordCandidates = wordCandidates.isNotEmpty()
 
             val rankedPool = if (hasWordCandidates) {
                 // Keep multi-letter words strictly ahead of 1-letter fragments so whole words never collapse to 1 letter
-                (wordCandidates + normalizedPool.filter { it !in wordCandidates }).toMutableList()
+                (wordCandidates + expandedPool.filter { it !in wordCandidates }).toMutableList()
             } else if (isMultiStroke) {
-                normalizedPool.sortedByDescending { c ->
+                expandedPool.sortedByDescending { c ->
                     when {
                         c.length == 1 && c[0].isLetter() && c != "I" -> 2
                         c.length == 1 && c[0].isLetterOrDigit() -> 1
@@ -269,40 +306,55 @@ class ScribbleRecognizer(
                     }
                 }.toMutableList()
             } else {
-                normalizedPool
+                expandedPool
             }
 
             if (installedApps.isEmpty()) {
                 return rankedPool.take(limit)
             }
 
-            val ordered = linkedSetOf<String>()
+            // Score each candidate against installed apps (combined with existingQuery first, then fresh)
+            val scoredCandidates = mutableMapOf<String, Int>()
             val primaryPool = if (hasWordCandidates) wordCandidates else rankedPool
-            // 1. Direct candidates from primary pool that match installed apps
-            for (cand in primaryPool) {
-                val probeQuery = if (existingQuery.isNotBlank()) existingQuery + cand else cand
-                if (InstalledAppMatcher.matchApps(installedApps, probeQuery, limit = 1, isScribbleSearch = true).isNotEmpty()) {
-                    ordered.add(cand)
+            primaryPool.forEachIndexed { idx, cand ->
+                val mlRankBonus = ((10 - idx).coerceAtLeast(0)) * 12
+                val combinedProbe = if (existingQuery.isNotBlank() && cand.length == 1) existingQuery + cand else cand
+                val combinedScore = InstalledAppMatcher.matchAppsWithHighlight(
+                    installedApps, combinedProbe, limit = 1, isScribbleSearch = true
+                ).firstOrNull()?.score ?: -1
+                val standaloneScore = if (cand.length >= 2) {
+                    InstalledAppMatcher.matchAppsWithHighlight(
+                        installedApps, cand, limit = 1, isScribbleSearch = true
+                    ).firstOrNull()?.score ?: -1
+                } else -1
+                val bestAppScore = maxOf(combinedScore, standaloneScore)
+                if (bestAppScore > 0) {
+                    scoredCandidates[cand] = bestAppScore + mlRankBonus + (if (cand.length >= 2) 120 else 0)
                 }
             }
-            // 2. Remaining multi-letter word candidates before single-letter fallbacks
-            if (hasWordCandidates) {
-                for (cand in wordCandidates) {
-                    ordered.add(cand)
-                }
-            }
-            // 3. Lookalike corrections (only when not overriding valid multi-letter words)
-            for (cand in rankedPool) {
-                val alt = LOOKALIKE_FALLBACKS[cand] ?: continue
+
+            // Lookalike corrections for single-character digits/symbols
+            rankedPool.forEachIndexed { idx, cand ->
+                val alt = LOOKALIKE_FALLBACKS[cand] ?: return@forEachIndexed
                 val probeQuery = if (existingQuery.isNotBlank()) existingQuery + alt else alt
-                if (InstalledAppMatcher.matchApps(installedApps, probeQuery, limit = 1, isScribbleSearch = true).isNotEmpty()) {
-                    ordered.add(alt)
+                val matchScore = InstalledAppMatcher.matchAppsWithHighlight(
+                    installedApps, probeQuery, limit = 1, isScribbleSearch = true
+                ).firstOrNull()?.score ?: -1
+                if (matchScore > 0) {
+                    val total = matchScore + ((8 - idx).coerceAtLeast(0)) * 8
+                    scoredCandidates[alt] = maxOf(scoredCandidates[alt] ?: -1, total)
                 }
             }
-            // 4. All remaining candidates
-            for (cand in rankedPool) {
-                ordered.add(cand)
+
+            val ordered = linkedSetOf<String>()
+            scoredCandidates.entries
+                .sortedByDescending { it.value }
+                .forEach { ordered.add(it.key) }
+
+            if (hasWordCandidates) {
+                wordCandidates.forEach { ordered.add(it) }
             }
+            rankedPool.forEach { ordered.add(it) }
 
             return ordered.take(limit)
         }

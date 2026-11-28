@@ -6,8 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -51,15 +53,15 @@ data class DefaultWidgetDef(
 
 object DefaultWidgetsCatalog {
     val all: List<DefaultWidgetDef> = listOf(
-        DefaultWidgetDef("dashboard", "Weather & Media Duo", "Atmosphere, battery & active media controls", "Aether", 148, 2, 2),
-        DefaultWidgetDef("bs_calendar", "Bikram Sambat Calendar", "BS calendar synced with device events & add events in BS", "Nepal", 312, 2, 3),
-        DefaultWidgetDef("solar_day_progress", "Day & Year Chronometer", "Day, week, month & year completion + daylight left", "Chrono", 204, 2, 2),
-        DefaultWidgetDef("world_clock", "World Clock", "Nepal time (NPT) & global zones on tap", "Smart", 148, 1, 2),
-        DefaultWidgetDef("daily_habits", "Daily Habit Checklist", "Tap habits to track today's streaks", "Mindful", 204, 2, 2),
-        DefaultWidgetDef("screen_time_glance", "Screen Time & Focus", "Today's active screen hours, unlocks & phone-free pace", "Wellbeing", 204, 2, 2),
-        DefaultWidgetDef("upcoming_countdown", "Event Countdown", "Track days remaining to a custom milestone date", "Smart", 148, 1, 2),
-        DefaultWidgetDef("smart_breathing", "Mindful Breathing Pacer", "Interactive 4-4 calm breathing guide", "Mindful", 148, 1, 2),
-        DefaultWidgetDef("smart_quick_apps", "Quick Apps Dock", "Instant launch bar for your pinned apps", "Smart", 96, 2, 1)
+        DefaultWidgetDef("dashboard", "Weather & Media Duo", "Atmosphere, battery & active media controls", "Aether", 176, 4, 3),
+        DefaultWidgetDef("bs_calendar", "Bikram Sambat Calendar", "BS calendar synced with device events & add events in BS", "Nepal", 362, 4, 6),
+        DefaultWidgetDef("solar_day_progress", "Day & Year Chronometer", "Day, week, month & year completion + daylight left", "Chrono", 238, 4, 4),
+        DefaultWidgetDef("world_clock", "World Clock", "Nepal time (NPT) & global zones on tap", "Smart", 176, 2, 3),
+        DefaultWidgetDef("daily_habits", "Daily Habit Checklist", "Tap habits to track today's streaks", "Mindful", 238, 4, 4),
+        DefaultWidgetDef("screen_time_glance", "Screen Time & Focus", "Today's active screen hours, unlocks & phone-free pace", "Wellbeing", 176, 4, 3),
+        DefaultWidgetDef("upcoming_countdown", "Event Countdown", "Track days remaining to a custom milestone date", "Smart", 176, 2, 3),
+        DefaultWidgetDef("smart_breathing", "Mindful Breathing Pacer", "Interactive 4-4 calm breathing guide", "Mindful", 176, 2, 3),
+        DefaultWidgetDef("smart_quick_apps", "Quick Apps Dock", "Instant launch bar for your pinned apps", "Smart", 114, 4, 2)
     )
 }
 
@@ -74,21 +76,30 @@ fun ExtraDefaultWidgetCard(
     LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = heightDp.dp),
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(26.dp)),
         cornerRadius = 26.dp,
         forceGlass = true
     ) {
-        when (widgetId) {
-            "bs_calendar" -> BikramSambatCalendarWidgetContent(context)
-            "solar_day_progress" -> SolarDayYearChronometerContent()
-            "world_clock" -> WorldClockWidgetContent(context)
-            "daily_habits" -> DailyHabitsChecklistContent(context)
-            "screen_time_glance" -> ScreenTimeGlanceContent(state)
-            "upcoming_countdown" -> UpcomingCountdownContent(context)
-            "smart_breathing" -> SmartBreathingContent()
-            "smart_quick_apps" -> SmartQuickAppsContent(state, onLaunchApp)
-            else -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                Text(widgetId, color = MaterialTheme.colorScheme.onSurface)
+        val usesScrollWrapper = widgetId in setOf("bs_calendar", "solar_day_progress", "daily_habits", "screen_time_glance")
+        val contentModifier = if (usesScrollWrapper) {
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        } else {
+            Modifier.fillMaxSize()
+        }
+        Box(modifier = contentModifier) {
+            when (widgetId) {
+                "bs_calendar" -> BikramSambatCalendarWidgetContent(context)
+                "solar_day_progress" -> SolarDayYearChronometerContent()
+                "world_clock" -> WorldClockWidgetContent(context)
+                "daily_habits" -> DailyHabitsChecklistContent(context)
+                "screen_time_glance" -> ScreenTimeGlanceContent(state)
+                "upcoming_countdown" -> UpcomingCountdownContent(context)
+                "smart_breathing" -> SmartBreathingContent()
+                "smart_quick_apps" -> SmartQuickAppsContent(state, onLaunchApp)
+                else -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                    Text(widgetId, color = MaterialTheme.colorScheme.onSurface)
+                }
             }
         }
     }
@@ -264,18 +275,19 @@ private fun BikramSambatCalendarWidgetContent(context: Context) {
             }
         }
 
-        // Events summary for selected BS day
+        val upcomingEvents by produceState<List<BsCalendarEvent>>(
+            initialValue = emptyList(),
+            refreshTrigger
+        ) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                BikramSambatCalendar.queryUpcomingEvents(context, limit = 3)
+            }
+        }
+
+        // Events summary for selected BS day (or next upcoming events if selected day has none)
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
-        if (eventsForSelectedDay.isEmpty()) {
-            Text(
-                text = "No events on $selectedBs • Tap + Event to schedule",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        } else {
-            val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+        val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+        if (eventsForSelectedDay.isNotEmpty()) {
             eventsForSelectedDay.take(2).forEach { ev ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -297,6 +309,63 @@ private fun BikramSambatCalendarWidgetContent(context: Context) {
                     )
                 }
             }
+        } else if (upcomingEvents.isNotEmpty()) {
+            val todayStartMs = remember {
+                Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+            }
+            Text(
+                text = "UPCOMING EVENTS",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 1.sp),
+                color = MaterialTheme.colorScheme.primary
+            )
+            upcomingEvents.take(2).forEach { ev ->
+                val evStartCal = Calendar.getInstance().apply {
+                    timeInMillis = ev.startMillis
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val daysAway = ((evStartCal.timeInMillis - todayStartMs) / 86_400_000L).toInt().coerceAtLeast(0)
+                val whenLabel = when (daysAway) {
+                    0 -> if (ev.allDay) "Today" else timeFmt.format(Date(ev.startMillis))
+                    1 -> "Tomorrow"
+                    else -> "${ev.bsDate.shortMonthName} ${ev.bsDate.day} (${daysAway}d)"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "• ${ev.title}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = whenLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = "No upcoming events",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 

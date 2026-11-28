@@ -71,17 +71,21 @@ class InstalledAppsService(private val context: Context) {
                                 pkgName.contains("contact", ignoreCase = true) ||
                                 pkgName.contains("phone", ignoreCase = true)
                         
-                        val packageKey = if (isSecondaryUser) "$pkgName#user_$userSerialNumber" else pkgName
-                        if (!isDialerOrContacts) {
-                            if (seenPackages.contains(packageKey)) continue
-                            seenPackages.add(packageKey)
-                        }
-
                         val activityName = activityInfo.name ?: ""
                         val rawLabel = try {
                             activityInfo.label.toString().trim()
                         } catch (e: Exception) {
                             pkgName
+                        }
+
+                        val packageKey = if (isSecondaryUser) {
+                            "$pkgName|${rawLabel.lowercase(Locale.ROOT)}#user_$userSerialNumber"
+                        } else {
+                            "$pkgName|${rawLabel.lowercase(Locale.ROOT)}"
+                        }
+                        if (!isDialerOrContacts) {
+                            if (seenPackages.contains(packageKey)) continue
+                            seenPackages.add(packageKey)
                         }
 
                         val label = if (isSecondaryUser && !rawLabel.contains("Dual", ignoreCase = true) && !rawLabel.contains("(Dual)", ignoreCase = true)) {
@@ -125,8 +129,10 @@ class InstalledAppsService(private val context: Context) {
                 }
             }
 
-            if (apps.isEmpty()) {
-                val flags = PackageManager.MATCH_DEFAULT_ONLY
+            // Also query PackageManager.MATCH_ALL to pick up any primary-profile launcher activities
+            // (e.g. Messenger / work-bridge / OEM components) not surfaced by LauncherApps alone.
+            run {
+                val flags = PackageManager.MATCH_ALL
                 val resolveInfos: List<ResolveInfo> = try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         packageManager.queryIntentActivities(
@@ -145,20 +151,21 @@ class InstalledAppsService(private val context: Context) {
                     val pkgName = activityInfo.packageName ?: continue
                     if (pkgName == myPackageName) continue
 
-                    val isDialerOrContacts = pkgName.contains("dialer", ignoreCase = true) || 
-                            pkgName.contains("contact", ignoreCase = true) || 
-                            pkgName.contains("phone", ignoreCase = true)
-                    
-                    if (!isDialerOrContacts) {
-                        if (seenPackages.contains(pkgName)) continue
-                        seenPackages.add(pkgName)
-                    }
-
                     val activityName = activityInfo.name ?: ""
                     val label = try {
                         resolveInfo.loadLabel(packageManager).toString().trim()
                     } catch (e: Exception) {
                         pkgName
+                    }
+
+                    val isDialerOrContacts = pkgName.contains("dialer", ignoreCase = true) ||
+                            pkgName.contains("contact", ignoreCase = true) ||
+                            pkgName.contains("phone", ignoreCase = true)
+
+                    val pkgLabelKey = "$pkgName|${label.lowercase(Locale.ROOT)}"
+                    if (!isDialerOrContacts) {
+                        if (seenPackages.contains(pkgLabelKey)) continue
+                        seenPackages.add(pkgLabelKey)
                     }
 
                     val category = categorizeApp(resolveInfo, label, pkgName)

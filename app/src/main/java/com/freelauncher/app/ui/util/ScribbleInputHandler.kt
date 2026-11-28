@@ -200,7 +200,7 @@ fun Modifier.scribbleInputHandler(
                                 if (allowHandwriting) {
                                     val suppressInkForSwipe = !currentHasPendingStrokes &&
                                         totalDist < 120f &&
-                                        elapsedMs < 80L &&
+                                        elapsedMs < 95L &&
                                         ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
                                             points = strokePoints,
                                             smartFilterEnabled = currentSmartSwipeFilter
