@@ -352,7 +352,10 @@ class MainActivity : FragmentActivity() {
                         this@MainActivity,
                         receiver,
                         filter,
-                        androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+                        // ACTION_USER_PRESENT is sent by the system process. On newer Android
+                        // releases NOT_EXPORTED receivers can miss broadcasts from privileged
+                        // system components, which made the unlock animation appear inert.
+                        androidx.core.content.ContextCompat.RECEIVER_EXPORTED
                     )
                 } catch (_: Throwable) {}
                 onDispose {

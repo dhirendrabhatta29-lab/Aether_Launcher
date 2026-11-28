@@ -543,7 +543,18 @@ fun SettingsWidgetsSubPage(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = apiKeyDraft, onValueChange = { apiKeyDraft = it }, placeholder = { Text("Paste Gemini API key...") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        placeholder = { Text("Paste Gemini API key...") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                            autoCorrectEnabled = false
+                        )
+                    )
                     FilledTonalButton(onClick = { onGeminiApiKeyChanged(apiKeyDraft) }, shape = RoundedCornerShape(12.dp)) { Text("Verify") }
                 }
                 FilledTonalButton(

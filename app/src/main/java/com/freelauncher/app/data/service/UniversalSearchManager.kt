@@ -708,7 +708,15 @@ object UniversalSearchManager {
     fun openDeviceFile(context: Context, file: DeviceFileSearchResult): Boolean {
         if (file.isDirectory) return openFolder(context, file.path)
         val uri = resolveFileUri(context, file) ?: return false
-        val mime = file.mimeType.takeIf { it.contains("/") && it != "*/*" }
+        val extension = file.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val guessedMime = when (extension) {
+            "apk" -> "application/vnd.android.package-archive"
+            "apks" -> "application/zip"
+            "xapk" -> "application/vnd.android.package-archive"
+            else -> null
+        }
+        val mime = guessedMime
+            ?: file.mimeType.takeIf { it.contains("/") && it != "*/*" }
             ?: context.contentResolver.getType(uri)
             ?: "*/*"
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -720,6 +728,13 @@ object UniversalSearchManager {
             true
         } catch (_: Exception) {
             try {
+                if (extension == "apk") {
+                    context.startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                        data = uri
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                    return true
+                }
                 context.startActivity(
                     Intent.createChooser(viewIntent, "Open ${file.name}").apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -170,7 +170,7 @@ fun AboutSheet(
                         AboutActionItem(
                             icon = Icons.Outlined.SystemUpdate,
                             title = "Check for Updates",
-                            subtitle = "Check Google Play Store for a newer version",
+                            subtitle = "Check, download and install updates in app",
                             onClick = {
                                 LauncherHaptics.playClick(context)
                                 onCheckForUpdates()

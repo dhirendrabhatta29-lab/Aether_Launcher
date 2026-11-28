@@ -263,7 +263,8 @@ fun SettingsSheet(
         } catch (_: Exception) {}
     }
 
-    LaunchedEffect(selectedCategory) { lazyListState.scrollToItem(0) }
+    // Keep the shared LazyListState when switching into and back out of a settings category.
+    // Resetting here discarded the user's position after every edit/back gesture.
 
     // Predictive Back Gesture Physics inside Settings:
     // - On a sub-menu: shows a live preview of the Settings Index underneath as the sub-menu shrinks away
@@ -410,6 +411,7 @@ fun SettingsSheet(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 20.dp),
                 contentPadding = PaddingValues(top = 14.dp, bottom = 52.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)

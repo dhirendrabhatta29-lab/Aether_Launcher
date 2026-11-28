@@ -2229,7 +2229,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun checkForUpdates(context: Context) {
         val updateManager = UpdateManager(context)
         updateManager.checkForUpdate {
-            android.widget.Toast.makeText(context, "A new update is available on the Play Store!", android.widget.Toast.LENGTH_LONG).show()
+            val activity = context as? android.app.Activity ?: return@checkForUpdate
+            updateManager.startUpdate(activity, 1001)
         }
     }
 
@@ -2625,8 +2626,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      */
     fun handleSwipe(direction: SwipeDirection) {
         val state = _uiState.value
-        com.freelauncher.app.ui.util.LauncherHaptics.playSwipeDetent(getApplication())
-        _uiState.update { it.copy(lastSwipeDirection = direction) }
         val currentSlotKey = when (state.currentScreen) {
             LauncherScreen.FINDER -> "SEARCH"
             else -> state.currentScreen.name
@@ -2647,12 +2646,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     val nextIdx = if (idx < horizontalRing.lastIndex) idx + 1
                     else if (state.enableLoopingHomeSwipes) 0
                     else -1
-                    if (nextIdx != -1) navigateToPageSlot(horizontalRing[nextIdx])
+                    if (nextIdx != -1) {
+                        _uiState.update { it.copy(lastSwipeDirection = direction) }
+                        com.freelauncher.app.ui.util.LauncherHaptics.playSwipeDetent(getApplication())
+                        navigateToPageSlot(horizontalRing[nextIdx])
+                    }
                 } else {
                     val prevIdx = if (idx > 0) idx - 1
                     else if (state.enableLoopingHomeSwipes) horizontalRing.lastIndex
                     else -1
-                    if (prevIdx != -1) navigateToPageSlot(horizontalRing[prevIdx])
+                    if (prevIdx != -1) {
+                        _uiState.update { it.copy(lastSwipeDirection = direction) }
+                        com.freelauncher.app.ui.util.LauncherHaptics.playSwipeDetent(getApplication())
+                        navigateToPageSlot(horizontalRing[prevIdx])
+                    }
                 }
                 return
             }
@@ -2660,9 +2667,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         // Vertical navigation (UP / DOWN)
         if (state.currentScreen == LauncherScreen.HOME) {
+            val target = when (direction) {
+                SwipeDirection.UP -> state.bottomPage
+                SwipeDirection.DOWN -> state.topPage
+                else -> null
+            }
+            if (target != null) {
+                _uiState.update { it.copy(lastSwipeDirection = direction) }
+                com.freelauncher.app.ui.util.LauncherHaptics.playSwipeDetent(getApplication())
+            }
             when (direction) {
-                SwipeDirection.UP -> navigateToPageSlot(state.bottomPage)
-                SwipeDirection.DOWN -> navigateToPageSlot(state.topPage)
+                SwipeDirection.UP -> state.bottomPage?.let { navigateToPageSlot(it) }
+                SwipeDirection.DOWN -> state.topPage?.let { navigateToPageSlot(it) }
                 else -> {}
             }
             return
@@ -2677,6 +2693,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             SwipeDirection.UP -> if (isTop) navigateTo(LauncherScreen.HOME)
             SwipeDirection.DOWN -> if (isBottom || (!isTop && !isLeft && !isRight)) navigateTo(LauncherScreen.HOME)
             else -> {}
+        }
+        val canNavigate = when (direction) {
+            SwipeDirection.UP -> state.currentScreen == LauncherScreen.HOME && state.bottomPage != null || isTop
+            SwipeDirection.DOWN -> state.currentScreen == LauncherScreen.HOME && state.topPage != null || isBottom || (!isTop && !isLeft && !isRight)
+            else -> false
+        }
+        if (canNavigate) {
+            _uiState.update { it.copy(lastSwipeDirection = direction) }
+            com.freelauncher.app.ui.util.LauncherHaptics.playSwipeDetent(getApplication())
         }
     }
 

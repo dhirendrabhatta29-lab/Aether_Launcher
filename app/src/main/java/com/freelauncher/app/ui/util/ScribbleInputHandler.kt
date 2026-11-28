@@ -193,7 +193,23 @@ fun Modifier.scribbleInputHandler(
                             lastY = currentY
 
                             val strokeStartThreshold = if (currentScribbleEnabled && !startedAboveScribbleZone) 6f else 12f
-                            if (totalDist > strokeStartThreshold || isStrokeActive) {
+                            val fastNavigationSwipe = allowHandwriting && currentScribbleEnabled &&
+                                !currentHasPendingStrokes && totalDist > strokeStartThreshold &&
+                                ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
+                                    points = strokePoints,
+                                    smartFilterEnabled = currentSmartSwipeFilter
+                                )
+                            if (fastNavigationSwipe) {
+                                // Let the pager/system gesture recognizer handle fast, straight
+                                // flicks instead of consuming them as invisible handwriting.
+                                passedToPager = true
+                                break
+                            }
+
+                            // Give a touch a brief intent window before handwriting claims it.
+                            // Points are buffered above, so the stroke remains continuous.
+                            val handwritingIntentConfirmed = elapsedMs >= 90L
+                            if ((totalDist > strokeStartThreshold && handwritingIntentConfirmed) || isStrokeActive) {
                                 isStrokeActive = true
                                 dragChange.consume()
 
@@ -254,6 +270,9 @@ fun Modifier.scribbleInputHandler(
 
                 if (!isScrollActive && strokePoints.size > 1) {
                     val completedPoints = strokePoints.toList()
+                    if (completedPoints.last().timestamp - completedPoints.first().timestamp < 90L) {
+                        continue
+                    }
                     val first = completedPoints.first()
                     val last = completedPoints.last()
                     val dx = last.x - first.x

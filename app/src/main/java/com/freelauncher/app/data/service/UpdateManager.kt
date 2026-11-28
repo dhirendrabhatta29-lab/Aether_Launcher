@@ -13,7 +13,7 @@ class UpdateManager(private val context: Context) {
     fun checkForUpdate(onUpdateAvailable: () -> Unit) {
         appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
             if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
-                info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
+                info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
             ) {
                 onUpdateAvailable()
             }
@@ -23,13 +23,13 @@ class UpdateManager(private val context: Context) {
     fun startUpdate(activity: Activity, requestCode: Int) {
         appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
             if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
-                info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
+                info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
             ) {
                 try {
                     appUpdateManager.startUpdateFlowForResult(
                         info,
                         activity,
-                        AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(),
+                        AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build(),
                         requestCode
                     )
                 } catch (_: Exception) {}
