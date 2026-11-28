@@ -250,6 +250,8 @@ fun SettingsSheet(
     val context = LocalContext.current
     val previewTime = remember { Date() }
     val lazyListState = rememberLazyListState()
+    val categoryScrollPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
+    var activeScrollCategory by remember { mutableStateOf("index") }
     var showIconPackSheet by remember { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf("index") }
     var searchQuery by remember { mutableStateOf("") }
@@ -263,8 +265,15 @@ fun SettingsSheet(
         } catch (_: Exception) {}
     }
 
-    // Keep the shared LazyListState when switching into and back out of a settings category.
-    // Resetting here discarded the user's position after every edit/back gesture.
+    LaunchedEffect(selectedCategory) {
+        if (activeScrollCategory != selectedCategory) {
+            categoryScrollPositions[activeScrollCategory] =
+                lazyListState.firstVisibleItemIndex to lazyListState.firstVisibleItemScrollOffset
+            activeScrollCategory = selectedCategory
+            val (index, offset) = categoryScrollPositions[selectedCategory] ?: (0 to 0)
+            lazyListState.scrollToItem(index, offset)
+        }
+    }
 
     // Predictive Back Gesture Physics inside Settings:
     // - On a sub-menu: shows a live preview of the Settings Index underneath as the sub-menu shrinks away

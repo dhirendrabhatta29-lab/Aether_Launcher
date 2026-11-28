@@ -36,7 +36,7 @@ data class IconPackInfo(
 class IconPackManager(private val context: Context) {
 
     private val packageManager: PackageManager = context.packageManager
-    private val iconCache = LruCache<String, Drawable>(150) // LruCache is internally synchronized
+    private val iconCache = LruCache<String, Drawable>(512) // Retain enough icons for an entire drawer visit
     private val appFilterCache = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
     private val packDrawablesCache = java.util.concurrent.ConcurrentHashMap<String, List<IconPackDrawableEntry>>()
 
@@ -232,6 +232,15 @@ class IconPackManager(private val context: Context) {
         return icon
     }
 
+    fun getCachedOriginalAppIcon(appPackageName: String, activityName: String = ""): Drawable? =
+        iconCache.get("orig:$appPackageName:$activityName")
+
+    fun getCachedIconForApp(appPackageName: String, activityName: String = "", iconPackPackage: String = ""): Drawable? {
+        val key = if (iconPackPackage.isBlank()) "orig:$appPackageName:$activityName"
+        else "$iconPackPackage:$appPackageName:$activityName"
+        return iconCache.get(key)
+    }
+
     /**
      * Parses `appfilter.xml` resource inside the icon pack APK.
      */
@@ -295,6 +304,9 @@ class IconPackManager(private val context: Context) {
         }
         return loaded
     }
+
+    fun getCachedDrawableByName(iconPackPackage: String, drawableName: String): Drawable? =
+        iconCache.get("byname:$iconPackPackage:$drawableName")
 
     fun listDrawablesInIconPack(iconPackPackage: String): List<IconPackDrawableEntry> {
         if (iconPackPackage.isBlank()) return emptyList()

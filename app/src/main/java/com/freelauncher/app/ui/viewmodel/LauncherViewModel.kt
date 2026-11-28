@@ -2226,14 +2226,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun checkForUpdates(context: Context) {
-        val updateManager = UpdateManager(context)
-        updateManager.checkForUpdate {
-            val activity = context as? android.app.Activity ?: return@checkForUpdate
-            updateManager.startUpdate(activity, 1001)
-        }
-    }
-
     fun setSixAppsScale(scale: Float) {
         val clampedScale = scale.coerceIn(0.6f, 1.8f)
         _uiState.update { it.copy(sixAppsScale = clampedScale) }

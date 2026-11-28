@@ -50,7 +50,7 @@ fun UnlockRippleOverlay(
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 680,
+                    durationMillis = 980,
                     easing = CubicBezierEasing(0.12f, 0.82f, 0.24f, 1.0f)
                 )
             )
@@ -74,8 +74,9 @@ fun UnlockRippleOverlay(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.28f * fade * fade),
-                    primary.copy(alpha = 0.22f * fade),
+                    Color.White.copy(alpha = 0.38f * fade * fade),
+                    primary.copy(alpha = 0.34f * fade),
+                    tertiary.copy(alpha = 0.20f * fade),
                     Color.Transparent
                 ),
                 center = origin,
@@ -92,8 +93,8 @@ fun UnlockRippleOverlay(
             brush = Brush.radialGradient(
                 colors = listOf(
                     Color.Transparent,
-                    primary.copy(alpha = 0.34f * fade),
-                    Color.White.copy(alpha = 0.24f * fade),
+                    primary.copy(alpha = 0.44f * fade),
+                    Color.White.copy(alpha = 0.30f * fade),
                     Color.Transparent
                 ),
                 center = origin,
@@ -110,10 +111,21 @@ fun UnlockRippleOverlay(
             val wave2R = (20.dp.toPx() + maxRadius * 0.88f * p2).coerceAtLeast(1f)
             val fade2 = (1f - p2).coerceIn(0f, 1f)
             drawCircle(
-                color = tertiary.copy(alpha = 0.28f * fade2),
+                color = tertiary.copy(alpha = 0.38f * fade2),
                 radius = wave2R,
                 center = origin,
                 style = Stroke(width = (18.dp.toPx() * fade2).coerceAtLeast(2f))
+            )
+        }
+
+        // A third broad, low-contrast halo gives the unlock bloom a more layered glassy finish.
+        if (p > 0.18f) {
+            val p3 = ((p - 0.18f) / 0.82f).coerceIn(0f, 1f)
+            drawCircle(
+                color = primary.copy(alpha = 0.13f * (1f - p3)),
+                radius = 12.dp.toPx() + maxRadius * 1.08f * p3,
+                center = origin,
+                style = Stroke(width = (30.dp.toPx() * (1f - p3)).coerceAtLeast(1f))
             )
         }
     }

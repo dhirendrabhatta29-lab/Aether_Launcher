@@ -191,7 +191,7 @@ fun IconPackSheet(
 
                                 if (installedIconPacks.isEmpty()) {
                                     Text(
-                                        text = "No third-party icon packs detected on device. Install icon packs like Whicons or Delta from Play Store.",
+                                        text = "No third-party icon packs detected on device. Install a compatible icon pack such as Whicons or Delta.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.secondary
                                     )

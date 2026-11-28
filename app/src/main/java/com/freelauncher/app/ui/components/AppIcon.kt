@@ -6,6 +6,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +48,8 @@ val HexagonShape = GenericShape { size, _ ->
     close()
 }
 
+private val drawableBitmapCache = LruCache<Drawable, ImageBitmap>(320)
+
 @Composable
 fun AppIcon(
     app: AppItem,
@@ -63,7 +66,9 @@ fun AppIcon(
 
     if (customOverride != null && iconPackManager != null) {
         val customDrawable by produceState<Drawable?>(
-            initialValue = null,
+            initialValue = iconPackManager.getCachedDrawableByName(
+                customOverride.iconPackPackage, customOverride.drawableName
+            ),
             app.packageName,
             customOverride.iconPackPackage,
             customOverride.drawableName,
@@ -97,7 +102,7 @@ fun AppIcon(
         }
 
         IconDisplayMode.ORIGINAL -> {
-            val drawable by produceState<Drawable?>(initialValue = null, app.packageName, app.activityName, iconPackManager) {
+            val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName), app.packageName, app.activityName, iconPackManager) {
                 if (iconPackManager != null) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
@@ -120,7 +125,7 @@ fun AppIcon(
         }
 
         IconDisplayMode.ICON_PACK -> {
-            val drawable by produceState<Drawable?>(initialValue = null, app.packageName, app.activityName, iconPackPackage, iconPackManager) {
+            val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedIconForApp(app.packageName, app.activityName, iconPackPackage), app.packageName, app.activityName, iconPackPackage, iconPackManager) {
                 if (iconPackManager != null) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         iconPackManager.getIconForApp(app.packageName, app.activityName, iconPackPackage)
@@ -143,7 +148,7 @@ fun AppIcon(
         }
 
         IconDisplayMode.MINIMAL_CREATOR -> {
-            val drawable by produceState<Drawable?>(initialValue = null, app.packageName, app.activityName, minimalConfig.useMonogramGlyph, iconPackManager) {
+            val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName), app.packageName, app.activityName, minimalConfig.useMonogramGlyph, iconPackManager) {
                 if (!minimalConfig.useMonogramGlyph && iconPackManager != null) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
@@ -200,7 +205,7 @@ fun DrawableImageIcon(
 ) {
     val imageBitmap: ImageBitmap? = remember(drawable, colorFilter) {
         try {
-            if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
+            drawableBitmapCache.get(drawable) ?: (if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
                 drawable.bitmap.asImageBitmap()
             } else {
                 val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 144
@@ -210,7 +215,7 @@ fun DrawableImageIcon(
                 drawable.setBounds(0, 0, canvas.width, canvas.height)
                 drawable.draw(canvas)
                 bitmap.asImageBitmap()
-            }
+            }).also { bitmap -> if (bitmap != null) drawableBitmapCache.put(drawable, bitmap) }
         } catch (_: Exception) {
             null
         }

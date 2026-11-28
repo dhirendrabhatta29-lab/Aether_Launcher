@@ -1725,7 +1725,6 @@ class MainActivity : FragmentActivity() {
         if (state.showAboutSheet) {
             AboutSheet(
                 onOpenUrl = { url -> viewModel.openWebUrl(this@MainActivity, url) },
-                onCheckForUpdates = { viewModel.checkForUpdates(this@MainActivity) },
                 onDismiss = { viewModel.setAboutSheetVisible(false) }
             )
         }

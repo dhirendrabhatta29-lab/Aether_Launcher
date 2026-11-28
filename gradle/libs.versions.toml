@@ -43,7 +43,6 @@ secretsGradlePlugin = "2.0.1"
 googleServices = "4.4.2"
 biometric = "1.2.0-alpha05"
 firebaseCrashlyticsPlugin = "3.0.2"
-playAppUpdate = "2.1.0"
 mlkitDigitalInk = "18.1.0"
 
 
@@ -102,8 +101,6 @@ firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
-playAppUpdate = { group = "com.google.android.play", name = "app-update", version.ref = "playAppUpdate" }
-playAppUpdateKtx = { group = "com.google.android.play", name = "app-update-ktx", version.ref = "playAppUpdate" }
 mlkitDigitalInk = { group = "com.google.mlkit", name = "digital-ink-recognition", version.ref = "mlkitDigitalInk" }
 
 

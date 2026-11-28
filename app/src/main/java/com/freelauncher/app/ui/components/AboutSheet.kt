@@ -34,7 +34,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 @Composable
 fun AboutSheet(
     onOpenUrl: (String) -> Unit,
-    onCheckForUpdates: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -168,24 +167,12 @@ fun AboutSheet(
                 ) {
                     Column {
                         AboutActionItem(
-                            icon = Icons.Outlined.SystemUpdate,
-                            title = "Check for Updates",
-                            subtitle = "Check, download and install updates in app",
-                            onClick = {
-                                LauncherHaptics.playClick(context)
-                                onCheckForUpdates()
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                        AboutActionItem(
                             icon = Icons.Outlined.Code,
-                            title = "Aether Launcher Repository",
-                            subtitle = "github.com/dhirendrabhatta29-lab/noma-Launcher-private",
+                            title = "Source & Releases",
+                            subtitle = "github.com/dhirendrabhatta29-lab/noma-Launcher-private/releases",
                             onClick = {
                                 LauncherHaptics.playClick(context)
-                                onOpenUrl("https://github.com/dhirendrabhatta29-lab/noma-Launcher-private")
+                                onOpenUrl("https://github.com/dhirendrabhatta29-lab/noma-Launcher-private/releases")
                             }
                         )
 

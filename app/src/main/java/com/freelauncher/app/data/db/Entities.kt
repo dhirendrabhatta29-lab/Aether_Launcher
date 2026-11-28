@@ -1,6 +1,7 @@
 package com.freelauncher.app.data.db
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "notes")
@@ -43,6 +44,7 @@ data class RssArticleEntity(
     val pubTimeMillis: Long = System.currentTimeMillis(),
     val sourceName: String = "News",
     val description: String = "",
+    @ColumnInfo(defaultValue = "") val imageUrl: String = "",
     val isRead: Boolean = false
 )
 

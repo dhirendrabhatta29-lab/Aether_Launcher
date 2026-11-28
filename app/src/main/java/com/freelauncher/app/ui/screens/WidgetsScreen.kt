@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.window.Dialog
 import com.freelauncher.app.data.models.BoundWidgetItem
 import com.freelauncher.app.ui.components.DefaultWidgetsCatalog
@@ -481,7 +483,12 @@ fun WidgetsScreen(
             }
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                // Android widget RemoteViews participate in nested scrolling through the
+                // AndroidView bridge. This lets the widgets list take over when a child reaches
+                // its vertical scroll boundary, while leaving widget interactions intact.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(rememberNestedScrollInteropConnection()),
                 verticalArrangement = Arrangement.spacedBy(GRID_GAP_DP.dp),
                 contentPadding = PaddingValues(top = 6.dp, bottom = 44.dp)
             ) {

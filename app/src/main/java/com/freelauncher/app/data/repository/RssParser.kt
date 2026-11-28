@@ -58,6 +58,7 @@ class RssParser(
             var currentLink = ""
             var currentPubDate = ""
             var currentDescription = ""
+            var currentImageUrl = ""
             var insideItem = false
 
             while (eventType != XmlPullParser.END_DOCUMENT) {
@@ -70,6 +71,7 @@ class RssParser(
                             currentLink = ""
                             currentPubDate = ""
                             currentDescription = ""
+                            currentImageUrl = ""
                         } else if (insideItem) {
                             when (tagName) {
                                 "title" -> currentTitle = parser.nextText().trim()
@@ -83,9 +85,20 @@ class RssParser(
                                     }
                                 }
                                 "pubdate", "published", "updated", "dc:date" -> currentPubDate = parser.nextText().trim()
-                                "description", "summary", "content" -> {
+                                "description", "summary", "content", "content:encoded" -> {
                                     if (currentDescription.isBlank()) {
-                                        currentDescription = cleanHtml(parser.nextText().trim())
+                                        val rawDescription = parser.nextText().trim()
+                                        if (currentImageUrl.isBlank()) currentImageUrl = findImageUrl(rawDescription)
+                                        currentDescription = cleanHtml(rawDescription)
+                                    }
+                                }
+                                "media:content", "media:thumbnail", "enclosure", "image" -> {
+                                    if (currentImageUrl.isBlank()) {
+                                        currentImageUrl = safeImageUrl(
+                                            parser.getAttributeValue(null, "url")
+                                                ?: parser.getAttributeValue(null, "href")
+                                                ?: ""
+                                        )
                                     }
                                 }
                             }
@@ -105,7 +118,8 @@ class RssParser(
                                         pubDateString = currentPubDate,
                                         pubTimeMillis = if (pubMillis > 0) pubMillis else System.currentTimeMillis(),
                                         sourceName = feed.title.ifBlank { "News" },
-                                        description = currentDescription.take(200)
+                                        description = currentDescription.take(200),
+                                        imageUrl = currentImageUrl
                                     )
                                 )
                             }
@@ -134,6 +148,17 @@ class RssParser(
         } catch (e: Exception) {
             html.replace("<[^>]*>".toRegex(), "").trim()
         }
+    }
+
+    private fun findImageUrl(html: String): String {
+        val match = Regex("<img[^>]+(?:src|data-src)\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)
+        return safeImageUrl(match ?: "")
+    }
+
+    private fun safeImageUrl(value: String): String {
+        val decoded = Html.fromHtml(value.trim(), Html.FROM_HTML_MODE_LEGACY).toString().trim()
+        return decoded.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) } ?: ""
     }
 
     private fun cleanUrl(url: String): String {

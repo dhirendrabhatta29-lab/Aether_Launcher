@@ -385,7 +385,7 @@ fun IosAppLibraryDrawer(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (state.searchQuery.isNotBlank()) state.searchQuery.lowercase(Locale.ROOT) else "app library",
+                        text = if (state.searchQuery.isNotBlank()) state.searchQuery.lowercase(Locale.ROOT) else "apps",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Light,
                             letterSpacing = (-0.4).sp,
@@ -422,25 +422,6 @@ fun IosAppLibraryDrawer(
                         ) {
                             Icon(Icons.Outlined.Palette, contentDescription = "Customize Icons", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(14.dp))
                             Text("Icons", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground)
-                        }
-                    }
-
-                    Surface(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            onOpenCategoryManager()
-                        },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                        border = androidx.compose.foundation.BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI Sort Categories", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                            Text("AI Sort", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
                         }
                     }
 
@@ -1012,7 +993,7 @@ fun PixelAppDrawer(
             ) {
                 Column {
                     Text(
-                        text = if (state.searchQuery.isNotBlank()) state.searchQuery.lowercase(Locale.ROOT) else "all apps",
+                        text = if (state.searchQuery.isNotBlank()) state.searchQuery.lowercase(Locale.ROOT) else "apps",
                         style = MaterialTheme.typography.displaySmall.copy(
                             fontWeight = FontWeight.Light,
                             letterSpacing = (-0.5).sp,
@@ -1023,7 +1004,7 @@ fun PixelAppDrawer(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (state.searchQuery.isNotBlank()) "${matchingApps.size} apps found" else "${sortedApps.size} apps • Pixel Grid",
+                        text = if (state.searchQuery.isNotBlank()) "${matchingApps.size} apps found" else "${sortedApps.size} apps",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
                     )

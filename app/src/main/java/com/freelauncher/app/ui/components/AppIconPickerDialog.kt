@@ -185,7 +185,7 @@ fun AppIconPickerDialog(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Install any Android Icon Pack (Nova/ADW compatible) from Play Store to pick custom per-app icons, or customize global shapes in Icon Style Settings.",
+                            text = "Install any Android icon pack (Nova/ADW compatible) to pick custom per-app icons, or customize global shapes in Icon Style Settings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary,
                             textAlign = TextAlign.Center

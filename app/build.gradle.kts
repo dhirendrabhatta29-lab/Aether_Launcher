@@ -25,8 +25,8 @@ android {
     applicationId = "com.aether.launcher"
     minSdk = 24
     targetSdk = 35
-    versionCode = 89
-    versionName = "8.7"
+    versionCode = 90
+    versionName = "8.8"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -47,7 +47,7 @@ android {
   splits {
     abi {
       // Disable ABI splits for App Bundle compatibility and resource shrinking (AGP issue 402800800).
-      // Play App Bundles (.aab) automatically split ABIs on Google Play servers.
+      // App Bundles (.aab) automatically split ABIs in the distribution store.
       isEnable = false
       reset()
       include("arm64-v8a", "armeabi-v7a")
@@ -144,8 +144,6 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.retrofit)
-  implementation(libs.playAppUpdate)
-  implementation(libs.playAppUpdateKtx)
   implementation(libs.play.services.location)
   implementation(libs.mlkitDigitalInk)
   implementation(libs.kotlinx.coroutines.play.services)

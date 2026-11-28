@@ -50,6 +50,12 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `rss_articles` ADD COLUMN `imageUrl` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 @Database(
     entities = [
         NoteEntity::class,
@@ -60,7 +66,7 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         LauncherSettingEntity::class,
         CustomWallpaperEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(ColorListConverter::class)
@@ -83,7 +89,7 @@ abstract class LauncherDatabase : RoomDatabase() {
                     LauncherDatabase::class.java,
                     "free_launcher_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration()
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
