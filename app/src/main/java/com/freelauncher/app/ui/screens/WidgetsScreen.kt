@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -62,10 +63,10 @@ import com.freelauncher.app.ui.viewmodel.LauncherScreen
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
 import kotlin.math.roundToInt
 
-private const val GRID_COLUMNS = 4
-private const val GRID_ROW_DP = 52
-private const val GRID_GAP_DP = 10
-private const val MAX_ROW_SPAN = 8
+private const val GRID_COLUMNS = 6
+private const val GRID_ROW_DP = 36
+private const val GRID_GAP_DP = 8
+private const val MAX_ROW_SPAN = 12
 
 private fun snappedGridHeightDp(rowSpan: Int): Int {
     val r = rowSpan.coerceIn(1, MAX_ROW_SPAN)
@@ -112,8 +113,32 @@ fun WidgetsScreen(
 
     val validExtraIds = remember { DefaultWidgetsCatalog.all.map { it.id }.toSet() - "dashboard" }
 
+    // Synchronous one-time grid migration BEFORE reading any saved col/row spans (prevents widget collapse on reopen!)
+    remember(prefs) {
+        if (!prefs.getBoolean("v85_grid6x12_migrated", false)) {
+            val hadV84 = prefs.getBoolean("v84_fine_grid_migrated", false)
+            val ed = prefs.edit()
+            val allKeys = prefs.all.keys.toList()
+            for (k in allKeys) {
+                if (k.endsWith("_col_span")) {
+                    val oldVal = prefs.getInt(k, if (hadV84) 4 else 2).coerceAtLeast(1)
+                    val nextVal = if (hadV84) ((oldVal * 6 + 2) / 4) else (oldVal * 3)
+                    ed.putInt(k, nextVal.coerceIn(1, GRID_COLUMNS))
+                } else if (k.endsWith("_row_span")) {
+                    val oldVal = prefs.getInt(k, if (hadV84) 4 else 2).coerceAtLeast(1)
+                    val nextVal = if (hadV84) ((oldVal * 12 + 4) / 8) else (oldVal * 3)
+                    ed.putInt(k, nextVal.coerceIn(1, MAX_ROW_SPAN))
+                }
+            }
+            ed.putBoolean("v84_fine_grid_migrated", true)
+            ed.putBoolean("v85_grid6x12_migrated", true)
+            ed.apply()
+        }
+        true
+    }
+
     var showDashboardRow by remember { mutableStateOf(prefs.getBoolean("show_dashboard_row", true)) }
-    val dashboardHeightDp = remember { prefs.getInt("dashboard_height_dp", 148) }
+    val dashboardHeightDp = remember { prefs.getInt("dashboard_height_dp", 168) }
     var enabledExtraDefaults by remember {
         val seededV8 = prefs.getBoolean("v80_widgets_seeded", false)
         val initial = if (!seededV8) {
@@ -154,7 +179,7 @@ fun WidgetsScreen(
     var unifiedOrder by remember {
         val savedUnified = prefs.getString("unified_widget_order", null)
         val initial = if (!savedUnified.isNullOrBlank()) {
-            savedUnified.split(",").filter { it.isNotBlank() && it != "def:note" }.distinct()
+            savedUnified.split(",").filter { it.isNotBlank() && it != "def:note" && it != "extra:daily_habits" }.distinct()
         } else {
             buildList {
                 add("def:dashboard")
@@ -189,31 +214,13 @@ fun WidgetsScreen(
     }
 
     fun defaultRowSpanFor(token: String): Int = when {
-        token == "def:dashboard" -> 3
+        token == "def:dashboard" -> 4
         token.startsWith("extra:") -> {
             val id = token.removePrefix("extra:")
             DefaultWidgetsCatalog.all.find { it.id == id }?.defaultRowSpan ?: 4
         }
-        token.startsWith("bound:") -> 4
-        else -> 4
-    }
-
-    // One-time upgrade from legacy 2x4 grid to fine 4x8 grid so existing widgets keep identical size
-    LaunchedEffect(Unit) {
-        if (!prefs.getBoolean("v84_fine_grid_migrated", false)) {
-            val ed = prefs.edit()
-            val allKeys = prefs.all.keys.toList()
-            for (k in allKeys) {
-                if (k.endsWith("_col_span")) {
-                    val oldVal = prefs.getInt(k, 2)
-                    ed.putInt(k, (oldVal * 2).coerceIn(1, GRID_COLUMNS))
-                } else if (k.endsWith("_row_span")) {
-                    val oldVal = prefs.getInt(k, 2)
-                    ed.putInt(k, (oldVal * 2).coerceIn(1, MAX_ROW_SPAN))
-                }
-            }
-            ed.putBoolean("v84_fine_grid_migrated", true).apply()
-        }
+        token.startsWith("bound:") -> 5
+        else -> 5
     }
 
     var tokenColSpans by remember {
@@ -224,14 +231,27 @@ fun WidgetsScreen(
         mutableStateOf(map.toMap())
     }
 
-    LaunchedEffect(reconciledOrder) {
-        val updated = tokenColSpans.toMutableMap()
+    var tokenRowSpans by remember {
+        val map = mutableMapOf<String, Int>()
         reconciledOrder.forEach { token ->
-            if (!updated.containsKey(token)) {
-                updated[token] = prefs.getInt("${token}_col_span", defaultColSpanFor(token)).coerceIn(1, GRID_COLUMNS)
+            map[token] = prefs.getInt("${token}_row_span", defaultRowSpanFor(token)).coerceIn(1, MAX_ROW_SPAN)
+        }
+        mutableStateOf(map.toMap())
+    }
+
+    LaunchedEffect(reconciledOrder) {
+        val updatedCols = tokenColSpans.toMutableMap()
+        val updatedRows = tokenRowSpans.toMutableMap()
+        reconciledOrder.forEach { token ->
+            if (!updatedCols.containsKey(token)) {
+                updatedCols[token] = prefs.getInt("${token}_col_span", defaultColSpanFor(token)).coerceIn(1, GRID_COLUMNS)
+            }
+            if (!updatedRows.containsKey(token)) {
+                updatedRows[token] = prefs.getInt("${token}_row_span", defaultRowSpanFor(token)).coerceIn(1, MAX_ROW_SPAN)
             }
         }
-        tokenColSpans = updated
+        tokenColSpans = updatedCols
+        tokenRowSpans = updatedRows
     }
 
     fun setTokenColSpan(token: String, cols: Int) {
@@ -240,7 +260,13 @@ fun WidgetsScreen(
         tokenColSpans = tokenColSpans.toMutableMap().apply { put(token, clamped) }
     }
 
-    // Greedily pack widgets into 4-column visual rows (supports 2+2, 1+1+1+1, 1+3, 1+1+2, 4...)
+    fun setTokenRowSpan(token: String, rows: Int) {
+        val clamped = rows.coerceIn(1, MAX_ROW_SPAN)
+        prefs.edit().putInt("${token}_row_span", clamped).apply()
+        tokenRowSpans = tokenRowSpans.toMutableMap().apply { put(token, clamped) }
+    }
+
+    // Greedily pack widgets into 6-column visual rows (supports 3+3, 2+2+2, 1+1+1+1+1+1, 2+4, 6...)
     val packedRows = remember(reconciledOrder, tokenColSpans) {
         val rows = mutableListOf<List<String>>()
         var currentRow = mutableListOf<String>()
@@ -479,7 +505,7 @@ fun WidgetsScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Add Bikram Sambat Calendar, Day Chronometer, World Clock, Daily Habits, or Android app widgets.",
+                                    text = "Add Bikram Sambat Calendar, BS Chronometer, Dual World Clock, Milestone Countdown, or Android app widgets.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
@@ -500,10 +526,11 @@ fun WidgetsScreen(
                         if (rowTokens.size == 1 && rowTotalCols >= GRID_COLUMNS) {
                             val token = rowTokens.first()
                             val idx = reconciledOrder.indexOf(token)
+                            val rSpan = (tokenRowSpans[token] ?: defaultRowSpanFor(token)).coerceIn(1, MAX_ROW_SPAN)
                             GridWidgetSlot(
                                 token = token,
                                 colSpan = GRID_COLUMNS,
-                                defaultRowSpan = defaultRowSpanFor(token),
+                                rowSpan = rSpan,
                                 prefs = prefs,
                                 state = state,
                                 dashboardHeightDp = dashboardHeightDp,
@@ -516,6 +543,7 @@ fun WidgetsScreen(
                                 onMoveUp = { moveUnifiedWidget(token, -1) },
                                 onMoveDown = { moveUnifiedWidget(token, 1) },
                                 onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
+                                onRowSpanChanged = { newRows -> setTokenRowSpan(token, newRows) },
                                 onRemoveDefault = { removeDefaultWidget(it) },
                                 onTogglePinToHome = onTogglePinToHome,
                                 onRemoveBoundWidget = onRemoveBoundWidget,
@@ -539,11 +567,12 @@ fun WidgetsScreen(
                                 rowTokens.forEach { token ->
                                     val idx = reconciledOrder.indexOf(token)
                                     val cSpan = (tokenColSpans[token] ?: defaultColSpanFor(token)).coerceIn(1, GRID_COLUMNS)
+                                    val rSpan = (tokenRowSpans[token] ?: defaultRowSpanFor(token)).coerceIn(1, MAX_ROW_SPAN)
                                     Box(modifier = Modifier.weight(cSpan.toFloat())) {
                                         GridWidgetSlot(
                                             token = token,
                                             colSpan = cSpan,
-                                            defaultRowSpan = defaultRowSpanFor(token),
+                                            rowSpan = rSpan,
                                             prefs = prefs,
                                             state = state,
                                             dashboardHeightDp = dashboardHeightDp,
@@ -556,6 +585,7 @@ fun WidgetsScreen(
                                             onMoveUp = { moveUnifiedWidget(token, -1) },
                                             onMoveDown = { moveUnifiedWidget(token, 1) },
                                             onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
+                                            onRowSpanChanged = { newRows -> setTokenRowSpan(token, newRows) },
                                             onRemoveDefault = { removeDefaultWidget(it) },
                                             onTogglePinToHome = onTogglePinToHome,
                                             onRemoveBoundWidget = onRemoveBoundWidget,
@@ -575,7 +605,7 @@ fun WidgetsScreen(
                                 if (remainingCols > 0) {
                                     if (!state.isWidgetsLayoutLocked) {
                                         val firstToken = rowTokens.first()
-                                        val matchRowSpan = prefs.getInt("${firstToken}_row_span", defaultRowSpanFor(firstToken)).coerceIn(1, MAX_ROW_SPAN)
+                                        val matchRowSpan = (tokenRowSpans[firstToken] ?: defaultRowSpanFor(firstToken)).coerceIn(1, MAX_ROW_SPAN)
                                         Column(
                                             modifier = Modifier.weight(remainingCols.toFloat()),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -673,7 +703,7 @@ fun WidgetsScreen(
 private fun GridWidgetSlot(
     token: String,
     colSpan: Int,
-    defaultRowSpan: Int,
+    rowSpan: Int,
     prefs: android.content.SharedPreferences,
     state: LauncherUiState,
     dashboardHeightDp: Int,
@@ -686,6 +716,7 @@ private fun GridWidgetSlot(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onColSpanChanged: (Int) -> Unit,
+    onRowSpanChanged: (Int) -> Unit,
     onRemoveDefault: (String) -> Unit,
     onTogglePinToHome: (Int) -> Unit,
     onRemoveBoundWidget: (Int) -> Unit,
@@ -703,15 +734,15 @@ private fun GridWidgetSlot(
         token == "def:dashboard" -> {
             SnapGridWidgetContainer(
                 widgetKey = token,
-                prefs = prefs,
                 isLocked = state.isWidgetsLayoutLocked,
                 colSpan = colSpan,
-                defaultRowSpan = defaultRowSpan,
+                rowSpan = rowSpan,
                 canMoveUp = canMoveUp,
                 canMoveDown = canMoveDown,
                 onMoveUp = onMoveUp,
                 onMoveDown = onMoveDown,
                 onColSpanChanged = onColSpanChanged,
+                onRowSpanChanged = onRowSpanChanged,
                 onRemove = { onRemoveDefault("dashboard") },
                 onResizingChanged = onResizingChanged
             ) { targetHeightDp ->
@@ -808,15 +839,15 @@ private fun GridWidgetSlot(
             val defId = token.removePrefix("extra:")
             SnapGridWidgetContainer(
                 widgetKey = token,
-                prefs = prefs,
                 isLocked = state.isWidgetsLayoutLocked,
                 colSpan = colSpan,
-                defaultRowSpan = defaultRowSpan,
+                rowSpan = rowSpan,
                 canMoveUp = canMoveUp,
                 canMoveDown = canMoveDown,
                 onMoveUp = onMoveUp,
                 onMoveDown = onMoveDown,
                 onColSpanChanged = onColSpanChanged,
+                onRowSpanChanged = onRowSpanChanged,
                 onRemove = { onRemoveDefault(defId) },
                 onResizingChanged = onResizingChanged
             ) { targetHeightDp ->
@@ -835,15 +866,15 @@ private fun GridWidgetSlot(
             if (widgetItem != null) {
                 SnapGridWidgetContainer(
                     widgetKey = token,
-                    prefs = prefs,
                     isLocked = state.isWidgetsLayoutLocked,
                     colSpan = colSpan,
-                    defaultRowSpan = ((widgetItem.heightDp + GRID_GAP_DP) / (GRID_ROW_DP + GRID_GAP_DP)).coerceIn(1, MAX_ROW_SPAN),
+                    rowSpan = rowSpan,
                     canMoveUp = canMoveUp,
                     canMoveDown = canMoveDown,
                     onMoveUp = onMoveUp,
                     onMoveDown = onMoveDown,
                     onColSpanChanged = onColSpanChanged,
+                    onRowSpanChanged = onRowSpanChanged,
                     onRemove = { onRemoveBoundWidget(widgetItem.appWidgetId) },
                     isPinnedToHome = widgetItem.appWidgetId in state.homeWidgetIds,
                     onTogglePinToHome = { onTogglePinToHome(widgetItem.appWidgetId) },
@@ -863,7 +894,7 @@ private fun GridWidgetSlot(
                         onResizeHeight = { delta ->
                             val nextRows = (((targetHeightDp + delta) + GRID_GAP_DP).toFloat() / (GRID_ROW_DP + GRID_GAP_DP)).roundToInt().coerceIn(1, MAX_ROW_SPAN)
                             val snapped = snappedGridHeightDp(nextRows)
-                            prefs.edit().putInt("${token}_row_span", nextRows).apply()
+                            onRowSpanChanged(nextRows)
                             onUpdateWidgetHeight(widgetItem.appWidgetId, snapped)
                         }
                     )
@@ -877,15 +908,15 @@ private fun GridWidgetSlot(
             if (aiSpec != null) {
                 SnapGridWidgetContainer(
                     widgetKey = token,
-                    prefs = prefs,
                     isLocked = state.isWidgetsLayoutLocked,
                     colSpan = colSpan,
-                    defaultRowSpan = defaultRowSpan,
+                    rowSpan = rowSpan,
                     canMoveUp = canMoveUp,
                     canMoveDown = canMoveDown,
                     onMoveUp = onMoveUp,
                     onMoveDown = onMoveDown,
                     onColSpanChanged = onColSpanChanged,
+                    onRowSpanChanged = onRowSpanChanged,
                     onRemove = { onRemoveAiWidget(aiSpec.id) },
                     isPinnedToHome = aiSpec.pinnedToHome,
                     onTogglePinToHome = { onToggleAiWidgetLocation(aiSpec.id) },
@@ -909,15 +940,15 @@ private fun GridWidgetSlot(
 @Composable
 private fun SnapGridWidgetContainer(
     widgetKey: String,
-    prefs: android.content.SharedPreferences,
     isLocked: Boolean,
     colSpan: Int,
-    defaultRowSpan: Int,
+    rowSpan: Int,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onColSpanChanged: (Int) -> Unit,
+    onRowSpanChanged: (Int) -> Unit,
     onRemove: () -> Unit,
     isPinnedToHome: Boolean? = null,
     onTogglePinToHome: (() -> Unit)? = null,
@@ -927,11 +958,9 @@ private fun SnapGridWidgetContainer(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    var rowSpan by remember(widgetKey, defaultRowSpan) {
-        mutableIntStateOf(prefs.getInt("${widgetKey}_row_span", defaultRowSpan).coerceIn(1, MAX_ROW_SPAN))
-    }
     var dragDeltaYDp by remember { mutableFloatStateOf(0f) }
     var dragDeltaXDp by remember { mutableFloatStateOf(0f) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     val snappedHeight = snappedGridHeightDp(rowSpan)
 
     Column(
@@ -939,7 +968,7 @@ private fun SnapGridWidgetContainer(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (!isLocked) {
-            // Strictly fixed 26.dp edit bar height so every widget in a side-by-side row aligns at the exact same level
+            // Strictly fixed 26.dp edit bar height; switches to clean overflow menu when colSpan <= 2 so icons never squash
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -961,50 +990,135 @@ private fun SnapGridWidgetContainer(
                         text = "${colSpan}×${rowSpan}",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (onTogglePinToHome != null && isPinnedToHome != null) {
-                        IconButton(onClick = onTogglePinToHome, modifier = Modifier.size(20.dp)) {
-                            Icon(
-                                imageVector = Icons.Outlined.Home,
-                                contentDescription = "Pin to Home",
-                                tint = if (isPinnedToHome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(13.dp)
+                if (colSpan <= 2) {
+                    Box {
+                        Surface(
+                            onClick = {
+                                LauncherHaptics.playTick(context)
+                                showOverflowMenu = true
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            modifier = Modifier.size(22.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreHoriz,
+                                    contentDescription = "Widget Controls",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            if (colSpan < GRID_COLUMNS) {
+                                DropdownMenuItem(
+                                    text = { Text("Wider (+1 col)") },
+                                    onClick = { showOverflowMenu = false; onColSpanChanged(colSpan + 1) }
+                                )
+                            }
+                            if (colSpan > 1) {
+                                DropdownMenuItem(
+                                    text = { Text("Narrower (-1 col)") },
+                                    onClick = { showOverflowMenu = false; onColSpanChanged(colSpan - 1) }
+                                )
+                            }
+                            if (rowSpan < MAX_ROW_SPAN) {
+                                DropdownMenuItem(
+                                    text = { Text("Taller (+1 row)") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        val nextR = (rowSpan + 1).coerceIn(1, MAX_ROW_SPAN)
+                                        onRowSpanChanged(nextR)
+                                        onHeightCommitted(snappedGridHeightDp(nextR))
+                                    }
+                                )
+                            }
+                            if (rowSpan > 1) {
+                                DropdownMenuItem(
+                                    text = { Text("Shorter (-1 row)") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        val nextR = (rowSpan - 1).coerceIn(1, MAX_ROW_SPAN)
+                                        onRowSpanChanged(nextR)
+                                        onHeightCommitted(snappedGridHeightDp(nextR))
+                                    }
+                                )
+                            }
+                            if (canMoveUp) {
+                                DropdownMenuItem(
+                                    text = { Text("Move Earlier") },
+                                    onClick = { showOverflowMenu = false; onMoveUp() }
+                                )
+                            }
+                            if (canMoveDown) {
+                                DropdownMenuItem(
+                                    text = { Text("Move Later") },
+                                    onClick = { showOverflowMenu = false; onMoveDown() }
+                                )
+                            }
+                            if (onTogglePinToHome != null && isPinnedToHome != null) {
+                                DropdownMenuItem(
+                                    text = { Text(if (isPinnedToHome) "Unpin from Home" else "Pin to Home") },
+                                    onClick = { showOverflowMenu = false; onTogglePinToHome() }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Remove", color = Color(0xFFEF4444)) },
+                                onClick = { showOverflowMenu = false; onRemove() }
                             )
                         }
                     }
-                    Text(
-                        text = if (colSpan < GRID_COLUMNS) "←" else "↑",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.alpha(if (canMoveUp) 1f else 0.30f).clip(CircleShape).clickable(enabled = canMoveUp) {
-                            LauncherHaptics.playTick(context)
-                            onMoveUp()
-                        }.padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                    Text(
-                        text = if (colSpan < GRID_COLUMNS) "→" else "↓",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.alpha(if (canMoveDown) 1f else 0.30f).clip(CircleShape).clickable(enabled = canMoveDown) {
-                            LauncherHaptics.playTick(context)
-                            onMoveDown()
-                        }.padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Remove Widget",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(14.dp).clickable {
-                            LauncherHaptics.playClick(context)
-                            onRemove()
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (onTogglePinToHome != null && isPinnedToHome != null) {
+                            IconButton(onClick = onTogglePinToHome, modifier = Modifier.size(20.dp)) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Home,
+                                    contentDescription = "Pin to Home",
+                                    tint = if (isPinnedToHome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
-                    )
+                        Text(
+                            text = if (colSpan < GRID_COLUMNS) "←" else "↑",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.alpha(if (canMoveUp) 1f else 0.30f).clip(CircleShape).clickable(enabled = canMoveUp) {
+                                LauncherHaptics.playTick(context)
+                                onMoveUp()
+                            }.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                        Text(
+                            text = if (colSpan < GRID_COLUMNS) "→" else "↓",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.alpha(if (canMoveDown) 1f else 0.30f).clip(CircleShape).clickable(enabled = canMoveDown) {
+                                LauncherHaptics.playTick(context)
+                                onMoveDown()
+                            }.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Remove Widget",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(15.dp).clickable {
+                                LauncherHaptics.playClick(context)
+                                onRemove()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1014,11 +1128,11 @@ private fun SnapGridWidgetContainer(
 
             if (!isLocked) {
                 Surface(
-                    shape = RoundedCornerShape(topStart = 12.dp, bottomEnd = 22.dp),
+                    shape = RoundedCornerShape(topStart = 10.dp, bottomEnd = 22.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .size(24.dp)
+                        .size(20.dp)
                         .pointerInput(widgetKey, colSpan, rowSpan) {
                             detectDragGestures(
                                 onDragStart = {
@@ -1030,7 +1144,7 @@ private fun SnapGridWidgetContainer(
                                     dragDeltaYDp = 0f
                                     dragDeltaXDp = 0f
                                     onResizingChanged(false)
-                                    prefs.edit().putInt("${widgetKey}_row_span", rowSpan).apply()
+                                    onRowSpanChanged(rowSpan)
                                     onHeightCommitted(snappedGridHeightDp(rowSpan))
                                 },
                                 onDragCancel = {
@@ -1045,33 +1159,35 @@ private fun SnapGridWidgetContainer(
                                 dragDeltaXDp += dxDp
                                 dragDeltaYDp += dyDp
 
-                                // Snap horizontally across 1..4 columns
-                                if (dragDeltaXDp > 52f && colSpan < GRID_COLUMNS) {
+                                // Snap horizontally across 1..6 columns
+                                if (dragDeltaXDp > 38f && colSpan < GRID_COLUMNS) {
                                     dragDeltaXDp = 0f
                                     LauncherHaptics.playTick(context)
                                     onColSpanChanged(colSpan + 1)
-                                } else if (dragDeltaXDp < -52f && colSpan > 1) {
+                                } else if (dragDeltaXDp < -38f && colSpan > 1) {
                                     dragDeltaXDp = 0f
                                     LauncherHaptics.playTick(context)
                                     onColSpanChanged(colSpan - 1)
                                 }
 
-                                // Snap vertically by 1 fine grid row unit (52dp + 10dp gap)
+                                // Snap vertically by 1 ultra-fine grid row unit (36dp + 8dp gap) & persist immediately!
                                 val stepDp = (GRID_ROW_DP + GRID_GAP_DP).toFloat()
                                 if (dragDeltaYDp > stepDp * 0.58f && rowSpan < MAX_ROW_SPAN) {
                                     dragDeltaYDp = 0f
-                                    rowSpan += 1
+                                    val nextR = rowSpan + 1
+                                    onRowSpanChanged(nextR)
                                     LauncherHaptics.playTick(context)
                                 } else if (dragDeltaYDp < -stepDp * 0.58f && rowSpan > 1) {
                                     dragDeltaYDp = 0f
-                                    rowSpan -= 1
+                                    val nextR = rowSpan - 1
+                                    onRowSpanChanged(nextR)
                                     LauncherHaptics.playTick(context)
                                 }
                             }
                         }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text("↘", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                        Text("↘", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             }
@@ -1288,7 +1404,7 @@ private fun InstalledWidgetPickerDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search widgets (Bikram Sambat, World, Habits...)", fontSize = 12.sp) },
+                    placeholder = { Text("Search widgets (Bikram Sambat, World Clock, Countdown...)", fontSize = 12.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1343,15 +1459,103 @@ private fun InstalledWidgetPickerDialog(
                         }
                         itemsIndexed(filteredProviders, key = { _, info -> "${info.provider.packageName}/${info.provider.className}" }) { _, info ->
                             val label = remember(info) { safeProviderLabel(info) }
+                            val appLabel = remember(info) {
+                                try {
+                                    pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
+                                } catch (_: Throwable) {
+                                    info.provider.packageName
+                                }
+                            }
+                            val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+                            val minCols = ((info.minWidth / density) / 56f).toInt().coerceIn(1, 6)
+                            val minRows = ((info.minHeight / density) / 36f).toInt().coerceIn(1, 12)
+                            val previewBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = info.provider) {
+                                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    try {
+                                        val densityDpi = context.resources.displayMetrics.densityDpi
+                                        val drawable = info.loadPreviewImage(context, densityDpi)
+                                            ?: info.loadIcon(context, densityDpi)
+                                        drawable?.let { d ->
+                                            val rawW = d.intrinsicWidth.takeIf { it > 0 } ?: 160
+                                            val rawH = d.intrinsicHeight.takeIf { it > 0 } ?: 120
+                                            val scale = minOf(220f / rawW, 140f / rawH, 1f)
+                                            val w = (rawW * scale).toInt().coerceIn(48, 220)
+                                            val h = (rawH * scale).toInt().coerceIn(48, 140)
+                                            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                                            val canvas = android.graphics.Canvas(bmp)
+                                            d.setBounds(0, 0, w, h)
+                                            d.draw(canvas)
+                                            bmp
+                                        }
+                                    } catch (_: Throwable) {
+                                        null
+                                    }
+                                }
+                            }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 modifier = Modifier.fillMaxWidth().clickable { onSelectProvider(info) }
                             ) {
-                                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(label, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
-                                        Text(info.provider.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(width = 76.dp, height = 56.dp)
+                                    ) {
+                                        Box(modifier = Modifier.fillMaxSize().padding(4.dp), contentAlignment = Alignment.Center) {
+                                            if (previewBitmap != null) {
+                                                androidx.compose.foundation.Image(
+                                                    bitmap = previewBitmap!!.asImageBitmap(),
+                                                    contentDescription = label,
+                                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            ) {
+                                                Text(
+                                                    text = "${minCols}×${minRows}",
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = appLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            maxLines = 1
+                                        )
                                     }
                                     Icon(Icons.Default.Add, contentDescription = "Add", tint = MaterialTheme.colorScheme.primary)
                                 }

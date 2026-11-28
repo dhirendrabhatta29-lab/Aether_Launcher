@@ -53,15 +53,14 @@ data class DefaultWidgetDef(
 
 object DefaultWidgetsCatalog {
     val all: List<DefaultWidgetDef> = listOf(
-        DefaultWidgetDef("dashboard", "Weather & Media Duo", "Atmosphere, battery & active media controls", "Aether", 176, 4, 3),
-        DefaultWidgetDef("bs_calendar", "Bikram Sambat Calendar", "BS calendar synced with device events & add events in BS", "Nepal", 362, 4, 6),
-        DefaultWidgetDef("solar_day_progress", "Day & Year Chronometer", "Day, week, month & year completion + daylight left", "Chrono", 238, 4, 4),
-        DefaultWidgetDef("world_clock", "World Clock", "Nepal time (NPT) & global zones on tap", "Smart", 176, 2, 3),
-        DefaultWidgetDef("daily_habits", "Daily Habit Checklist", "Tap habits to track today's streaks", "Mindful", 238, 4, 4),
-        DefaultWidgetDef("screen_time_glance", "Screen Time & Focus", "Today's active screen hours, unlocks & phone-free pace", "Wellbeing", 176, 4, 3),
-        DefaultWidgetDef("upcoming_countdown", "Event Countdown", "Track days remaining to a custom milestone date", "Smart", 176, 2, 3),
-        DefaultWidgetDef("smart_breathing", "Mindful Breathing Pacer", "Interactive 4-4 calm breathing guide", "Mindful", 176, 2, 3),
-        DefaultWidgetDef("smart_quick_apps", "Quick Apps Dock", "Instant launch bar for your pinned apps", "Smart", 114, 4, 2)
+        DefaultWidgetDef("dashboard", "Weather & Media Duo", "Atmosphere, battery & active media controls", "Aether", 168, 6, 4),
+        DefaultWidgetDef("bs_calendar", "Bikram Sambat Calendar", "BS calendar synced with device events & add events in BS", "Nepal", 344, 6, 8),
+        DefaultWidgetDef("solar_day_progress", "Day & Year Chronometer (BS)", "Today, week, BS month & BS year progress", "Chrono", 212, 6, 5),
+        DefaultWidgetDef("world_clock", "Dual World Clock", "Display live time for up to 2 selectable countries", "Smart", 168, 3, 4),
+        DefaultWidgetDef("screen_time_glance", "Screen Time & Focus", "Today's active screen hours, unlocks & phone-free pace", "Wellbeing", 168, 6, 4),
+        DefaultWidgetDef("upcoming_countdown", "Milestone Countdown", "Pick any calendar date & count down days left", "Smart", 168, 3, 4),
+        DefaultWidgetDef("smart_breathing", "Mindful Breathing Pacer", "Interactive 4-4 calm breathing guide", "Mindful", 168, 3, 4),
+        DefaultWidgetDef("smart_quick_apps", "Quick Apps Dock", "Instant launch bar for your pinned apps", "Smart", 80, 6, 2)
     )
 }
 
@@ -81,7 +80,7 @@ fun ExtraDefaultWidgetCard(
         cornerRadius = 26.dp,
         forceGlass = true
     ) {
-        val usesScrollWrapper = widgetId in setOf("bs_calendar", "solar_day_progress", "daily_habits", "screen_time_glance")
+        val usesScrollWrapper = widgetId in setOf("bs_calendar", "solar_day_progress", "screen_time_glance")
         val contentModifier = if (usesScrollWrapper) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         } else {
@@ -92,7 +91,6 @@ fun ExtraDefaultWidgetCard(
                 "bs_calendar" -> BikramSambatCalendarWidgetContent(context)
                 "solar_day_progress" -> SolarDayYearChronometerContent()
                 "world_clock" -> WorldClockWidgetContent(context)
-                "daily_habits" -> DailyHabitsChecklistContent(context)
                 "screen_time_glance" -> ScreenTimeGlanceContent(state)
                 "upcoming_countdown" -> UpcomingCountdownContent(context)
                 "smart_breathing" -> SmartBreathingContent()
@@ -475,12 +473,23 @@ private fun SolarDayYearChronometerContent() {
     val remainMins = (1440 - minsToday).coerceAtLeast(0)
     val dayOfWeek = ((cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY) + 7) % 7
     val weekPct = ((dayOfWeek + dayPct) / 7f).coerceIn(0f, 1f)
-    val dayOfMonth = cal.get(Calendar.DAY_OF_MONTH)
-    val maxDom = cal.getActualMaximum(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
-    val monthPct = (dayOfMonth.toFloat() / maxDom.toFloat()).coerceIn(0f, 1f)
-    val doy = cal.get(Calendar.DAY_OF_YEAR)
-    val maxDoy = cal.getActualMaximum(Calendar.DAY_OF_YEAR).coerceAtLeast(365)
-    val yearPct = (doy.toFloat() / maxDoy.toFloat()).coerceIn(0f, 1f)
+
+    // Bikram Sambat month & year progress (item 5)
+    val todayBs = remember(now) {
+        BikramSambatCalendar.adToBs(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+    val bsMonthDays = remember(todayBs.year, todayBs.month) {
+        BikramSambatCalendar.daysInBsMonth(todayBs.year, todayBs.month).coerceAtLeast(1)
+    }
+    val bsMonthPct = (todayBs.day.toFloat() / bsMonthDays.toFloat()).coerceIn(0f, 1f)
+    val bsDoy = remember(todayBs) { BikramSambatCalendar.dayOfYearBs(todayBs) }
+    val bsYearDays = remember(todayBs.year) { BikramSambatCalendar.daysInBsYear(todayBs.year).coerceAtLeast(365) }
+    val bsYearPct = (bsDoy.toFloat() / bsYearDays.toFloat()).coerceIn(0f, 1f)
+
     val phase = when (cal.get(Calendar.HOUR_OF_DAY)) {
         in 5..8 -> "Dawn Rhythm"
         in 9..11 -> "Peak Focus"
@@ -492,8 +501,8 @@ private fun SolarDayYearChronometerContent() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -501,7 +510,7 @@ private fun SolarDayYearChronometerContent() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("CHRONOMETER", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp), color = MaterialTheme.colorScheme.primary)
+                Text("BS CHRONOMETER", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp), color = MaterialTheme.colorScheme.primary)
                 Text(phase, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
             }
             Text(
@@ -513,8 +522,8 @@ private fun SolarDayYearChronometerContent() {
 
         ChronoMeterRow("Today", dayPct, "${(dayPct * 100).toInt()}%")
         ChronoMeterRow("Week", weekPct, "${(weekPct * 100).toInt()}%")
-        ChronoMeterRow("Month", monthPct, "$dayOfMonth/$maxDom")
-        ChronoMeterRow("Year", yearPct, "$doy/$maxDoy d")
+        ChronoMeterRow("${todayBs.monthName} (BS)", bsMonthPct, "${todayBs.day}/$bsMonthDays")
+        ChronoMeterRow("${todayBs.year} BS", bsYearPct, "$bsDoy/$bsYearDays d")
     }
 }
 
@@ -537,17 +546,32 @@ private fun ChronoMeterRow(label: String, progress: Float, suffix: String) {
 
 @Composable
 private fun WorldClockWidgetContent(context: Context) {
-    val zones = remember {
+    val prefs = remember(context) { context.getSharedPreferences("aether_widgets_prefs", Context.MODE_PRIVATE) }
+    val countries = remember {
         listOf(
-            "Kathmandu" to "Asia/Kathmandu",
-            "UTC / London" to "Europe/London",
-            "New York" to "America/New_York",
-            "Tokyo" to "Asia/Tokyo",
-            "Dubai" to "Asia/Dubai",
-            "Sydney" to "Australia/Sydney"
+            "Nepal (Kathmandu)" to "Asia/Kathmandu",
+            "United Kingdom (London)" to "Europe/London",
+            "USA (New York)" to "America/New_York",
+            "USA (Los Angeles)" to "America/Los_Angeles",
+            "India (New Delhi)" to "Asia/Kolkata",
+            "Japan (Tokyo)" to "Asia/Tokyo",
+            "UAE (Dubai)" to "Asia/Dubai",
+            "Australia (Sydney)" to "Australia/Sydney",
+            "Germany (Berlin)" to "Europe/Berlin",
+            "France (Paris)" to "Europe/Paris",
+            "Singapore" to "Asia/Singapore",
+            "South Korea (Seoul)" to "Asia/Seoul",
+            "Canada (Toronto)" to "America/Toronto",
+            "Qatar (Doha)" to "Asia/Qatar",
+            "China (Beijing)" to "Asia/Shanghai",
+            "Brazil (Sao Paulo)" to "America/Sao_Paulo"
         )
     }
-    var selectedIdx by remember { mutableIntStateOf(0) }
+    var tz1 by remember { mutableStateOf(prefs.getString("world_clock_tz_1", "Asia/Kathmandu") ?: "Asia/Kathmandu") }
+    var tz2 by remember { mutableStateOf(prefs.getString("world_clock_tz_2", "Europe/London") ?: "Europe/London") }
+    var dualEnabled by remember { mutableStateOf(prefs.getBoolean("world_clock_dual", true)) }
+    var showCountryPicker by remember { mutableStateOf(false) }
+
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -555,85 +579,151 @@ private fun WorldClockWidgetContent(context: Context) {
             delay(5000L)
         }
     }
-    val (city, tzId) = zones[selectedIdx]
-    val formatted = remember(now, tzId) {
-        SimpleDateFormat("h:mm a", Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone(tzId) }.format(now)
+
+    fun formatCountryClock(tzId: String): Triple<String, String, String> {
+        val label = countries.find { it.second == tzId }?.first ?: tzId.substringAfterLast('/')
+        val city = label.substringAfter('(').substringBefore(')').ifBlank { label }
+        val tz = TimeZone.getTimeZone(tzId)
+        val timeStr = SimpleDateFormat("h:mm a", Locale.getDefault()).apply { timeZone = tz }.format(now)
+        val dayStr = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).apply { timeZone = tz }.format(now)
+        return Triple(city, timeStr, dayStr)
     }
-    val dayStr = remember(now, tzId) {
-        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone(tzId) }.format(now)
-    }
+
+    val primary = formatCountryClock(tz1)
+    val secondary = formatCountryClock(tz2)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .clickable {
                 LauncherHaptics.playTick(context)
-                selectedIdx = (selectedIdx + 1) % zones.size
+                showCountryPicker = true
             }
-            .padding(16.dp),
+            .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("WORLD", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp), color = MaterialTheme.colorScheme.primary)
-            Icon(Icons.Outlined.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Text(
+                text = if (dualEnabled) "WORLD (2)" else "WORLD",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Icon(Icons.Outlined.Language, contentDescription = "Select Countries", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
         }
-        Column {
-            Text(
-                text = formatted,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-            Text(
-                text = "$city · $dayStr",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+        Column(verticalArrangement = Arrangement.spacedBy(if (dualEnabled) 6.dp else 2.dp)) {
+            Column {
+                Text(
+                    text = primary.second,
+                    style = (if (dualEnabled) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall).copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${primary.first} · ${primary.third}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (dualEnabled) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                Column {
+                    Text(
+                        text = secondary.second,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${secondary.first} · ${secondary.third}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
-}
 
-@Composable
-private fun DailyHabitsChecklistContent(context: Context) {
-    val prefs = remember(context) { context.getSharedPreferences("aether_habits_prefs", Context.MODE_PRIVATE) }
-    val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
-    val habits = remember { listOf("Hydrate 2L", "Deep Work 60m", "Move / Walk", "Read 15 pages") }
-    var checkedSet by remember(todayKey) {
-        val saved = prefs.getString("checked_$todayKey", "") ?: ""
-        mutableStateOf(saved.split("|").filter { it.isNotBlank() }.toSet())
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("DAILY HABITS", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp), color = MaterialTheme.colorScheme.primary)
-            Text("${checkedSet.size}/${habits.size}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
-        }
-        habits.forEach { habit ->
-            val done = habit in checkedSet
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                    .clickable {
-                        LauncherHaptics.playTick(context)
-                        val next = if (done) checkedSet - habit else checkedSet + habit
-                        checkedSet = next
-                        prefs.edit().putString("checked_$todayKey", next.joinToString("|")).apply()
+    if (showCountryPicker) {
+        var editingSlot by remember { mutableIntStateOf(1) }
+        Dialog(onDismissRequest = { showCountryPicker = false }) {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("World Clock Countries", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Show 2nd Country", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = dualEnabled,
+                            onCheckedChange = {
+                                dualEnabled = it
+                                prefs.edit().putBoolean("world_clock_dual", it).apply()
+                                if (!it) editingSlot = 1
+                            }
+                        )
                     }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(habit, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface)
-                Text(if (done) "✓" else "○", fontWeight = FontWeight.Bold, color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = editingSlot == 1,
+                            onClick = { editingSlot = 1 },
+                            label = { Text("Country 1: ${primary.first}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (dualEnabled) {
+                            FilterChip(
+                                selected = editingSlot == 2,
+                                onClick = { editingSlot = 2 },
+                                label = { Text("Country 2: ${secondary.first}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        countries.forEach { (countryLabel, zoneId) ->
+                            val isSelected = (editingSlot == 1 && tz1 == zoneId) || (editingSlot == 2 && tz2 == zoneId)
+                            Surface(
+                                onClick = {
+                                    LauncherHaptics.playTick(context)
+                                    if (editingSlot == 1) {
+                                        tz1 = zoneId
+                                        prefs.edit().putString("world_clock_tz_1", zoneId).apply()
+                                    } else {
+                                        tz2 = zoneId
+                                        prefs.edit().putString("world_clock_tz_2", zoneId).apply()
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(countryLabel, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium))
+                                    if (isSelected) Text("Selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Button(onClick = { showCountryPicker = false }) { Text("Done") }
+                    }
+                }
             }
         }
     }
@@ -660,7 +750,7 @@ private fun ScreenTimeGlanceContent(state: LauncherUiState) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("${freeMins / 60}h ${freeMins % 60}m", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
-                Text("Phone-free (awake)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                Text("Phone-free today", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
         if (topApp != null) {
@@ -678,40 +768,152 @@ private fun ScreenTimeGlanceContent(state: LauncherUiState) {
 @Composable
 private fun UpcomingCountdownContent(context: Context) {
     val prefs = remember(context) { context.getSharedPreferences("aether_widgets_prefs", Context.MODE_PRIVATE) }
-    var targetName by remember { mutableStateOf(prefs.getString("countdown_title", "Nepali New Year") ?: "Nepali New Year") }
-    var daysOffset by remember { mutableIntStateOf(prefs.getInt("countdown_days", 14).coerceIn(1, 365)) }
-    var editing by remember { mutableStateOf(false) }
+    var targetName by remember { mutableStateOf(prefs.getString("countdown_title", "New Year 2084") ?: "New Year 2084") }
+    val defaultTargetMs = remember {
+        System.currentTimeMillis() + prefs.getInt("countdown_days", 14).coerceIn(1, 365).toLong() * 86_400_000L
+    }
+    var targetMillis by remember { mutableLongStateOf(prefs.getLong("countdown_target_ms", defaultTargetMs)) }
+    var showCalendarPicker by remember { mutableStateOf(false) }
+
+    val todayStartMs = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val daysLeft = ((targetMillis - todayStartMs) / 86_400_000L).toInt().coerceAtLeast(0)
+    val targetBs = remember(targetMillis) {
+        val c = Calendar.getInstance().apply { timeInMillis = targetMillis }
+        BikramSambatCalendar.adToBs(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .clickable {
                 LauncherHaptics.playTick(context)
-                editing = !editing
+                showCalendarPicker = true
             }
-            .padding(16.dp),
+            .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("COUNTDOWN", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp), color = MaterialTheme.colorScheme.primary)
-            Text(if (editing) "Save" else "Edit", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text("COUNTDOWN", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.primary)
+            Text("Pick", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
-        if (!editing) {
-            Column {
-                Text("${daysOffset}d", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
-                Text(targetName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        } else {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = {
-                    daysOffset = (daysOffset - 1).coerceAtLeast(1)
-                    prefs.edit().putInt("countdown_days", daysOffset).apply()
-                }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("-") }
-                Text("${daysOffset}d", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                FilledTonalButton(onClick = {
-                    daysOffset = (daysOffset + 1).coerceAtMost(365)
-                    prefs.edit().putInt("countdown_days", daysOffset).apply()
-                }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+") }
+        Column {
+            Text(
+                text = if (daysLeft == 0) "Today!" else "${daysLeft}d",
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(targetName, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${targetBs.shortMonthName} ${targetBs.day}, ${targetBs.year} BS", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+        }
+    }
+
+    if (showCalendarPicker) {
+        val todayBs = remember { BikramSambatCalendar.todayBs() }
+        var draftTitle by remember { mutableStateOf(targetName) }
+        var viewYear by remember { mutableIntStateOf(targetBs.year.coerceIn(todayBs.year, 2099)) }
+        var viewMonth by remember { mutableIntStateOf(targetBs.month) }
+        var pickedBs by remember { mutableStateOf(targetBs) }
+        val daysInViewMonth = BikramSambatCalendar.daysInBsMonth(viewYear, viewMonth)
+        val startDow = BikramSambatCalendar.firstDayOfWeekForBsMonth(viewYear, viewMonth)
+        val (adY, adM, adD) = BikramSambatCalendar.bsToAd(pickedBs.year, pickedBs.month, pickedBs.day)
+
+        Dialog(onDismissRequest = { showCalendarPicker = false }) {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Set Milestone Event", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    OutlinedTextField(
+                        value = draftTitle,
+                        onValueChange = { draftTitle = it },
+                        label = { Text("Milestone name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = {
+                            if (viewMonth > 1) viewMonth-- else if (viewYear > 2000) { viewYear--; viewMonth = 12 }
+                        }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.ChevronLeft, contentDescription = "Prev")
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${BikramSambatCalendar.MONTH_NAMES[viewMonth - 1]} $viewYear BS", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                            Text(String.format(Locale.US, "Selected: %s • %04d-%02d-%02d AD", pickedBs.toString(), adY, adM, adD), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        IconButton(onClick = {
+                            if (viewMonth < 12) viewMonth++ else if (viewYear < 2099) { viewYear++; viewMonth = 1 }
+                        }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Next")
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
+                            Text(d, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp), color = MaterialTheme.colorScheme.secondary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    val totalCells = startDow + daysInViewMonth
+                    val weekRows = (totalCells + 6) / 7
+                    for (week in 0 until weekRows) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            for (dow in 0..6) {
+                                val cellIdx = week * 7 + dow
+                                val dayNum = cellIdx - startDow + 1
+                                if (dayNum in 1..daysInViewMonth) {
+                                    val isSel = pickedBs.year == viewYear && pickedBs.month == viewMonth && pickedBs.day == dayNum
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(30.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                            .clickable {
+                                                LauncherHaptics.playTick(context)
+                                                pickedBs = BsDate(viewYear, viewMonth, dayNum)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = dayNum.toString(),
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f).height(30.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { showCalendarPicker = false }) { Text("Cancel") }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(onClick = {
+                            val newMs = BikramSambatCalendar.bsToLocalEpochMillis(pickedBs, 0, 0)
+                            val cleanName = draftTitle.trim().ifBlank { "Milestone" }
+                            targetName = cleanName
+                            targetMillis = newMs
+                            prefs.edit()
+                                .putString("countdown_title", cleanName)
+                                .putLong("countdown_target_ms", newMs)
+                                .apply()
+                            showCalendarPicker = false
+                        }) {
+                            Text("Save")
+                        }
+                    }
+                }
             }
         }
     }

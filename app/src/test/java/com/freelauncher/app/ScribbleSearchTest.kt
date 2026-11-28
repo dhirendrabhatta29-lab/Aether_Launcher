@@ -408,4 +408,49 @@ class ScribbleSearchTest {
         )
         assertEquals("SPOT", healedSpot.firstOrNull())
     }
+
+    @Test
+    fun testHomeElementsConfigRoundTrip() {
+        val original = com.freelauncher.app.data.models.HomeElementsConfig(
+            showClock = true,
+            clockScale = 1.25f,
+            clockOffsetYDp = -12,
+            clockOpacity = 0.88f,
+            showDate = false,
+            dateScale = 1.1f,
+            dateTopGapDp = 16,
+            weatherBatteryScale = 0.92f,
+            weatherBatteryStyle = "frosted",
+            weatherBatteryTopGapDp = 6,
+            showWeatherPart = true,
+            showBatteryPart = false,
+            quickActionsSpacingDp = 18,
+            quickActionsTopGapDp = 14,
+            quickActionsOpacity = 0.80f,
+            showGreeting = true,
+            greetingScale = 1.05f,
+            greetingStyle = "pill",
+            greetingTopGapDp = 10,
+            greetingOpacity = 0.90f
+        )
+        val encoded = com.freelauncher.app.data.models.HomeElementsConfig.serialize(original)
+        val decoded = com.freelauncher.app.data.models.HomeElementsConfig.deserialize(encoded)
+        assertEquals(original.showClock, decoded.showClock)
+        assertEquals(original.clockScale, decoded.clockScale, 0.001f)
+        assertEquals(original.clockOffsetYDp, decoded.clockOffsetYDp)
+        assertEquals(original.clockOpacity, decoded.clockOpacity, 0.001f)
+        assertEquals(original.showDate, decoded.showDate)
+        assertEquals(original.dateScale, decoded.dateScale, 0.001f)
+        assertEquals(original.dateTopGapDp, decoded.dateTopGapDp)
+        assertEquals(original.weatherBatteryScale, decoded.weatherBatteryScale, 0.001f)
+        assertEquals(original.weatherBatteryStyle, decoded.weatherBatteryStyle)
+        assertEquals(original.showWeatherPart, decoded.showWeatherPart)
+        assertEquals(original.showBatteryPart, decoded.showBatteryPart)
+        assertEquals(original.quickActionsSpacingDp, decoded.quickActionsSpacingDp)
+        assertEquals(original.quickActionsOpacity, decoded.quickActionsOpacity, 0.001f)
+        assertEquals(original.showGreeting, decoded.showGreeting)
+        assertEquals(original.greetingScale, decoded.greetingScale, 0.001f)
+        assertEquals(original.greetingStyle, decoded.greetingStyle)
+        assertEquals(original.greetingOpacity, decoded.greetingOpacity, 0.001f)
+    }
 }

@@ -337,6 +337,29 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            // Trigger Pixel/S23 unlock ripple whenever user unlocks the keyguard
+            DisposableEffect(Unit) {
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
+                        if (intent?.action == android.content.Intent.ACTION_USER_PRESENT) {
+                            viewModel.triggerUnlockRipple()
+                        }
+                    }
+                }
+                val filter = android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT)
+                try {
+                    androidx.core.content.ContextCompat.registerReceiver(
+                        this@MainActivity,
+                        receiver,
+                        filter,
+                        androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
+                } catch (_: Throwable) {}
+                onDispose {
+                    try { unregisterReceiver(receiver) } catch (_: Throwable) {}
+                }
+            }
+
             // Force Activity orientation when Landscape Mode setting is toggled
             LaunchedEffect(state.enableLandscapeMode) {
                 this@MainActivity.requestedOrientation = if (state.enableLandscapeMode) {
@@ -1557,6 +1580,13 @@ class MainActivity : FragmentActivity() {
                             isRefreshingGeminiGreeting = state.isRefreshingGeminiGreeting,
                             onGeminiGreetingIntervalChanged = { viewModel.setGeminiGreetingIntervalMin(it) },
                             onRefreshGeminiGreetingNow = { viewModel.refreshGeminiGreeting(force = true) },
+                            homeElementsConfig = state.homeElementsConfig,
+                            onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
+                            enableUnlockRipple = state.enableUnlockRipple,
+                            onEnableUnlockRippleToggled = { viewModel.setEnableUnlockRipple(it) },
+                            unlockRippleSensorY = state.unlockRippleSensorY,
+                            onUnlockRippleSensorYChanged = { viewModel.setUnlockRippleSensorY(it) },
+                            onTestUnlockRipple = { viewModel.triggerUnlockRipple() },
                         ) { viewModel.setSettingsSheetVisible(visible = false) }
                     }
 
@@ -1568,6 +1598,13 @@ class MainActivity : FragmentActivity() {
                         setWallpaperDim = setWallpaperDim,
                         onOpenCreator = onOpenCreator,
                         onDeleteTheme = onDeleteTheme
+                    )
+
+                    com.freelauncher.app.ui.components.UnlockRippleOverlay(
+                        triggerCount = state.unlockRippleTriggerCount,
+                        enabled = state.enableUnlockRipple,
+                        sensorYFraction = state.unlockRippleSensorY,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }

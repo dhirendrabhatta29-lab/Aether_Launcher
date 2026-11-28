@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -503,6 +504,7 @@ fun HomeScreen(
                     }
                     .testTag("time_card_moveable_container")
             ) {
+                val elCfg = state.homeElementsConfig
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -511,170 +513,191 @@ fun HomeScreen(
                         .padding(horizontal = 12.dp)
                 ) {
                     // Interactive Clock Card (also serves as Spatial Navigation Anchor)
-                    Box(
-                        modifier = Modifier
-                            .onGloballyPositioned { coords ->
-                                clockAnchorBounds = coords.boundsInRoot()
-                            }
-                            .scale(clockAnimScale)
-                            .clip(RoundedCornerShape(28.dp))
-                            .then(
-                                if (isEditMode) {
-                                    Modifier
-                                        .background(
-                                            if (isDraggingCard)
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                            else
-                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                        )
-                                        .border(
-                                            if (isDraggingCard) 2.5.dp else 1.5.dp,
-                                            MaterialTheme.colorScheme.primary,
-                                            RoundedCornerShape(28.dp)
-                                        )
-                                        .padding(vertical = 16.dp, horizontal = 18.dp)
-                                } else {
-                                    when (state.clockBackgroundStyle) {
-                                        "solid" -> Modifier
-                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                                                RoundedCornerShape(28.dp)
-                                            )
-                                            .padding(vertical = 14.dp, horizontal = 22.dp)
-                                        "material3" -> Modifier
-                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                                RoundedCornerShape(28.dp)
-                                            )
-                                            .padding(vertical = 14.dp, horizontal = 22.dp)
-                                        "blur" -> Modifier
-                                            .background(Color.White.copy(alpha = 0.14f))
-                                            .border(
-                                                0.9.dp,
-                                                Color.White.copy(alpha = 0.32f),
-                                                RoundedCornerShape(28.dp)
-                                            )
-                                            .padding(vertical = 14.dp, horizontal = 22.dp)
-                                        "frosted" -> Modifier
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
-                                            .border(
-                                                1.dp,
-                                                Color.White.copy(alpha = 0.22f),
-                                                RoundedCornerShape(28.dp)
-                                            )
-                                            .padding(vertical = 14.dp, horizontal = 22.dp)
-                                        "liquid" -> Modifier
+                    if (elCfg.showClock || isEditMode) {
+                        Box(
+                            modifier = Modifier
+                                .offset(y = elCfg.clockOffsetYDp.dp)
+                                .graphicsLayer { alpha = if (elCfg.showClock) elCfg.clockOpacity else 0.3f }
+                                .onGloballyPositioned { coords ->
+                                    clockAnchorBounds = coords.boundsInRoot()
+                                }
+                                .scale(clockAnimScale * elCfg.clockScale)
+                                .clip(RoundedCornerShape(28.dp))
+                                .then(
+                                    if (isEditMode) {
+                                        Modifier
                                             .background(
-                                                Brush.linearGradient(
-                                                    colors = listOf(
-                                                        Color.White.copy(alpha = 0.24f),
-                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-                                                        Color.White.copy(alpha = 0.10f)
+                                                if (isDraggingCard)
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                                else
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                            )
+                                            .border(
+                                                if (isDraggingCard) 2.5.dp else 1.5.dp,
+                                                MaterialTheme.colorScheme.primary,
+                                                RoundedCornerShape(28.dp)
+                                            )
+                                            .padding(vertical = 16.dp, horizontal = 18.dp)
+                                    } else {
+                                        when (state.clockBackgroundStyle) {
+                                            "solid" -> Modifier
+                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                                                .border(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                                                    RoundedCornerShape(28.dp)
+                                                )
+                                                .padding(vertical = 14.dp, horizontal = 22.dp)
+                                            "material3" -> Modifier
+                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
+                                                .border(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                                    RoundedCornerShape(28.dp)
+                                                )
+                                                .padding(vertical = 14.dp, horizontal = 22.dp)
+                                            "blur" -> Modifier
+                                                .background(Color.White.copy(alpha = 0.14f))
+                                                .border(
+                                                    0.9.dp,
+                                                    Color.White.copy(alpha = 0.32f),
+                                                    RoundedCornerShape(28.dp)
+                                                )
+                                                .padding(vertical = 14.dp, horizontal = 22.dp)
+                                            "frosted" -> Modifier
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                                                .border(
+                                                    1.dp,
+                                                    Color.White.copy(alpha = 0.22f),
+                                                    RoundedCornerShape(28.dp)
+                                                )
+                                                .padding(vertical = 14.dp, horizontal = 22.dp)
+                                            "liquid" -> Modifier
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(alpha = 0.24f),
+                                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                                                            Color.White.copy(alpha = 0.10f)
+                                                        )
                                                     )
                                                 )
-                                            )
-                                            .border(
-                                                1.2.dp,
-                                                Brush.linearGradient(
-                                                    colors = listOf(
-                                                        Color.White.copy(alpha = 0.55f),
-                                                        Color.White.copy(alpha = 0.12f),
-                                                        Color.White.copy(alpha = 0.35f)
-                                                    )
-                                                ),
-                                                RoundedCornerShape(28.dp)
-                                            )
-                                            .padding(vertical = 14.dp, horizontal = 22.dp)
-                                        else -> Modifier.padding(vertical = 6.dp, horizontal = 8.dp)
-                                    }
-                                }
-                            )
-                            .pointerInput(isEditMode) {
-                                if (isEditMode) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = {
-                                            clockSwipeAccumulator = 0f
-                                        },
-                                        onDragEnd = {
-                                            val swipeThreshold = 50f
-                                            if (clockSwipeAccumulator < -swipeThreshold) {
-                                                val nextIndex = (latestStyleIndex + 1) % allClockStyles.size
-                                                val targetStyle = allClockStyles[nextIndex]
-                                                onClockStyleChanged(targetStyle)
-                                            } else if (clockSwipeAccumulator > swipeThreshold) {
-                                                val prevIndex = if ((latestStyleIndex - 1) < 0) allClockStyles.size - 1 else latestStyleIndex - 1
-                                                val targetStyle = allClockStyles[prevIndex]
-                                                onClockStyleChanged(targetStyle)
-                                            }
-                                            clockSwipeAccumulator = 0f
+                                                .border(
+                                                    1.2.dp,
+                                                    Brush.linearGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(alpha = 0.55f),
+                                                            Color.White.copy(alpha = 0.12f),
+                                                            Color.White.copy(alpha = 0.35f)
+                                                        )
+                                                    ),
+                                                    RoundedCornerShape(28.dp)
+                                                )
+                                                .padding(vertical = 14.dp, horizontal = 22.dp)
+                                            else -> Modifier.padding(vertical = 6.dp, horizontal = 8.dp)
                                         }
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        clockSwipeAccumulator += dragAmount
+                                    }
+                                )
+                                .pointerInput(isEditMode) {
+                                    if (isEditMode) {
+                                        detectHorizontalDragGestures(
+                                            onDragStart = {
+                                                clockSwipeAccumulator = 0f
+                                            },
+                                            onDragEnd = {
+                                                val swipeThreshold = 50f
+                                                if (clockSwipeAccumulator < -swipeThreshold) {
+                                                    val nextIndex = (latestStyleIndex + 1) % allClockStyles.size
+                                                    val targetStyle = allClockStyles[nextIndex]
+                                                    onClockStyleChanged(targetStyle)
+                                                } else if (clockSwipeAccumulator > swipeThreshold) {
+                                                    val prevIndex = if ((latestStyleIndex - 1) < 0) allClockStyles.size - 1 else latestStyleIndex - 1
+                                                    val targetStyle = allClockStyles[prevIndex]
+                                                    onClockStyleChanged(targetStyle)
+                                                }
+                                                clockSwipeAccumulator = 0f
+                                            }
+                                        ) { change, dragAmount ->
+                                            change.consume()
+                                            clockSwipeAccumulator += dragAmount
+                                        }
                                     }
                                 }
-                            }
-                            .combinedClickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    if (!isEditMode) {
-                                        onOpenClock()
+                                .combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {
+                                        if (!isEditMode) {
+                                            onOpenClock()
+                                        }
+                                    },
+                                    onLongClick = {
+                                        onClockEditModeToggled(true)
                                     }
-                                },
-                                onLongClick = {
-                                    onClockEditModeToggled(true)
-                                }
-                            )
-                            .testTag("minimalist_clock_container"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                )
+                                .testTag("minimalist_clock_container"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            MinimalistClock(
-                                timeFlow = currentTimeFlow,
-                                clockStyle = state.clockStyle,
-                                modifier = Modifier.testTag("minimalist_clock")
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                MinimalistClock(
+                                    timeFlow = currentTimeFlow,
+                                    clockStyle = state.clockStyle,
+                                    modifier = Modifier.testTag("minimalist_clock")
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
                     // Date
-                    Text(
-                        text = dateText,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .scale(clockAnimScale.coerceAtMost(1.2f))
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                if (!isEditMode) {
-                                    onOpenCalendar()
+                    if (elCfg.showDate) {
+                        Spacer(modifier = Modifier.height(elCfg.dateTopGapDp.dp))
+                        Text(
+                            text = dateText,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Normal,
+                                letterSpacing = 0.5.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .scale((clockAnimScale * elCfg.dateScale).coerceIn(0.6f, 1.5f))
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    if (!isEditMode) {
+                                        onOpenCalendar()
+                                    }
                                 }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("home_date_text")
-                    )
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("home_date_text")
+                        )
+                    }
 
-                    // Text-Only Weather & Battery Glance
-                    if (state.showWeatherBatteryGlance) {
+                    // Weather & Battery Glance (independently customizable style, scale, spacing & parts)
+                    if (state.showWeatherBatteryGlance && (elCfg.showWeatherPart || elCfg.showBatteryPart)) {
                         val batteryStr = if (state.isBatteryCharging) "⚡ ${state.batteryLevel}%" else "${state.batteryLevel}%"
                         val weatherPart = state.weatherText ?: if (state.temperatureUnit == "C") "22°C Clear" else "72°F Clear"
-                        val glanceText = "$weatherPart • $batteryStr"
+                        val glanceText = listOfNotNull(
+                            if (elCfg.showWeatherPart) weatherPart else null,
+                            if (elCfg.showBatteryPart) batteryStr else null
+                        ).joinToString(" • ")
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                        val wbStyleMod = when (elCfg.weatherBatteryStyle) {
+                            "pill" -> Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                            "frosted" -> Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                            else -> Modifier
+                        }
+
+                        Spacer(modifier = Modifier.height(elCfg.weatherBatteryTopGapDp.dp))
                         Text(
                             text = glanceText,
                             style = MaterialTheme.typography.bodyMedium.copy(
@@ -682,18 +705,18 @@ fun HomeScreen(
                                 letterSpacing = 0.5.sp,
                                 fontSize = 13.sp
                             ),
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
                             textAlign = TextAlign.Center,
                             modifier = Modifier
-                                .scale(clockAnimScale.coerceAtMost(1.15f))
+                                .scale((clockAnimScale * elCfg.weatherBatteryScale).coerceIn(0.6f, 1.5f))
+                                .then(wbStyleMod)
                                 .testTag("home_weather_battery_glance")
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Quick Action Icons Row: Configurable & Expandable Shortcuts with Style Support
+                    // Quick Action Icons Row: Configurable & Expandable Shortcuts with Spacing & Opacity Support
                     if (!isEditMode && state.homeQuickIconKeys.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(elCfg.quickActionsTopGapDp.dp))
                         val whatsappApp = remember(state.installedApps) {
                             state.installedApps.find { it.packageName == "com.whatsapp" || it.packageName == "com.whatsapp.w4b" || it.label.equals("whatsapp", ignoreCase = true) }
                         }
@@ -703,10 +726,11 @@ fun HomeScreen(
                         var isTorchOn by remember { mutableStateOf(false) }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(elCfg.quickActionsSpacingDp.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .scale(clockAnimScale.coerceAtMost(1.1f))
+                                .graphicsLayer { alpha = elCfg.quickActionsOpacity }
                                 .padding(vertical = 4.dp)
                         ) {
                             state.homeQuickIconKeys.forEach { key ->
@@ -846,51 +870,70 @@ fun HomeScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(elCfg.greetingTopGapDp.dp))
                     }
 
-                    // Contextual Greeting
-                    val canTapGeminiGreeting = state.customGreeting == "gemini_ai" && !isEditMode
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .scale(clockAnimScale.coerceAtMost(1.15f))
-                            .then(
-                                if (canTapGeminiGreeting) Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        LauncherHaptics.playClick(context)
-                                        onRefreshGeminiGreeting()
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                                else Modifier
-                            )
-                    ) {
-                        AnimatedContent(
-                            targetState = greetingText,
-                            transitionSpec = {
-                                fadeIn(tween(320)) togetherWith fadeOut(tween(220))
-                            },
-                            label = "home_greeting_crossfade"
-                        ) { targetGreeting ->
-                            Text(
-                                text = targetGreeting,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.Light,
-                                    letterSpacing = 1.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.testTag("contextual_greeting_text")
-                            )
+                    // Contextual Greeting (independently customizable style, scale, spacing & opacity)
+                    if (elCfg.showGreeting) {
+                        val canTapGeminiGreeting = state.customGreeting == "gemini_ai" && !isEditMode
+                        val greetBgMod = when (elCfg.greetingStyle) {
+                            "pill" -> Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                            "frosted" -> Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                            else -> Modifier
                         }
-                        if (canTapGeminiGreeting && state.isRefreshingGeminiGreeting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(10.dp),
-                                strokeWidth = 1.4.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                        val greetFontStyle = if (elCfg.greetingStyle == "italic") androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .scale((clockAnimScale * elCfg.greetingScale).coerceIn(0.6f, 1.5f))
+                                .graphicsLayer { alpha = elCfg.greetingOpacity }
+                                .then(greetBgMod)
+                                .then(
+                                    if (canTapGeminiGreeting) Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            LauncherHaptics.playClick(context)
+                                            onRefreshGeminiGreeting()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    else Modifier
+                                )
+                        ) {
+                            AnimatedContent(
+                                targetState = greetingText,
+                                transitionSpec = {
+                                    fadeIn(tween(320)) togetherWith fadeOut(tween(220))
+                                },
+                                label = "home_greeting_crossfade"
+                            ) { targetGreeting ->
+                                Text(
+                                    text = targetGreeting,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Light,
+                                        fontStyle = greetFontStyle,
+                                        letterSpacing = 1.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("contextual_greeting_text")
+                                )
+                            }
+                            if (canTapGeminiGreeting && state.isRefreshingGeminiGreeting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(10.dp),
+                                    strokeWidth = 1.4.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
 

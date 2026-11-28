@@ -52,9 +52,10 @@ fun TransitionMasterPreviewCard(
     useSpringPhysics: Boolean,
     springDamping: Float,
     springStiffness: Float,
+    replayTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    var replayTrigger by remember { mutableIntStateOf(0) }
+    var localReplayTrigger by remember { mutableIntStateOf(0) }
     val progress = remember { Animatable(0f) }
 
     val easing = remember(preset) {
@@ -69,6 +70,7 @@ fun TransitionMasterPreviewCard(
 
     LaunchedEffect(
         replayTrigger,
+        localReplayTrigger,
         enableSamsungPagerCanvas,
         preset,
         slideEnabled,
@@ -119,7 +121,7 @@ fun TransitionMasterPreviewCard(
         border = androidx.compose.foundation.BorderStroke(1.dp, primary.copy(alpha = 0.28f)),
         modifier = modifier
             .fillMaxWidth()
-            .clickable { replayTrigger++ }
+            .clickable { localReplayTrigger++ }
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

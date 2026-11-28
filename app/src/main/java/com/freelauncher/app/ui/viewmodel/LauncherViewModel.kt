@@ -227,7 +227,11 @@ data class LauncherUiState(
     val folderAppOrders: Map<String, List<String>> = emptyMap(),
     val cachedGeminiGreetingTs: Long = 0L,
     val geminiGreetingIntervalMin: Int = 60,
-    val isRefreshingGeminiGreeting: Boolean = false
+    val isRefreshingGeminiGreeting: Boolean = false,
+    val homeElementsConfig: HomeElementsConfig = HomeElementsConfig(),
+    val enableUnlockRipple: Boolean = true,
+    val unlockRippleSensorY: Float = 0.83f,
+    val unlockRippleTriggerCount: Int = 0
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -556,6 +560,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val folderAppOrders = com.freelauncher.app.data.repository.LauncherRepository.deserializeFolderOrders(
                     settingsMap["folder_app_orders_json"]
                 )
+                val homeElementsConfig = HomeElementsConfig.deserialize(settingsMap["home_elements_config"])
+                val enableUnlockRipple = settingsMap["enable_unlock_ripple"] != "false"
+                val unlockRippleSensorY = settingsMap["unlock_ripple_sensor_y"]?.toFloatOrNull()?.coerceIn(0.68f, 0.94f) ?: 0.83f
 
                 _uiState.update { state ->
                     state.copy(
@@ -666,11 +673,40 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         mindfulPauseDurationSec = mindfulPauseDurationSec,
                         autoAiCategorizeNewApps = autoAiCategorizeNewApps,
                         customAppIcons = customAppIcons,
-                        folderAppOrders = folderAppOrders
+                        folderAppOrders = folderAppOrders,
+                        homeElementsConfig = homeElementsConfig,
+                        enableUnlockRipple = enableUnlockRipple,
+                        unlockRippleSensorY = unlockRippleSensorY
                     )
                 }
             }
         }
+    }
+
+    fun updateHomeElementsConfig(cfg: HomeElementsConfig) {
+        _uiState.update { it.copy(homeElementsConfig = cfg) }
+        viewModelScope.launch {
+            repository.updateSetting("home_elements_config", HomeElementsConfig.serialize(cfg))
+        }
+    }
+
+    fun setEnableUnlockRipple(enabled: Boolean) {
+        _uiState.update { it.copy(enableUnlockRipple = enabled) }
+        viewModelScope.launch {
+            repository.updateSetting("enable_unlock_ripple", enabled.toString())
+        }
+    }
+
+    fun setUnlockRippleSensorY(yFraction: Float) {
+        val clamped = yFraction.coerceIn(0.68f, 0.94f)
+        _uiState.update { it.copy(unlockRippleSensorY = clamped) }
+        viewModelScope.launch {
+            repository.updateSetting("unlock_ripple_sensor_y", clamped.toString())
+        }
+    }
+
+    fun triggerUnlockRipple() {
+        _uiState.update { it.copy(unlockRippleTriggerCount = it.unlockRippleTriggerCount + 1) }
     }
 
     fun setLandscapeModeEnabled(enabled: Boolean) {

@@ -34,5 +34,7 @@ class BikramSambatCalendarTest {
         assertEquals(BsDate(2084, 1, 1), BikramSambatCalendar.adToBs(2027, 4, 14))
         assertEquals(31, BikramSambatCalendar.daysInBsMonth(2083, 6)) // Ashwin
         assertEquals(29, BikramSambatCalendar.daysInBsMonth(2083, 8)) // Mangsir
+        assertEquals(365, BikramSambatCalendar.daysInBsYear(2083))
+        assertEquals(31 + 31 + 32 + 31 + 31 + 31 + 30 + 12, BikramSambatCalendar.dayOfYearBs(BsDate(2083, 8, 12)))
     }
 }

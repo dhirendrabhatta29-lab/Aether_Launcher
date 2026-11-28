@@ -53,7 +53,11 @@ data class TimeAwayStats(
     val avgSessionMinutes: Int = 0,
     val firstPickupTimeLabel: String = "--",
     val elapsedMinutesToday: Int = 0,
-    val topAppsToday: List<AppUsageBreakdown> = emptyList()
+    val topAppsToday: List<AppUsageBreakdown> = emptyList(),
+    val hourlyScreenMinutes: List<Int> = List(24) { 0 },
+    val peakHourLabel: String = "--",
+    val phoneFreePercentToday: Int = 0,
+    val deltaVsWeeklyAvgMinutes: Int = 0
 )
 
 /**
@@ -578,6 +582,84 @@ object DigitalWellbeingService {
             }
         } else emptyList()
 
+        val hourlyMillis = LongArray(24)
+        if (usageStatsManager != null && supportsFineGrainedEvents) {
+            try {
+                val cal = Calendar.getInstance()
+                val events = usageStatsManager.queryEvents(startOfToday, now)
+                val ev = UsageEvents.Event()
+                var activePkg: String? = null
+                var activeStart = 0L
+
+                fun recordSpan(fromMs: Long, toMs: Long) {
+                    if (toMs <= fromMs) return
+                    var cursor = fromMs
+                    while (cursor < toMs) {
+                        cal.timeInMillis = cursor
+                        val hour = cal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+                        val hourEndCal = (cal.clone() as Calendar).apply {
+                            set(Calendar.MINUTE, 59)
+                            set(Calendar.SECOND, 59)
+                            set(Calendar.MILLISECOND, 999)
+                        }
+                        val nextBoundary = minOf(toMs, hourEndCal.timeInMillis + 1L)
+                        hourlyMillis[hour] += (nextBoundary - cursor).coerceAtLeast(0L)
+                        cursor = nextBoundary
+                    }
+                }
+
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(ev)
+                    val t = ev.timeStamp.coerceIn(startOfToday, now)
+                    val pkg = ev.packageName
+                    when (ev.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED -> {
+                            if (activePkg != null) recordSpan(activeStart, t)
+                            if (pkg != null && !ignored.contains(pkg)) {
+                                activePkg = pkg
+                                activeStart = t
+                            } else {
+                                activePkg = null
+                            }
+                        }
+                        UsageEvents.Event.ACTIVITY_PAUSED,
+                        UsageEvents.Event.ACTIVITY_STOPPED -> {
+                            if (activePkg == pkg) {
+                                recordSpan(activeStart, t)
+                                activePkg = null
+                            }
+                        }
+                        UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                        UsageEvents.Event.KEYGUARD_SHOWN -> {
+                            if (activePkg != null) {
+                                recordSpan(activeStart, t)
+                                activePkg = null
+                            }
+                        }
+                    }
+                }
+                if (activePkg != null) recordSpan(activeStart, now)
+            } catch (_: Exception) {}
+        }
+
+        val hourlyScreenMinutes = hourlyMillis.map { (it / 60_000L).toInt().coerceIn(0, 60) }
+        val peakIdx = hourlyScreenMinutes.indices.maxByOrNull { hourlyScreenMinutes[it] } ?: -1
+        val peakHourLabel = if (peakIdx >= 0 && hourlyScreenMinutes[peakIdx] > 0) {
+            val h12 = when {
+                peakIdx == 0 -> "12 AM"
+                peakIdx < 12 -> "$peakIdx AM"
+                peakIdx == 12 -> "12 PM"
+                else -> "${peakIdx - 12} PM"
+            }
+            "$h12 (${hourlyScreenMinutes[peakIdx]}m)"
+        } else "--"
+
+        val pastDays = weeklyHistory.filter { !it.isToday }
+        val weeklyAvgMins = if (pastDays.isNotEmpty()) {
+            pastDays.sumOf { it.screenTimeMinutes } / pastDays.size
+        } else todayScreenMins
+        val deltaVsWeeklyAvg = todayScreenMins - weeklyAvgMins
+
         return TimeAwayStats(
             todayPhoneFreeMinutes = todayPhoneFreeMinutes,
             todayScreenTimeMinutes = todayScreenMins,
@@ -592,7 +674,11 @@ object DigitalWellbeingService {
             avgSessionMinutes = avgSessionMinutes,
             firstPickupTimeLabel = firstPickupTimeLabel,
             elapsedMinutesToday = elapsedToday,
-            topAppsToday = topAppsToday
+            topAppsToday = topAppsToday,
+            hourlyScreenMinutes = hourlyScreenMinutes,
+            peakHourLabel = peakHourLabel,
+            phoneFreePercentToday = phoneFreePct,
+            deltaVsWeeklyAvgMinutes = deltaVsWeeklyAvg
         )
     }
 

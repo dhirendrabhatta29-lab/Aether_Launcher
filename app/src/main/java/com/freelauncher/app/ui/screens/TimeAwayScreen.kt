@@ -2,6 +2,7 @@ package com.freelauncher.app.ui.screens
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -10,6 +11,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.HourglassTop
@@ -149,6 +157,24 @@ fun TimeAwayScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        DailyBudgetGoalCard(
+                            hasPerm = hasPerm,
+                            stats = stats,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FocusDetoxTimerCard(modifier = Modifier.weight(1f))
+                    }
+                }
+
+                item {
+                    HourlyActivityRhythmCard(hasPerm = hasPerm, stats = stats)
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         ReclaimedTimeCard(
                             hasPerm = hasPerm,
                             stats = stats,
@@ -235,6 +261,21 @@ fun TimeAwayScreen(
                 // Mindful Insights Row (Focus Score, Avg Session, First Pickup)
                 item {
                     MindfulInsightsRow(hasPerm = hasPerm, stats = stats)
+                }
+
+                // Daily Screen-Time Goal Tracker
+                item {
+                    DailyBudgetGoalCard(hasPerm = hasPerm, stats = stats)
+                }
+
+                // 24-Hour Activity Rhythm Chart
+                item {
+                    HourlyActivityRhythmCard(hasPerm = hasPerm, stats = stats)
+                }
+
+                // Offline Focus Detox Timer
+                item {
+                    FocusDetoxTimerCard()
                 }
 
                 // 7-Day Screen Time Summary Card
@@ -419,13 +460,24 @@ private fun TodayHeroCard(
         if (eh > 0) "${eh}h ${em}m" else "${em}m"
     } else "--"
     val unlocksStr = if (hasPerm && stats != null) "${stats.todayUnlocks}" else "--"
+    val phoneFreePct = if (hasPerm && stats != null) stats.phoneFreePercentToday.coerceIn(0, 100) else 0
+    val deltaMins = if (hasPerm && stats != null) stats.deltaVsWeeklyAvgMinutes else 0
+    val deltaText = when {
+        !hasPerm || stats == null -> ""
+        deltaMins <= -5 -> "${-deltaMins}m below 7d avg"
+        deltaMins >= 5 -> "+${deltaMins}m above 7d avg"
+        else -> "On par with 7d avg"
+    }
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
 
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            primaryColor.copy(alpha = 0.35f)
         ),
         modifier = modifier.testTag("today_hero_card")
     ) {
@@ -437,40 +489,93 @@ private fun TodayHeroCard(
             verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.SelfImprovement,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "SCREEN TIME TODAY",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.0.sp
-                    ),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SelfImprovement,
+                        contentDescription = null,
+                        tint = primaryColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "SCREEN TIME TODAY",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.0.sp
+                        ),
+                        color = primaryColor
+                    )
+                }
+                if (deltaText.isNotBlank()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (deltaMins <= 0) Color(0xFF10B981).copy(alpha = 0.16f) else Color(0xFFF59E0B).copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = deltaText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                            color = if (deltaMins <= 0) Color(0xFF10B981) else Color(0xFFF59E0B),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
             }
 
-            Text(
-                text = formattedScreenTime,
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (isLandscape) 32.sp else 42.sp
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                if (hasPerm && stats != null) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(if (isLandscape) 58.dp else 68.dp)) {
+                        Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                            drawArc(
+                                color = trackColor,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                color = primaryColor,
+                                startAngle = -90f,
+                                sweepAngle = 360f * (phoneFreePct / 100f),
+                                useCenter = false,
+                                style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${phoneFreePct}%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = primaryColor
+                            )
+                            Text("FREE", fontSize = 8.sp, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
 
-            Text(
-                text = "Active time inside apps since midnight • $unlocksStr unlocks • $formattedFree screen-off",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-                textAlign = TextAlign.Center
-            )
+                Column(horizontalAlignment = if (hasPerm && stats != null) Alignment.Start else Alignment.CenterHorizontally) {
+                    Text(
+                        text = formattedScreenTime,
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (isLandscape) 30.sp else 40.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "$unlocksStr unlocks • $formattedFree screen-off",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -1054,6 +1159,197 @@ private fun LongestBreakItem(breakData: LongestBreakData) {
                     color = MaterialTheme.colorScheme.primary
                 )
             )
+        }
+    }
+}
+
+@Composable
+private fun DailyBudgetGoalCard(
+    hasPerm: Boolean,
+    stats: TimeAwayStats?,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("aether_time_away_prefs", android.content.Context.MODE_PRIVATE) }
+    var budgetHours by remember { mutableFloatStateOf(prefs.getFloat("daily_budget_hours", 3.0f).coerceIn(1f, 8f)) }
+    val budgetMinutes = (budgetHours * 60f).toInt().coerceAtLeast(60)
+    val usedMinutes = if (hasPerm && stats != null) stats.todayScreenTimeMinutes else 0
+    val pct = (usedMinutes.toFloat() / budgetMinutes.toFloat()).coerceIn(0f, 1f)
+    val overMinutes = (usedMinutes - budgetMinutes).coerceAtLeast(0)
+    val leftMinutes = (budgetMinutes - usedMinutes).coerceAtLeast(0)
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("DAILY SCREEN BUDGET", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = if (!hasPerm) "Goal: ${budgetHours}h/day"
+                        else if (overMinutes > 0) "${overMinutes / 60}h ${overMinutes % 60}m over ${budgetHours}h goal"
+                        else "${leftMinutes / 60}h ${leftMinutes % 60}m remaining of ${budgetHours}h goal",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (overMinutes > 0) Color(0xFFEF4444) else MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilledTonalButton(
+                        onClick = {
+                            budgetHours = (budgetHours - 0.5f).coerceAtLeast(1f)
+                            prefs.edit().putFloat("daily_budget_hours", budgetHours).apply()
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) { Text("-30m", fontSize = 10.sp) }
+                    FilledTonalButton(
+                        onClick = {
+                            budgetHours = (budgetHours + 0.5f).coerceAtMost(8f)
+                            prefs.edit().putFloat("daily_budget_hours", budgetHours).apply()
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) { Text("+30m", fontSize = 10.sp) }
+                }
+            }
+            LinearProgressIndicator(
+                progress = { pct },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                color = if (overMinutes > 0) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surface
+            )
+        }
+    }
+}
+
+@Composable
+private fun HourlyActivityRhythmCard(
+    hasPerm: Boolean,
+    stats: TimeAwayStats?,
+    modifier: Modifier = Modifier
+) {
+    val hourly = if (hasPerm && stats != null && stats.hourlyScreenMinutes.size == 24) {
+        stats.hourlyScreenMinutes
+    } else List(24) { 0 }
+    val maxHourMins = (hourly.maxOrNull() ?: 0).coerceAtLeast(15)
+    val primary = MaterialTheme.colorScheme.primary
+    val subtle = MaterialTheme.colorScheme.surface
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, primary.copy(alpha = 0.24f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("24-HOUR RHYTHM", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp), color = primary)
+                Text(
+                    text = if (hasPerm && stats != null) "Peak: ${stats.peakHourLabel}" else "Usage access needed",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            Canvas(modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                val count = 24
+                val gap = 3.dp.toPx()
+                val barW = ((size.width - gap * (count - 1)) / count.toFloat()).coerceAtLeast(2f)
+                val peakVal = hourly.maxOrNull() ?: 0
+                for (h in 0 until count) {
+                    val mins = hourly[h]
+                    val ratio = (mins.toFloat() / maxHourMins.toFloat()).coerceIn(0.06f, 1f)
+                    val barH = size.height * ratio
+                    val x = h * (barW + gap)
+                    drawRoundRect(
+                        color = subtle.copy(alpha = 0.4f),
+                        topLeft = Offset(x, 0f),
+                        size = Size(barW, size.height),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                    )
+                    if (mins > 0) {
+                        drawRoundRect(
+                            color = if (mins == peakVal) primary else primary.copy(alpha = 0.65f),
+                            topLeft = Offset(x, size.height - barH),
+                            size = Size(barW, barH),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                        )
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("12a", "6a", "12p", "6p", "11p").forEach { lbl ->
+                    Text(lbl, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusDetoxTimerCard(modifier: Modifier = Modifier) {
+    var selectedMins by remember { mutableIntStateOf(25) }
+    var remainingSec by remember { mutableIntStateOf(25 * 60) }
+    var running by remember { mutableStateOf(false) }
+
+    LaunchedEffect(running) {
+        while (running && remainingSec > 0) {
+            delay(1000L)
+            remainingSec -= 1
+            if (remainingSec <= 0) {
+                running = false
+            }
+        }
+    }
+
+    val totalSec = (selectedMins * 60).coerceAtLeast(1)
+    val progress = 1f - (remainingSec.toFloat() / totalSec.toFloat())
+    val mm = remainingSec / 60
+    val ss = remainingSec % 60
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("DETOX FOCUS TIMER", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary)
+                    Text(String.format(java.util.Locale.US, "%02d:%02d", mm, ss), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalButton(
+                        onClick = { running = !running },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) { Text(if (running) "Pause" else "Start", fontSize = 12.sp) }
+                    if (remainingSec != totalSec) {
+                        TextButton(onClick = {
+                            running = false
+                            remainingSec = selectedMins * 60
+                        }) { Text("Reset", fontSize = 11.sp) }
+                    }
+                }
+            }
+            LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(15, 25, 45, 60).forEach { m ->
+                    FilterChip(
+                        selected = selectedMins == m,
+                        onClick = {
+                            running = false
+                            selectedMins = m
+                            remainingSec = m * 60
+                        },
+                        label = { Text("${m}m", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
     }
 }

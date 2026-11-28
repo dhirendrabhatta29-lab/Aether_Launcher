@@ -168,6 +168,20 @@ object BikramSambatCalendar {
         return row[(bsMonth - 1).coerceIn(0, 11)]
     }
 
+    fun daysInBsYear(bsYear: Int): Int {
+        val row = BS_MONTH_DAYS[bsYear] ?: BS_MONTH_DAYS[2083]!!
+        return row.sum()
+    }
+
+    fun dayOfYearBs(bsDate: BsDate): Int {
+        val row = BS_MONTH_DAYS[bsDate.year] ?: BS_MONTH_DAYS[2083]!!
+        var sum = 0
+        for (mIdx in 0 until (bsDate.month - 1).coerceIn(0, 11)) {
+            sum += row[mIdx]
+        }
+        return sum + bsDate.day.coerceIn(1, row[(bsDate.month - 1).coerceIn(0, 11)])
+    }
+
     fun adToBs(adYear: Int, adMonth1to12: Int, adDay: Int): BsDate {
         val targetDays = utcDayNumber(adYear, adMonth1to12, adDay)
         var offset = (targetDays - ANCHOR_AD_DAYS).toInt()

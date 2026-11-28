@@ -238,6 +238,13 @@ fun SettingsSheet(
     isRefreshingGeminiGreeting: Boolean = false,
     onGeminiGreetingIntervalChanged: (Int) -> Unit = {},
     onRefreshGeminiGreetingNow: () -> Unit = {},
+    homeElementsConfig: com.freelauncher.app.data.models.HomeElementsConfig = com.freelauncher.app.data.models.HomeElementsConfig(),
+    onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
+    enableUnlockRipple: Boolean = true,
+    onEnableUnlockRippleToggled: (Boolean) -> Unit = {},
+    unlockRippleSensorY: Float = 0.83f,
+    onUnlockRippleSensorYChanged: (Float) -> Unit = {},
+    onTestUnlockRipple: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -295,7 +302,8 @@ fun SettingsSheet(
     val categoryMeta = remember {
         mapOf(
             "personalization" to ("Themes & Visuals" to "Palettes, Liquid Glass, wallpaper & fonts"),
-            "layout" to ("Home & Widgets" to "Clock style, greetings, blur, glance & AI"),
+            "layout" to ("Home Screen" to "Clock style, spacing, greetings, weather & battery"),
+            "widgets" to ("Widgets & Glass" to "Grid presets, telemetry, Gemini API & lockscreen ripple"),
             "animations" to ("Motion & Transitions" to "Samsung canvas, Windows Metro & response curves"),
             "app_screen_styles" to ("App Drawer" to "Neo Minimal, iOS Library, Pixel Grid & search"),
             "apps" to ("Apps & Icons" to "Icon packs, categories, Quick Access & Finder"),
@@ -607,9 +615,9 @@ fun SettingsSheet(
                                     )
                                     val tiles = listOf(
                                         QuickTile("personalization", "Wallpaper & Look", currentTheme.displayName, Icons.Outlined.Palette, Color(0xFF7C3AED)),
-                                        QuickTile("layout", "Clock & Home", currentClockStyle.displayName, Icons.Outlined.Schedule, Color(0xFF0EA5E9)),
-                                        QuickTile("app_screen_styles", "App Drawer", appDrawerStyle.displayName, Icons.Outlined.ViewModule, Color(0xFF10B981)),
-                                        QuickTile("gestures", "Gestures & Ink", if (enableScribbleSearch) "Scribble On" else "Swipe Mode", Icons.Outlined.Draw, Color(0xFFF59E0B))
+                                        QuickTile("layout", "Home Screen", currentClockStyle.displayName, Icons.Outlined.Schedule, Color(0xFF0EA5E9)),
+                                        QuickTile("widgets", "Widgets & Glass", "6×12 Grid", Icons.Outlined.Widgets, Color(0xFF3B82F6)),
+                                        QuickTile("app_screen_styles", "App Drawer", appDrawerStyle.displayName, Icons.Outlined.ViewModule, Color(0xFF10B981))
                                     )
                                     tiles.chunked(2).forEach { rowTiles ->
                                         Row(
@@ -693,10 +701,12 @@ fun SettingsSheet(
                                 DeepSettingShortcut("Wallpaper, Dim & Tint", "personalization", "Themes & Visuals", "wallpaper lockscreen dim blur tint background"),
                                 DeepSettingShortcut("Design Elements & Liquid Glass", "personalization", "Themes & Visuals", "liquid glass blur frost material"),
                                 DeepSettingShortcut("System Font & Typography", "personalization", "Themes & Visuals", "font typography mono serif"),
-                                DeepSettingShortcut("Home Clock Styles (XOS 3D Bubble, Swiss...)", "layout", "Home & Widgets", "clock style xos kwgt bubble swiss flip analog"),
-                                DeepSettingShortcut("Contextual & Gemini AI Greetings", "layout", "Home & Widgets", "greeting gemini literary interval auto update"),
-                                DeepSettingShortcut("Gemini API Key & Smart Features", "layout", "Home & Widgets", "gemini api key ai"),
-                                DeepSettingShortcut("Home Widgets & Telemetry Glance", "layout", "Home & Widgets", "widgets calendar weather battery telemetry sticky note"),
+                                DeepSettingShortcut("Home Clock Styles (XOS 3D Bubble, Swiss...)", "layout", "Home Screen", "clock style xos kwgt bubble swiss flip analog"),
+                                DeepSettingShortcut("Independent Home Elements & Spacing", "layout", "Home Screen", "home elements clock date weather battery quick actions spacing greeting"),
+                                DeepSettingShortcut("Contextual & Gemini AI Greetings", "layout", "Home Screen", "greeting gemini literary interval auto update"),
+                                DeepSettingShortcut("Widgets Grid, Glass, Telemetry & Sticky Note", "widgets", "Widgets & Glass", "widgets calendar weather battery telemetry sticky note grid glass"),
+                                DeepSettingShortcut("Gemini API Key & Smart Features", "widgets", "Widgets & Glass", "gemini api key ai"),
+                                DeepSettingShortcut("Lockscreen Unlock Ripple (Samsung S23)", "animations", "Motion & Transitions", "unlock ripple pixel samsung s23 fingerprint lockscreen"),
                                 DeepSettingShortcut("Samsung OneUI Canvas & Metro Swipes", "animations", "Motion & Transitions", "samsung canvas windows metro animations transitions loop spring"),
                                 DeepSettingShortcut("Uniform Swipe-to-Home Animation", "animations", "Motion & Transitions", "uniform swipe home zoom"),
                                 DeepSettingShortcut("App Drawer Style (iOS Library / Pixel / Neo)", "app_screen_styles", "App Drawer", "app screen drawer ios pixel neo minimal alphabet"),
@@ -718,8 +728,9 @@ fun SettingsSheet(
                         val groups = listOf(
                             "LOOK & FEEL" to listOf(
                                 SettingsNavItem("personalization", "Themes & Visuals", "Themes, wallpaper, Liquid Glass & typography", Icons.Outlined.Palette, Color(0xFF7C3AED), currentTheme.displayName),
-                                SettingsNavItem("layout", "Home & Widgets", "Clock styles, Gemini greetings, quick icons & glass", Icons.Outlined.Widgets, Color(0xFF0EA5E9), currentClockStyle.displayName),
-                                SettingsNavItem("animations", "Motion & Transitions", "Samsung canvas, Metro curves & spring physics", Icons.Outlined.Animation, Color(0xFF06B6D4), pageTransitionPreset.replace('_', ' '))
+                                SettingsNavItem("layout", "Home Screen", "Clock, quick action spacing, weather, battery & greeting", Icons.Outlined.Schedule, Color(0xFF0EA5E9), currentClockStyle.displayName),
+                                SettingsNavItem("widgets", "Widgets & Glass", "6×12 widget grid, telemetry glance, Gemini AI & lock ripple", Icons.Outlined.Widgets, Color(0xFF3B82F6), if (enableUnlockRipple) "6×12 + Ripple" else "6×12 Grid"),
+                                SettingsNavItem("animations", "Motion & Transitions", "Samsung canvas, Metro curves, spring physics & ripple", Icons.Outlined.Animation, Color(0xFF06B6D4), pageTransitionPreset.replace('_', ' '))
                             ),
                             "APPS & DRAWER" to listOf(
                                 SettingsNavItem("app_screen_styles", "App Screen Styles", "Neo Minimal, iOS Library, Pixel Grid & search bar", Icons.Outlined.ViewModule, Color(0xFF10B981), appDrawerStyle.displayName),
@@ -1238,14 +1249,31 @@ fun SettingsSheet(
                 }
 
                 // -------------------------------------------------------------
-                // 2. HOME SCREEN SUB-PAGE
+                // 2. HOME SCREEN SUB-PAGE (INDEPENDENT ELEMENT CONTROLS & CLOCK)
                 // -------------------------------------------------------------
                 if (selectedCategory == "layout") {
                     item(key = "page_home_screen") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            MetroSectionHeader(title = "CLOCK & HOME QUICK ICONS")
+                            MetroSectionHeader(title = "CLOCK STYLE & SURFACE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.padding(vertical = 2.dp)
+                                    ) {
+                                        items(ClockStyle.entries, key = { it.id }) { style ->
+                                            val isSelected = style == currentClockStyle
+                                            ClockStyleCard(
+                                                style = style,
+                                                isSelected = isSelected,
+                                                previewTime = previewTime,
+                                                onClick = { onClockStyleChanged(style) }
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
                                     Text("Clock Background Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                     Row(
                                         modifier = Modifier
@@ -1264,50 +1292,26 @@ fun SettingsSheet(
                                             )
                                         }
                                     }
+                                }
+                            }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                            MetroSectionHeader(title = "INDEPENDENT ELEMENT CUSTOMIZER")
+                            HomeElementsIndependentCustomizer(
+                                config = homeElementsConfig,
+                                onConfigChanged = onHomeElementsConfigChanged,
+                                showWeatherBatteryGlance = showWeatherBatteryGlance,
+                                onWeatherBatteryGlanceToggled = onWeatherBatteryGlanceToggled,
+                                temperatureUnit = temperatureUnit,
+                                onTemperatureUnitChanged = onTemperatureUnitChanged,
+                                homeQuickIconsStyle = homeQuickIconsStyle,
+                                onHomeQuickIconsStyleChanged = onHomeQuickIconsStyleChanged,
+                                homeQuickIconsSizeDp = homeQuickIconsSizeDp,
+                                onHomeQuickIconsSizeDpChanged = onHomeQuickIconsSizeDpChanged
+                            )
 
-                                    Text("Quick Icons Background Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        listOf("none" to "None", "solid" to "Solid", "material3" to "Material 3", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
-                                            FilterChip(
-                                                selected = homeQuickIconsStyle == key,
-                                                onClick = {
-                                                    LauncherHaptics.playClick(context)
-                                                    onHomeQuickIconsStyleChanged(key)
-                                                },
-                                                label = { Text(label) }
-                                            )
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("Quick Icons Size", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                        Text("${homeQuickIconsSizeDp}dp", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    Slider(
-                                        value = homeQuickIconsSizeDp.toFloat(),
-                                        onValueChange = { onHomeQuickIconsSizeDpChanged(it.toInt()) },
-                                        valueRange = 28f..56f,
-                                        steps = 13
-                                    )
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Text(
-                                        "Home Quick Action Icons (${homeQuickIconKeys.size}/6)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
+                            MetroSectionHeader(title = "QUICK ACTION SHORTCUTS (${homeQuickIconKeys.size}/6)")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1335,7 +1339,6 @@ fun SettingsSheet(
                                         }
                                     }
 
-                                    // Installed Apps added as Quick Icons (first-letter monogram in matching pill style)
                                     val customQuickApps = homeQuickIconKeys.filter { it.startsWith("app:") }
                                     if (customQuickApps.isNotEmpty()) {
                                         Row(
@@ -1365,7 +1368,7 @@ fun SettingsSheet(
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("Add App to Quick Icons (Smart App Icon)")
+                                        Text("Add App to Quick Icons")
                                     }
 
                                     if (showQuickIconAppPicker) {
@@ -1418,434 +1421,7 @@ fun SettingsSheet(
                                 }
                             }
 
-                            MetroSectionHeader(title = "AETHER LIQUID GLASS WIDGET ENGINE")
-                            MaterialYouCard {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onForceLiquidGlassWidgetsToggled(!forceLiquidGlassWidgets)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Force Glass on All Widgets", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Wrap all installed app widgets in the liquid glass container", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(
-                                            checked = forceLiquidGlassWidgets,
-                                            onCheckedChange = {
-                                                LauncherHaptics.playClick(context)
-                                                onForceLiquidGlassWidgetsToggled(it)
-                                            }
-                                        )
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Text("Widget Glass Preset", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        LiquidGlassPreset.entries.forEach { preset ->
-                                            FilterChip(
-                                                selected = liquidGlassPreset == preset,
-                                                onClick = { onLiquidGlassPresetChanged(preset) },
-                                                label = { Text(preset.displayName) },
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onFrostedSectionBackgroundsToggled(!frostedSectionBackgrounds)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Frosted Section Backgrounds", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Add a frosted scrim behind News Feed, Widgets, and written sections for bright wallpapers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(
-                                            checked = frostedSectionBackgrounds,
-                                            onCheckedChange = {
-                                                LauncherHaptics.playClick(context)
-                                                onFrostedSectionBackgroundsToggled(it)
-                                            }
-                                        )
-                                    }
-
-                                    if (frostedSectionBackgrounds) {
-                                        val frostPct = (frostIntensity * 100).toInt()
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text("Live Blur & Liquid Glass Strength", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                                Text("$frostPct%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Slider(
-                                                value = frostIntensity,
-                                                onValueChange = onFrostIntensityChanged,
-                                                valueRange = 0f..1f
-                                            )
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    MetroActionRowItem(
-                                        icon = Icons.Outlined.Widgets,
-                                        title = "Add Widget to Home Screen",
-                                        subtitle = "Pin any installed Android widget directly on Home",
-                                        onClick = {
-                                            onDismiss()
-                                            onAddHomeWidget()
-                                        }
-                                    )
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    MetroActionRowItem(
-                                        icon = Icons.Outlined.AutoAwesome,
-                                        title = "Gemini AI Widget Creator",
-                                        subtitle = "Generate a lightweight Liquid Glass widget with Gemini",
-                                        onClick = {
-                                            onDismiss()
-                                            onOpenAiWidgetCreator()
-                                        }
-                                    )
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    // Root / Vector Power Toggles + Selectable Top-Left Vertical Telemetry
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onShowTelemetryHomeWidgetToggled(!showTelemetryHomeWidget)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Live Telemetry (Top-Left Stack)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Show selectable stacked Power, Temp, Battery, RAM, Net, Storage, CPU & Uptime on Home", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = showTelemetryHomeWidget, onCheckedChange = onShowTelemetryHomeWidgetToggled)
-                                    }
-
-                                    if (showTelemetryHomeWidget) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            listOf(
-                                                "power" to "Power (W)",
-                                                "temp" to "Temp (°C)",
-                                                "battery" to "Battery %",
-                                                "ram" to "RAM",
-                                                "net" to "Net Speed",
-                                                "storage" to "Storage",
-                                                "cpu" to "CPU MHz",
-                                                "uptime" to "Uptime"
-                                            ).forEach { (mKey, mLabel) ->
-                                                FilterChip(
-                                                    selected = mKey in selectedTelemetryMetrics,
-                                                    onClick = {
-                                                        LauncherHaptics.playClick(context)
-                                                        onToggleTelemetryMetric(mKey)
-                                                    },
-                                                    label = { Text(mLabel) }
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onShowHomeStickyNoteToggled(!showHomeStickyNote)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Home Sticky Note", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Pin an editable sticky note on Home Screen (tap directly to edit)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = showHomeStickyNote, onCheckedChange = onShowHomeStickyNoteToggled)
-                                    }
-
-                                    if (showHomeStickyNote) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            listOf(
-                                                "liquid" to "Liquid",
-                                                "frosted" to "Frosted",
-                                                "blur" to "Blur",
-                                                "material3" to "Material 3",
-                                                "solid" to "Solid",
-                                                "classy" to "Classy Yellow"
-                                            ).forEach { (sKey, sLabel) ->
-                                                FilterChip(
-                                                    selected = stickyNoteStyle == sKey,
-                                                    onClick = {
-                                                        LauncherHaptics.playClick(context)
-                                                        onStickyNoteStyleChanged(sKey)
-                                                    },
-                                                    label = { Text(sLabel) }
-                                                )
-                                            }
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    LauncherHaptics.playClick(context)
-                                                    onPickStickyNoteFont()
-                                                },
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    if (stickyNoteFontPath.isNotBlank()) "Custom Font Active (Change .ttf)" else "Choose Custom Font (.ttf)",
-                                                    fontSize = 12.sp
-                                                )
-                                            }
-                                            if (stickyNoteFontPath.isNotBlank()) {
-                                                TextButton(onClick = onResetStickyNoteFont) {
-                                                    Text("Reset", fontSize = 12.sp)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onEnableWallpaperZoomToggled(!enableWallpaperZoom)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Live Wallpaper Zoom & OneUI Return Motion", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Smoothly zoom system wallpaper when navigating pages & closing apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = enableWallpaperZoom, onCheckedChange = onEnableWallpaperZoomToggled)
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onEnableRootDoubleTapSleepToggled(!enableRootDoubleTapSleep)
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Root Double-Tap to Sleep", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Double-tap Home empty space for biometric-safe instant sleep", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = enableRootDoubleTapSleep, onCheckedChange = onEnableRootDoubleTapSleepToggled)
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                                    var apiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
-                                    LaunchedEffect(geminiApiKey) {
-                                        if (geminiApiKey.isNotBlank() && geminiKeyStatus == "idle") {
-                                            onVerifyGeminiKey()
-                                        }
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("Gemini API Key (Greetings, Widgets & Smart Categories)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                            when (geminiKeyStatus) {
-                                                "valid" -> Surface(
-                                                    shape = CircleShape,
-                                                    color = Color(0xFF16A34A).copy(alpha = 0.22f)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                    ) {
-                                                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
-                                                        Text("Working", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold)
-                                                    }
-                                                }
-                                                "invalid" -> Surface(
-                                                    shape = CircleShape,
-                                                    color = Color(0xFFDC2626).copy(alpha = 0.22f)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                    ) {
-                                                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFF87171)))
-                                                        Text("Not Working", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF87171), fontWeight = FontWeight.Bold)
-                                                    }
-                                                }
-                                                "checking" -> Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                ) {
-                                                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.6.dp)
-                                                    Text("Testing...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                                }
-                                            }
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            OutlinedTextField(
-                                                value = apiKeyDraft,
-                                                onValueChange = { apiKeyDraft = it },
-                                                placeholder = { Text("Paste Gemini API key...") },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            FilledTonalButton(
-                                                onClick = { onGeminiApiKeyChanged(apiKeyDraft) },
-                                                shape = RoundedCornerShape(12.dp)
-                                            ) {
-                                                Text("Verify")
-                                            }
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    LauncherHaptics.playClick(context)
-                                                    onRunGeminiSmartCategorization(false)
-                                                },
-                                                enabled = !isAiCategorizingApps && geminiApiKey.isNotBlank(),
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                if (isAiCategorizingApps) {
-                                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("Organizing apps...")
-                                                } else {
-                                                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text("✨ Smart Categorize Apps with Gemini")
-                                                }
-                                            }
-                                        }
-                                        if (!aiCategorizationStatus.isNullOrBlank()) {
-                                            Text(
-                                                text = aiCategorizationStatus,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            MetroSectionHeader(title = "HOME FINDER PILL PLACEMENT")
-                            MaterialYouCard {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(
-                                        text = "Choose where the iOS-style Search pill sits on your Home screen",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                    val placements = listOf(
-                                        "bottom_right" to "Bottom Right",
-                                        "bottom_center" to "Bottom Middle",
-                                        "bottom_left" to "Bottom Left"
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        placements.forEach { (key, label) ->
-                                            FilterChip(
-                                                selected = finderButtonPlacement == key,
-                                                onClick = { onFinderButtonPlacementChanged(key) },
-                                                label = { Text(label) },
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            MetroSectionHeader(title = "HOME CLOCK STYLE")
-                            MaterialYouCard {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier.padding(vertical = 4.dp)
-                                    ) {
-                                        items(ClockStyle.entries, key = { it.id }) { style ->
-                                            val isSelected = style == currentClockStyle
-                                            ClockStyleCard(
-                                                style = style,
-                                                isSelected = isSelected,
-                                                previewTime = previewTime,
-                                                onClick = { onClockStyleChanged(style) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            MetroSectionHeader(title = "CONTEXTUAL HOME GREETING")
+                            MetroSectionHeader(title = "CONTEXTUAL & GEMINI GREETING")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     val greetings = listOf(
@@ -1884,14 +1460,7 @@ fun SettingsSheet(
                                             ),
                                             color = MaterialTheme.colorScheme.secondary
                                         )
-                                        val intervals = listOf(
-                                            15 to "15m",
-                                            30 to "30m",
-                                            60 to "1h",
-                                            180 to "3h",
-                                            360 to "6h",
-                                            1440 to "24h"
-                                        )
+                                        val intervals = listOf(15 to "15m", 30 to "30m", 60 to "1h", 180 to "3h", 360 to "6h", 1440 to "24h")
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1933,152 +1502,121 @@ fun SettingsSheet(
                                 }
                             }
 
-                            MetroSectionHeader(title = "DISPLAY & GLANCE OPTIONS")
+                            MetroSectionHeader(title = "HOME FINDER PILL PLACEMENT")
                             MaterialYouCard {
-                                Column {
-                                    // Hide Everything
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = "Choose where the Search pill sits on your Home screen",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    val placements = listOf(
+                                        "bottom_right" to "Bottom Right",
+                                        "bottom_center" to "Bottom Middle",
+                                        "bottom_left" to "Bottom Left"
+                                    )
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onHideEverythingOnHomeToggled(!hideEverythingOnHome)
-                                            }
-                                            .padding(16.dp),
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        placements.forEach { (key, label) ->
+                                            FilterChip(
+                                                selected = finderButtonPlacement == key,
+                                                onClick = { onFinderButtonPlacementChanged(key) },
+                                                label = { Text(label) },
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            MetroSectionHeader(title = "DISPLAY, PAGES & INTERACTION")
+                            MaterialYouCard {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
+                                            onHideEverythingOnHomeToggled(!hideEverythingOnHome)
+                                        }.padding(16.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Hide Everything on Home", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Hide clock, date, and widgets for a pure clean canvas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Hide clock, date, and elements for a pure clean canvas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
-                                            checked = hideEverythingOnHome,
-                                            onCheckedChange = {
-                                                LauncherHaptics.playClick(context)
-                                                onHideEverythingOnHomeToggled(it)
-                                            }
-                                        )
+                                        Switch(checked = hideEverythingOnHome, onCheckedChange = onHideEverythingOnHomeToggled)
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
 
-                                    // Weather & Battery Glance
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onWeatherBatteryGlanceToggled(!showWeatherBatteryGlance)
-                                            }
-                                            .padding(16.dp),
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
+                                            onEnableWallpaperZoomToggled(!enableWallpaperZoom)
+                                        }.padding(16.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Weather & Battery Glance", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Text-only status badge on Home Screen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Live Wallpaper Zoom & OneUI Motion", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Smoothly zoom system wallpaper when navigating pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
-                                            checked = showWeatherBatteryGlance,
-                                            onCheckedChange = {
-                                                LauncherHaptics.playClick(context)
-                                                onWeatherBatteryGlanceToggled(it)
-                                            }
-                                        )
+                                        Switch(checked = enableWallpaperZoom, onCheckedChange = onEnableWallpaperZoomToggled)
                                     }
 
-                                    if (showWeatherBatteryGlance) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("Temperature Unit", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                FilterChip(selected = temperatureUnit == "F", onClick = { onTemperatureUnitChanged("F") }, label = { Text("°F") })
-                                                FilterChip(selected = temperatureUnit == "C", onClick = { onTemperatureUnitChanged("C") }, label = { Text("°C") })
-                                            }
-                                        }
-                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
-
-                                    // Force Landscape Mode
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onLandscapeModeToggled(!enableLandscapeMode)
-                                            }
-                                            .padding(16.dp),
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
+                                            onEnableRootDoubleTapSleepToggled(!enableRootDoubleTapSleep)
+                                        }.padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Root Double-Tap to Sleep", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Double-tap empty Home space for biometric-safe sleep", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = enableRootDoubleTapSleep, onCheckedChange = onEnableRootDoubleTapSleepToggled)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
+                                            onLandscapeModeToggled(!enableLandscapeMode)
+                                        }.padding(16.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Force Landscape Mode", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Force sensor landscape or auto-adapt on system rotation", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Force sensor landscape or follow system rotation", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
-                                            checked = enableLandscapeMode,
-                                            onCheckedChange = {
-                                                LauncherHaptics.playClick(context)
-                                                onLandscapeModeToggled(it)
-                                            }
-                                        )
+                                        Switch(checked = enableLandscapeMode, onCheckedChange = onLandscapeModeToggled)
                                     }
 
-                                    // Pages Style Editor (Arrange Home, All Apps, Feed, Time Away, Widgets)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onOpenPageManager()
-                                            }
-                                            .padding(16.dp),
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
+                                            onOpenPageManager()
+                                        }.padding(16.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Pages & Section Arrangement", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                                            Text("Reorder or toggle Home, Widgets, All Apps, News Feed & Time Away pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Reorder Home, Widgets, All Apps, News Feed & Time Away", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Icon(
-                                            imageVector = Icons.Outlined.ViewCarousel,
-                                            contentDescription = "Arrange Pages",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
-
-                                    // Open Liquid Glass Widgets Section
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onDismiss()
-                                                onOpenWidgetsSection()
-                                            }
-                                            .padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Liquid Glass Widgets Deck", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                                            Text("Add any widget with automatic Aether liquid glass styling", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Icon(
-                                            imageVector = Icons.Outlined.Widgets,
-                                            contentDescription = "Open Widgets Section",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
+                                        Icon(Icons.Outlined.ViewCarousel, contentDescription = "Arrange Pages", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -2087,10 +1625,51 @@ fun SettingsSheet(
                 }
 
                 // -------------------------------------------------------------
+                // 2B. DEDICATED WIDGETS & GLASS SUB-PAGE
+                // -------------------------------------------------------------
+                if (selectedCategory == "widgets") {
+                    item(key = "page_widgets_glass") {
+                        SettingsWidgetsSubPage(
+                            forceLiquidGlassWidgets = forceLiquidGlassWidgets,
+                            onForceLiquidGlassWidgetsToggled = onForceLiquidGlassWidgetsToggled,
+                            liquidGlassPreset = liquidGlassPreset,
+                            onLiquidGlassPresetChanged = onLiquidGlassPresetChanged,
+                            frostedSectionBackgrounds = frostedSectionBackgrounds,
+                            onFrostedSectionBackgroundsToggled = onFrostedSectionBackgroundsToggled,
+                            frostIntensity = frostIntensity,
+                            onFrostIntensityChanged = onFrostIntensityChanged,
+                            onAddHomeWidget = onAddHomeWidget,
+                            onOpenAiWidgetCreator = onOpenAiWidgetCreator,
+                            onOpenWidgetsSection = onOpenWidgetsSection,
+                            showTelemetryHomeWidget = showTelemetryHomeWidget,
+                            onShowTelemetryHomeWidgetToggled = onShowTelemetryHomeWidgetToggled,
+                            selectedTelemetryMetrics = selectedTelemetryMetrics,
+                            onToggleTelemetryMetric = onToggleTelemetryMetric,
+                            showHomeStickyNote = showHomeStickyNote,
+                            onShowHomeStickyNoteToggled = onShowHomeStickyNoteToggled,
+                            stickyNoteStyle = stickyNoteStyle,
+                            onStickyNoteStyleChanged = onStickyNoteStyleChanged,
+                            stickyNoteFontPath = stickyNoteFontPath,
+                            onPickStickyNoteFont = onPickStickyNoteFont,
+                            onResetStickyNoteFont = onResetStickyNoteFont,
+                            geminiApiKey = geminiApiKey,
+                            geminiKeyStatus = geminiKeyStatus,
+                            onGeminiApiKeyChanged = onGeminiApiKeyChanged,
+                            onVerifyGeminiKey = onVerifyGeminiKey,
+                            isAiCategorizingApps = isAiCategorizingApps,
+                            aiCategorizationStatus = aiCategorizationStatus,
+                            onRunGeminiSmartCategorization = onRunGeminiSmartCategorization,
+                            onDismiss = onDismiss
+                        )
+                    }
+                }
+
+                // -------------------------------------------------------------
                 // DEDICATED ANIMATIONS & TRANSITIONS SUB-PAGE (WITH LIVE VISUALS)
                 // -------------------------------------------------------------
                 if (selectedCategory == "animations") {
                     item(key = "page_animations_transitions") {
+                        var animReplayKey by remember { mutableIntStateOf(0) }
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             TransitionMasterPreviewCard(
                                 enableSamsungPagerCanvas = enableSamsungPagerCanvas,
@@ -2104,8 +1683,80 @@ fun SettingsSheet(
                                 scaleFactor = animScaleFactor,
                                 useSpringPhysics = animUseSpringPhysics,
                                 springDamping = animSpringDamping,
-                                springStiffness = animSpringStiffness
+                                springStiffness = animSpringStiffness,
+                                replayTrigger = animReplayKey
                             )
+
+                            MetroSectionHeader(title = "LOCKSCREEN UNLOCK RIPPLE (SAMSUNG S23)")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onEnableUnlockRippleToggled(!enableUnlockRipple)
+                                                animReplayKey++
+                                                if (!enableUnlockRipple) onTestUnlockRipple()
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Pixel Unlock Ripple", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Luminous radial bloom on phone unlock from ultrasonic FP sensor", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = enableUnlockRipple,
+                                            onCheckedChange = { enabled ->
+                                                onEnableUnlockRippleToggled(enabled)
+                                                animReplayKey++
+                                                if (enabled) onTestUnlockRipple()
+                                            }
+                                        )
+                                    }
+
+                                    UnlockRippleMiniPreview(
+                                        sensorYFraction = unlockRippleSensorY,
+                                        replayKey = animReplayKey,
+                                        onTapPreview = { onTestUnlockRipple() },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Fingerprint Origin Y (S23 = 83%)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Text("${(unlockRippleSensorY * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Slider(
+                                        value = unlockRippleSensorY,
+                                        onValueChange = onUnlockRippleSensorYChanged,
+                                        onValueChangeFinished = { animReplayKey++ },
+                                        valueRange = 0.68f..0.92f
+                                    )
+
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(
+                                            selected = kotlin.math.abs(unlockRippleSensorY - 0.83f) < 0.015f,
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onUnlockRippleSensorYChanged(0.83f)
+                                                animReplayKey++
+                                            },
+                                            label = { Text("S23 Calibration (83%)") }
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                animReplayKey++
+                                                onTestUnlockRipple()
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Test Fullscreen Ripple")
+                                        }
+                                    }
+                                }
+                            }
 
                             MetroSectionHeader(title = "SAMSUNG ONEUI CONTINUOUS CANVAS")
                             MaterialYouCard {
@@ -2116,6 +1767,7 @@ fun SettingsSheet(
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
                                                 onEnableSamsungPagerCanvasToggled(!enableSamsungPagerCanvas)
+                                                animReplayKey++
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -2125,7 +1777,10 @@ fun SettingsSheet(
                                             Text("Continuous Horizontal Canvas", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Drag across Home & side pages 1:1 like one wide tablet sheet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = enableSamsungPagerCanvas, onCheckedChange = onEnableSamsungPagerCanvasToggled)
+                                        Switch(checked = enableSamsungPagerCanvas, onCheckedChange = {
+                                            onEnableSamsungPagerCanvasToggled(it)
+                                            animReplayKey++
+                                        })
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
@@ -2136,6 +1791,7 @@ fun SettingsSheet(
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
                                                 onEnableLoopingHomeSwipesToggled(!enableLoopingHomeSwipes)
+                                                animReplayKey++
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -2144,7 +1800,10 @@ fun SettingsSheet(
                                             Text("Looping Home Screen Swipes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Continuously wrap Page 3 → Page 1 → Home → Feeds → Page 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = enableLoopingHomeSwipes, onCheckedChange = onEnableLoopingHomeSwipesToggled)
+                                        Switch(checked = enableLoopingHomeSwipes, onCheckedChange = {
+                                            onEnableLoopingHomeSwipesToggled(it)
+                                            animReplayKey++
+                                        })
                                     }
                                 }
                             }
@@ -2187,6 +1846,7 @@ fun SettingsSheet(
                                                 onClick = {
                                                     LauncherHaptics.playClick(context)
                                                     onPageTransitionPresetChanged(pKey)
+                                                    animReplayKey++
                                                 },
                                                 label = { Text(pLabel) }
                                             )
@@ -2205,6 +1865,7 @@ fun SettingsSheet(
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
                                                 onUniformSwipeToHomeAnimToggled(!uniformSwipeToHomeAnim)
+                                                animReplayKey++
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -2214,7 +1875,10 @@ fun SettingsSheet(
                                             Text("Uniform Swipe-to-Home", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("One identical return animation from any side page", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = uniformSwipeToHomeAnim, onCheckedChange = onUniformSwipeToHomeAnimToggled)
+                                        Switch(checked = uniformSwipeToHomeAnim, onCheckedChange = {
+                                            onUniformSwipeToHomeAnimToggled(it)
+                                            animReplayKey++
+                                        })
                                     }
                                     if (uniformSwipeToHomeAnim) {
                                         Row(
@@ -2234,6 +1898,7 @@ fun SettingsSheet(
                                                     onClick = {
                                                         LauncherHaptics.playClick(context)
                                                         onUniformHomeAnimStyleChanged(uKey)
+                                                        animReplayKey++
                                                     },
                                                     label = { Text(uLabel) }
                                                 )
@@ -2250,6 +1915,7 @@ fun SettingsSheet(
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
                                                 onAnimSlideEnabledToggled(!animSlideEnabled)
+                                                animReplayKey++
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -2259,7 +1925,10 @@ fun SettingsSheet(
                                             Text("Directional Slide", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Slide screens horizontally/vertically across edges", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = animSlideEnabled, onCheckedChange = onAnimSlideEnabledToggled)
+                                        Switch(checked = animSlideEnabled, onCheckedChange = {
+                                            onAnimSlideEnabledToggled(it)
+                                            animReplayKey++
+                                        })
                                     }
                                     if (animSlideEnabled) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2269,6 +1938,7 @@ fun SettingsSheet(
                                         Slider(
                                             value = animSlideDurationMs.toFloat(),
                                             onValueChange = { onAnimSlideDurationMsChanged(it.toInt()) },
+                                            onValueChangeFinished = { animReplayKey++ },
                                             valueRange = 150f..900f
                                         )
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2278,6 +1948,7 @@ fun SettingsSheet(
                                         Slider(
                                             value = animSlideDistanceFraction,
                                             onValueChange = onAnimSlideDistanceFractionChanged,
+                                            onValueChangeFinished = { animReplayKey++ },
                                             valueRange = 0.15f..1.0f
                                         )
                                     }
@@ -2291,6 +1962,7 @@ fun SettingsSheet(
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
                                                 onAnimFadeEnabledToggled(!animFadeEnabled)
+                                                animReplayKey++
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -2300,7 +1972,10 @@ fun SettingsSheet(
                                             Text("Fade / Opacity Blend", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Crossfade incoming and outgoing screens", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = animFadeEnabled, onCheckedChange = onAnimFadeEnabledToggled)
+                                        Switch(checked = animFadeEnabled, onCheckedChange = {
+                                            onAnimFadeEnabledToggled(it)
+                                            animReplayKey++
+                                        })
                                     }
                                     if (animFadeEnabled) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2310,6 +1985,7 @@ fun SettingsSheet(
                                         Slider(
                                             value = animFadeDurationMs.toFloat(),
                                             onValueChange = { onAnimFadeDurationMsChanged(it.toInt()) },
+                                            onValueChangeFinished = { animReplayKey++ },
                                             valueRange = 100f..800f
                                         )
                                     }
@@ -2323,6 +1999,7 @@ fun SettingsSheet(
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
                                                 onAnimScaleEnabledToggled(!animScaleEnabled)
+                                                animReplayKey++
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -2332,7 +2009,10 @@ fun SettingsSheet(
                                             Text("Scale / Zoom Depth", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Subtle depth zoom while entering & exiting pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = animScaleEnabled, onCheckedChange = onAnimScaleEnabledToggled)
+                                        Switch(checked = animScaleEnabled, onCheckedChange = {
+                                            onAnimScaleEnabledToggled(it)
+                                            animReplayKey++
+                                        })
                                     }
                                     if (animScaleEnabled) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2342,6 +2022,7 @@ fun SettingsSheet(
                                         Slider(
                                             value = animScaleFactor,
                                             onValueChange = onAnimScaleFactorChanged,
+                                            onValueChangeFinished = { animReplayKey++ },
                                             valueRange = 0.80f..0.99f
                                         )
                                     }
@@ -2355,6 +2036,7 @@ fun SettingsSheet(
                                             .clickable {
                                                 LauncherHaptics.playClick(context)
                                                 onAnimUseSpringPhysicsToggled(!animUseSpringPhysics)
+                                                animReplayKey++
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -2364,7 +2046,10 @@ fun SettingsSheet(
                                             Text("Spring Physics Engine", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Timed curves (OFF) vs physics spring bounce (ON)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = animUseSpringPhysics, onCheckedChange = onAnimUseSpringPhysicsToggled)
+                                        Switch(checked = animUseSpringPhysics, onCheckedChange = {
+                                            onAnimUseSpringPhysicsToggled(it)
+                                            animReplayKey++
+                                        })
                                     }
                                     if (animUseSpringPhysics) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2374,6 +2059,7 @@ fun SettingsSheet(
                                         Slider(
                                             value = animSpringDamping,
                                             onValueChange = onAnimSpringDampingChanged,
+                                            onValueChangeFinished = { animReplayKey++ },
                                             valueRange = 0.45f..1.0f
                                         )
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2383,6 +2069,7 @@ fun SettingsSheet(
                                         Slider(
                                             value = animSpringStiffness,
                                             onValueChange = onAnimSpringStiffnessChanged,
+                                            onValueChangeFinished = { animReplayKey++ },
                                             valueRange = 80f..600f
                                         )
                                     }
@@ -2442,7 +2129,18 @@ fun SettingsSheet(
                 if (selectedCategory == "haptics") {
                     item(key = "page_haptics_engine") {
                         var expandedActionKey by remember { mutableStateOf<String?>("click") }
+                        var hapticPulseKey by remember { mutableIntStateOf(0) }
+                        var activeHapticLabel by remember { mutableStateOf("Tap any control below to preview wave") }
+                        var activeHapticStyle by remember { mutableStateOf(hapticsConfig.configFor("click").style) }
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            HapticsLiveWaveformCard(
+                                pulseKey = hapticPulseKey,
+                                activeActionLabel = activeHapticLabel,
+                                activeStyle = activeHapticStyle,
+                                masterEnabled = hapticsConfig.masterEnabled,
+                                intensity = hapticsConfig.intensity
+                            )
+
                             MetroSectionHeader(title = "MASTER TACTILE ENGINE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2452,6 +2150,9 @@ fun SettingsSheet(
                                             .clickable {
                                                 val next = hapticsConfig.copy(masterEnabled = !hapticsConfig.masterEnabled)
                                                 onUpdateHapticsConfig(next)
+                                                activeHapticLabel = if (next.masterEnabled) "Master tactile engine enabled" else "Master tactile muted"
+                                                activeHapticStyle = next.configFor("click").style
+                                                hapticPulseKey++
                                                 if (next.masterEnabled) LauncherHaptics.playPreview(context, "click", next)
                                             },
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2466,6 +2167,9 @@ fun SettingsSheet(
                                             onCheckedChange = { enabled ->
                                                 val next = hapticsConfig.copy(masterEnabled = enabled)
                                                 onUpdateHapticsConfig(next)
+                                                activeHapticLabel = if (enabled) "Master tactile engine enabled" else "Master tactile muted"
+                                                activeHapticStyle = next.configFor("click").style
+                                                hapticPulseKey++
                                                 if (enabled) LauncherHaptics.playPreview(context, "click", next)
                                             }
                                         )
@@ -2480,7 +2184,12 @@ fun SettingsSheet(
                                     Slider(
                                         value = hapticsConfig.intensity,
                                         onValueChange = { onUpdateHapticsConfig(hapticsConfig.copy(intensity = it)) },
-                                        onValueChangeFinished = { LauncherHaptics.playPreview(context, "click", hapticsConfig) },
+                                        onValueChangeFinished = {
+                                            activeHapticLabel = "Master strength ${(hapticsConfig.intensity * 100).toInt()}%"
+                                            activeHapticStyle = hapticsConfig.configFor(expandedActionKey ?: "click").style
+                                            hapticPulseKey++
+                                            LauncherHaptics.playPreview(context, "click", hapticsConfig)
+                                        },
                                         valueRange = 0.2f..1.0f
                                     )
                                 }
@@ -2507,6 +2216,9 @@ fun SettingsSheet(
                                                     .clickable {
                                                         LauncherHaptics.playTick(context)
                                                         expandedActionKey = if (isExpanded) null else actionKey
+                                                        activeHapticLabel = "$title • ${actionCfg.style.replace("_", " ")}"
+                                                        activeHapticStyle = actionCfg.style
+                                                        hapticPulseKey++
                                                     }
                                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -2521,7 +2233,12 @@ fun SettingsSheet(
                                                     )
                                                 }
                                                 OutlinedButton(
-                                                    onClick = { LauncherHaptics.playActionPreview(context, actionCfg, hapticsConfig.intensity) },
+                                                    onClick = {
+                                                        activeHapticLabel = "Testing $title (${actionCfg.style.replace("_", " ")})"
+                                                        activeHapticStyle = actionCfg.style
+                                                        hapticPulseKey++
+                                                        LauncherHaptics.playActionPreview(context, actionCfg, hapticsConfig.intensity)
+                                                    },
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                     modifier = Modifier.height(30.dp)
                                                 ) { Text("Test", fontSize = 11.sp) }
@@ -2533,6 +2250,9 @@ fun SettingsSheet(
                                                         }
                                                         val next = hapticsConfig.copy(actions = updatedMap)
                                                         onUpdateHapticsConfig(next)
+                                                        activeHapticLabel = "$title ${if (enabled) "enabled" else "muted"}"
+                                                        activeHapticStyle = actionCfg.style
+                                                        hapticPulseKey++
                                                         if (enabled) LauncherHaptics.playActionPreview(context, actionCfg.copy(enabled = true), next.intensity)
                                                     }
                                                 )
@@ -2561,6 +2281,9 @@ fun SettingsSheet(
                                                                     val updatedMap = hapticsConfig.actions.toMutableMap().apply { put(actionKey, updatedAction) }
                                                                     val next = hapticsConfig.copy(actions = updatedMap)
                                                                     onUpdateHapticsConfig(next)
+                                                                    activeHapticLabel = "$title • $styleLabel"
+                                                                    activeHapticStyle = styleId
+                                                                    hapticPulseKey++
                                                                     LauncherHaptics.playActionPreview(context, updatedAction, next.intensity)
                                                                 },
                                                                 label = { Text(styleLabel, fontSize = 11.sp) }
@@ -2579,7 +2302,11 @@ fun SettingsSheet(
                                                             onUpdateHapticsConfig(hapticsConfig.copy(actions = updatedMap))
                                                         },
                                                         onValueChangeFinished = {
-                                                            LauncherHaptics.playActionPreview(context, hapticsConfig.configFor(actionKey), hapticsConfig.intensity)
+                                                            val latestCfg = hapticsConfig.configFor(actionKey)
+                                                            activeHapticLabel = "$title (${(latestCfg.intensity * 100).toInt()}%)"
+                                                            activeHapticStyle = latestCfg.style
+                                                            hapticPulseKey++
+                                                            LauncherHaptics.playActionPreview(context, latestCfg, hapticsConfig.intensity)
                                                         },
                                                         valueRange = 0.2f..1.0f
                                                     )
@@ -2598,6 +2325,9 @@ fun SettingsSheet(
                                 onClick = {
                                     LauncherHaptics.playClick(context)
                                     onResetHapticsToDefaults()
+                                    activeHapticLabel = "Reset all channels to defaults"
+                                    activeHapticStyle = com.freelauncher.app.ui.util.HapticsConfig().configFor("click").style
+                                    hapticPulseKey++
                                     android.widget.Toast.makeText(context, "Haptics reset to defaults", android.widget.Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(14.dp),
