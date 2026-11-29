@@ -170,10 +170,10 @@ fun AboutSheet(
                         AboutActionItem(
                             icon = Icons.Outlined.Code,
                             title = "Source & Releases",
-                            subtitle = "github.com/dhirendrabhatta29-lab/noma-Launcher-private/releases",
+                            subtitle = "github.com/dhirendrabhatta29-lab/Aether_Launcher/releases",
                             onClick = {
                                 LauncherHaptics.playClick(context)
-                                onOpenUrl("https://github.com/dhirendrabhatta29-lab/noma-Launcher-private/releases")
+                                onOpenUrl("https://github.com/dhirendrabhatta29-lab/Aether_Launcher/releases")
                             }
                         )
 

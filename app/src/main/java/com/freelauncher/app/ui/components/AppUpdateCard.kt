@@ -74,7 +74,7 @@ fun AppUpdateCard() {
                         updateScope.launch {
                             try {
                                 val (assetUrl, releaseVersion) = withContext(Dispatchers.IO) {
-                                    val connection = URL("https://api.github.com/repos/dhirendrabhatta29-lab/noma-Launcher-private/releases/latest").openConnection()
+                                    val connection = URL("https://api.github.com/repos/dhirendrabhatta29-lab/Aether_Launcher/releases/latest").openConnection()
                                     connection.setRequestProperty("Accept", "application/vnd.github+json")
                                     connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                                     connection.connectTimeout = 15000

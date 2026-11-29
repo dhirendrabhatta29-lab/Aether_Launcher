@@ -3365,8 +3365,8 @@ fun SettingsSheet(
                                     MetroActionRowItem(
                                         icon = Icons.Outlined.Code,
                                         title = "Aether Launcher Repository",
-                                        subtitle = "github.com/dhirendrabhatta29-lab/noma-Launcher-private",
-                                        onClick = { openUrl("https://github.com/dhirendrabhatta29-lab/noma-Launcher-private") }
+                                        subtitle = "github.com/dhirendrabhatta29-lab/Aether_Launcher",
+                                        onClick = { openUrl("https://github.com/dhirendrabhatta29-lab/Aether_Launcher") }
                                     )
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
