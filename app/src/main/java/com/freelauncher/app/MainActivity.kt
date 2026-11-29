@@ -423,6 +423,7 @@ class MainActivity : FragmentActivity() {
 
             var isHomeMenuBlurActive by remember { mutableStateOf(false) }
             var pagerAwayFromHome by remember { mutableStateOf(false) }
+            var pagerHomeProximity by remember { mutableFloatStateOf(if (state.currentScreen == LauncherScreen.HOME) 1f else 0f) }
 
             var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
             var predictiveBackEdge by remember { mutableIntStateOf(0) }
@@ -446,13 +447,16 @@ class MainActivity : FragmentActivity() {
             }
             val inContinuousCanvas = state.enableSamsungPagerCanvas && state.currentScreen in horizontalRingScreens
 
+            val pagerAwayFactor = if (inContinuousCanvas) (1f - pagerHomeProximity).coerceIn(0f, 1f) else 0f
             val shouldBlurBackground = isHomeMenuBlurActive ||
                 (state.frostedSectionBackgrounds && (
-                    if (inContinuousCanvas) pagerAwayFromHome
+                    if (inContinuousCanvas) pagerAwayFromHome || pagerAwayFactor > 0.001f
                     else state.currentScreen != LauncherScreen.HOME
                 ))
             val baseBlurPx = when {
                 isHomeMenuBlurActive -> 90
+                shouldBlurBackground && inContinuousCanvas ->
+                    (state.frostIntensity * 160f * pagerAwayFactor).toInt().coerceIn(0, 160)
                 shouldBlurBackground -> (state.frostIntensity * 160f).toInt().coerceIn(0, 160)
                 else -> 0
             }
@@ -517,8 +521,9 @@ class MainActivity : FragmentActivity() {
             }
 
             // Live System Wallpaper Zoom-Out Sync (Android 11+ / Galaxy S23)
-            val targetWallpaperZoom = if (state.enableWallpaperZoom && (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME)) {
-                0.55f
+            val targetWallpaperZoom = if (state.enableWallpaperZoom) {
+                if (inContinuousCanvas) 0.55f * pagerAwayFactor
+                else if (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME) 0.55f else 0f
             } else 0f
             val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetWallpaperZoom,
@@ -774,6 +779,7 @@ class MainActivity : FragmentActivity() {
                                     onOpenSettings = onOpenSettings,
                                     onScreenSettled = { settled -> viewModel.navigateTo(settled) },
                                     onAwayFromHomeChanged = { away -> pagerAwayFromHome = away },
+                                    onHomeProximityChanged = { pagerHomeProximity = it },
                                     onSwipeTopPage = { viewModel.handleSwipe(com.freelauncher.app.ui.viewmodel.SwipeDirection.DOWN) },
                                     onSwipeBottomPage = { viewModel.handleSwipe(com.freelauncher.app.ui.viewmodel.SwipeDirection.UP) },
                                     onScribbleStrokeStarted = { pt -> viewModel.onScribbleStrokeStarted(pt) },

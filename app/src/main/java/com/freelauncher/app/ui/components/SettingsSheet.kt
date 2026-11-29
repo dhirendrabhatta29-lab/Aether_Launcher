@@ -248,6 +248,9 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    var iosFolderScale by remember(context) {
+        mutableFloatStateOf(context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE).getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f))
+    }
     val previewTime = remember { Date() }
     val lazyListState = rememberLazyListState()
     val categoryScrollPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
@@ -2400,6 +2403,23 @@ fun SettingsSheet(
                                 }
                             }
 
+                            MetroSectionHeader(title = "IOS FOLDER SIZE")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Preview size: ${(iosFolderScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+                                    Slider(
+                                        value = iosFolderScale,
+                                        onValueChange = { value ->
+                                            iosFolderScale = value
+                                            context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
+                                                .edit().putFloat("folder_scale", value).apply()
+                                        },
+                                        valueRange = 0.8f..1.3f
+                                    )
+                                    Text("Adjust the iOS style folder previews in the app menu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+
                             MetroSectionHeader(title = "ICON PACK INTEGRATION & SEARCH BEHAVIOR")
                             MaterialYouCard {
                                 Column {
@@ -3339,6 +3359,7 @@ fun SettingsSheet(
                             }
 
                             MetroSectionHeader(title = "REPOSITORY & CREDITS")
+                            AppUpdateCard()
                             MaterialYouCard {
                                 Column {
                                     MetroActionRowItem(

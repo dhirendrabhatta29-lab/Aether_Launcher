@@ -45,6 +45,7 @@ fun SamsungContinuousHomePager(
     onOpenSettings: () -> Unit,
     onScreenSettled: (LauncherScreen) -> Unit,
     onAwayFromHomeChanged: (Boolean) -> Unit,
+    onHomeProximityChanged: (Float) -> Unit = {},
     onSwipeTopPage: () -> Unit,
     onSwipeBottomPage: () -> Unit,
     onScribbleStrokeStarted: (ScribblePoint) -> Unit,
@@ -164,6 +165,18 @@ fun SamsungContinuousHomePager(
             initialPage = initialPageIndex,
             pageCount = { totalPageCount }
         )
+
+        // Smoothly interpolate wallpaper effects by the pager's fractional distance from Home.
+        // This avoids switching blur at the start/end of a gesture, which reads as a brightness flash.
+        LaunchedEffect(pagerState, ringSlots, slotCount) {
+            val homeSlot = ringSlots.indexOf("HOME").coerceAtLeast(0)
+            snapshotFlow {
+                val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                val wrapped = ((position - homeSlot) % slotCount + slotCount) % slotCount
+                val distance = minOf(wrapped, slotCount - wrapped)
+                (1f - distance.coerceAtMost(1f)).coerceIn(0f, 1f)
+            }.distinctUntilChanged().collect(onHomeProximityChanged)
+        }
 
         val flingBehavior = PagerDefaults.flingBehavior(
             state = pagerState,

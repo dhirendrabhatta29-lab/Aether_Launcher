@@ -25,7 +25,7 @@ data class AiWidgetSpec(
     val badge: String = "AI",
     val items: List<String> = emptyList(),
     val footer: String = "",
-    val pinnedToHome: Boolean = true
+    val pinnedToHome: Boolean = false
 )
 
 /**
@@ -469,7 +469,7 @@ object GeminiService {
                     badge = obj.optString("badge", "GEMINI"),
                     items = items,
                     footer = obj.optString("footer", ""),
-                    pinnedToHome = obj.optBoolean("pinnedToHome", true)
+                    pinnedToHome = obj.optBoolean("pinnedToHome", false)
                 )
             }
         } catch (_: Exception) {

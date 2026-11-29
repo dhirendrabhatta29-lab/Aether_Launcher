@@ -293,6 +293,12 @@ fun IosAppLibraryDrawer(
     var folderScale by remember(context) {
         mutableStateOf(context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE).getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f))
     }
+    LaunchedEffect(state.currentScreen) {
+        if (state.currentScreen == LauncherScreen.ALL_APPS) {
+            folderScale = context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
+                .getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f)
+        }
+    }
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
     LaunchedEffect(state.currentScreen, state.autoShowKeyboardInAllApps) {
@@ -444,26 +450,6 @@ fun IosAppLibraryDrawer(
                             Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(15.dp))
                         }
                     }
-                }
-            }
-
-            if (state.searchQuery.isBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Folder size", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Slider(
-                        value = folderScale,
-                        onValueChange = { value ->
-                            folderScale = value
-                            context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
-                                .edit().putFloat("folder_scale", value).apply()
-                        },
-                        valueRange = 0.8f..1.3f,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
 

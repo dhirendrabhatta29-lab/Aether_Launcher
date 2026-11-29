@@ -25,8 +25,8 @@ android {
     applicationId = "com.aether.launcher"
     minSdk = 24
     targetSdk = 35
-    versionCode = 91
-    versionName = "8.9"
+    versionCode = 92
+    versionName = "8.10"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
