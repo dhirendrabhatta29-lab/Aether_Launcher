@@ -173,10 +173,11 @@ fun SamsungContinuousHomePager(
 
         var lastReportedScreen by remember { mutableStateOf(state.currentScreen) }
 
-        // Report discrete target screen home/away status without 120Hz per-frame recomposition storms
+        // Keep wallpaper effects tied to the visible page until the swipe settles. Using targetPage
+        // flips the effect at gesture start and causes a brightness flash during the transition.
         LaunchedEffect(pagerState, ringSlots, slotCount) {
             snapshotFlow {
-                val idx = Math.floorMod(pagerState.targetPage, slotCount)
+                val idx = Math.floorMod(pagerState.settledPage, slotCount)
                 slotToScreen(ringSlots[idx]) != LauncherScreen.HOME
             }.distinctUntilChanged().collect { away ->
                 onAwayFromHomeChanged(away)

@@ -709,8 +709,25 @@ object UniversalSearchManager {
         if (file.isDirectory) return openFolder(context, file.path)
         val uri = resolveFileUri(context, file) ?: return false
         val extension = file.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension == "apk") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                return try {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                    true
+                } catch (_: Exception) { false }
+            }
+            return try {
+                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                true
+            } catch (_: Exception) { false }
+        }
         val guessedMime = when (extension) {
-            "apk" -> "application/vnd.android.package-archive"
             "apks" -> "application/zip"
             "xapk" -> "application/vnd.android.package-archive"
             else -> null
@@ -728,13 +745,6 @@ object UniversalSearchManager {
             true
         } catch (_: Exception) {
             try {
-                if (extension == "apk") {
-                    context.startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-                        data = uri
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    })
-                    return true
-                }
                 context.startActivity(
                     Intent.createChooser(viewIntent, "Open ${file.name}").apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

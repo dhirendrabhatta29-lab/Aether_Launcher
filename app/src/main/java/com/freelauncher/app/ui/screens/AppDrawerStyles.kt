@@ -290,6 +290,9 @@ fun IosAppLibraryDrawer(
     var isSearchExpanded by remember { mutableStateOf(false) }
     var expandedFolderId by remember { mutableStateOf<String?>(null) }
     var isArrangingFolder by remember { mutableStateOf(false) }
+    var folderScale by remember(context) {
+        mutableStateOf(context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE).getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f))
+    }
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
     LaunchedEffect(state.currentScreen, state.autoShowKeyboardInAllApps) {
@@ -444,6 +447,26 @@ fun IosAppLibraryDrawer(
                 }
             }
 
+            if (state.searchQuery.isBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Folder size", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Slider(
+                        value = folderScale,
+                        onValueChange = { value ->
+                            folderScale = value
+                            context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
+                                .edit().putFloat("folder_scale", value).apply()
+                        },
+                        valueRange = 0.8f..1.3f,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             if (state.searchQuery.isNotBlank()) {
                 LazyColumn(
                     state = listState,
@@ -506,6 +529,7 @@ fun IosAppLibraryDrawer(
                                     CompactSwipeableCategoryFolder(
                                         catTitle = catTitle,
                                         catApps = catApps,
+                                        folderScale = folderScale,
                                         gridIconMode = gridIconMode,
                                         selectedIconPackPackage = state.selectedIconPackPackage,
                                         iconPackManager = effectiveIconPackManager,
@@ -757,6 +781,7 @@ fun IosAppLibraryDrawer(
 private fun CompactSwipeableCategoryFolder(
     catTitle: String,
     catApps: List<AppItem>,
+    folderScale: Float,
     gridIconMode: IconDisplayMode,
     selectedIconPackPackage: String,
     iconPackManager: IconPackManager,
@@ -787,7 +812,7 @@ private fun CompactSwipeableCategoryFolder(
         LiquidGlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(126.dp),
+                .height(126.dp * folderScale),
             cornerRadius = 20.dp,
             forceGlass = true
         ) {
@@ -821,7 +846,7 @@ private fun CompactSwipeableCategoryFolder(
                                     val app = pageApps.getOrNull(rowIndex * 3 + colIndex)
                                     Box(
                                         modifier = Modifier
-                                            .size(42.dp)
+                                            .size(42.dp * folderScale)
                                             .clip(RoundedCornerShape(11.dp))
                                             .then(
                                                 if (app != null) Modifier.combinedClickable(
@@ -841,7 +866,7 @@ private fun CompactSwipeableCategoryFolder(
                                                 iconPackPackage = selectedIconPackPackage,
                                                 iconPackManager = iconPackManager,
                                                 minimalConfig = minimalConfig,
-                                                size = 36.dp
+                                                size = 36.dp * folderScale
                                             )
                                         }
                                     }

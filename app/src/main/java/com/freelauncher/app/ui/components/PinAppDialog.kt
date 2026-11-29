@@ -228,9 +228,9 @@ fun PinAppDialog(
                         try {
                             context.startActivity(
                                 Intent(
-                                    Intent.ACTION_DELETE,
+                                    Intent.ACTION_UNINSTALL_PACKAGE,
                                     Uri.parse("package:${app.packageName}")
-                                ).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
+                                )
                             )
                         } catch (_: Exception) {}
                         onDismiss()
