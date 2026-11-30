@@ -57,7 +57,6 @@ Aether pairs native static & live system wallpapers with hardware-accelerated GP
 
 ## Credits & Attribution
 
-- **Dhirendra Bhatta** ([@dhirendrabhatta29-lab](https://github.com/dhirendrabhatta29-lab)) — Project Creator, Design Direction & Product Maintainer of **Aether Launcher**.
 - **Antigravity (Google DeepMind)** — AI Engineering, Architecture, UI/UX Redesign, Live Blur Engine, Gemini AI Integration & Build Co-Creator.
 - **Amal S Nair** ([amalsnair535/noma-Launcher](https://github.com/amalsnair535/noma-Launcher)) — Original open-source minimalist launcher foundation.
 
