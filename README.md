@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/src/main/ic_launcher-playstore.png" width="110" alt="Aether Launcher Icon" />
+<img src="app\src\main\ic_launcher-playstore.png" width="110" alt="Aether Launcher Icon" />
 
 # Aether Launcher `v8.10`
 
