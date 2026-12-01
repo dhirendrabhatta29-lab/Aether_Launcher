@@ -38,15 +38,21 @@ fun UnlockRippleOverlay(
     sensorYFraction: Float = 0.83f,
     modifier: Modifier = Modifier
 ) {
-    if (!enabled || triggerCount <= 0) return
+    if (!enabled) return
 
     val progress = remember { Animatable(0f) }
     var isPlaying by remember { mutableStateOf(false) }
+    var lastHandledTrigger by remember { mutableIntStateOf(triggerCount) }
 
     LaunchedEffect(triggerCount) {
-        if (triggerCount > 0) {
-            isPlaying = true
-            progress.snapTo(0f)
+        if (!enabled || triggerCount <= 0 || triggerCount <= lastHandledTrigger) {
+            lastHandledTrigger = triggerCount
+            return@LaunchedEffect
+        }
+        lastHandledTrigger = triggerCount
+        isPlaying = true
+        progress.snapTo(0f)
+        try {
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = androidx.compose.animation.core.tween(
@@ -54,11 +60,12 @@ fun UnlockRippleOverlay(
                     easing = CubicBezierEasing(0.12f, 0.82f, 0.24f, 1.0f)
                 )
             )
+        } finally {
             isPlaying = false
         }
     }
 
-    if (!isPlaying && progress.value >= 0.99f) return
+    if (!isPlaying) return
 
     val primary = MaterialTheme.colorScheme.primary
     val tertiary = MaterialTheme.colorScheme.tertiary

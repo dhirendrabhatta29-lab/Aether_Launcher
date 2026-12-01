@@ -79,6 +79,7 @@ class MainActivity : FragmentActivity() {
         }
 
     private var pendingWidgetForHome: Boolean = false
+    private var pendingUnlockTimestampMs: Long = 0L
 
     private val systemWidgetPickLauncher =
         registerForActivityResult(
@@ -337,12 +338,20 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Trigger Pixel/S23 unlock ripple whenever user unlocks the keyguard
+            // Trigger Pixel/S23 unlock ripple ONLY when user unlocks directly into Aether Launcher
             DisposableEffect(Unit) {
                 val receiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
                         if (intent?.action == android.content.Intent.ACTION_USER_PRESENT) {
-                            viewModel.triggerUnlockRipple()
+                            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                                pendingUnlockTimestampMs = 0L
+                                viewModel.triggerUnlockRipple()
+                            } else {
+                                // Some OEMs deliver ACTION_USER_PRESENT slightly before onResume();
+                                // record timestamp so immediate resume into Aether triggers once,
+                                // while unlocking into another app never leaves a stale trigger.
+                                pendingUnlockTimestampMs = android.os.SystemClock.elapsedRealtime()
+                            }
                         }
                     }
                 }
@@ -1401,6 +1410,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        val unlockAt = pendingUnlockTimestampMs
+        pendingUnlockTimestampMs = 0L
+        if (unlockAt > 0L && (android.os.SystemClock.elapsedRealtime() - unlockAt) in 0L..900L) {
+            viewModel.triggerUnlockRipple()
+        }
         // Re-assert translucent wallpaper surface on unlock/return so live/system wallpaper never flashes black
         window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)

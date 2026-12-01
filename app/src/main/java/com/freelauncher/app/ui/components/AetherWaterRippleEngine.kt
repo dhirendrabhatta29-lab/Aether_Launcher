@@ -355,16 +355,29 @@ fun Modifier.aetherUnlockRippleEffect(
     strength: Float = 1.0f,
     speed: Float = 1.0f
 ): Modifier = composed {
-    if (!enabled || triggerCount <= 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
 
     var size by remember { mutableStateOf(IntSize.Zero) }
+    val latestSize by rememberUpdatedState(size)
+    var lastHandledTrigger by remember { mutableIntStateOf(triggerCount) }
     var activeEffect by remember { mutableStateOf<androidx.compose.ui.graphics.RenderEffect?>(null) }
     val density = LocalDensity.current.density
 
-    LaunchedEffect(triggerCount, enabled, size.width, size.height) {
-        if (!enabled || triggerCount <= 0 || size.width <= 0 || size.height <= 0) {
+    LaunchedEffect(triggerCount) {
+        if (!enabled || triggerCount <= 0 || triggerCount <= lastHandledTrigger) {
+            lastHandledTrigger = triggerCount
+            activeEffect = null
+            return@LaunchedEffect
+        }
+        lastHandledTrigger = triggerCount
+        var currentSize = latestSize
+        if (currentSize.width <= 0 || currentSize.height <= 0) {
+            awaitFrame()
+            currentSize = latestSize
+        }
+        if (currentSize.width <= 0 || currentSize.height <= 0) {
             activeEffect = null
             return@LaunchedEffect
         }
@@ -373,8 +386,8 @@ fun Modifier.aetherUnlockRippleEffect(
         val matrix = Matrix()
         try {
             val shader = createRuntimeShaderSafe() ?: return@LaunchedEffect
-            field.reset(size.width, size.height)
-            field.impulse(size.width * 0.5f, size.height * sensorYFraction.coerceIn(0.62f, 0.95f))
+            field.reset(currentSize.width, currentSize.height)
+            field.impulse(currentSize.width * 0.5f, currentSize.height * sensorYFraction.coerceIn(0.62f, 0.95f))
             field.upload()
 
             val bmp = field.bitmap ?: return@LaunchedEffect
@@ -401,7 +414,7 @@ fun Modifier.aetherUnlockRippleEffect(
 
                 shader.setFloatUniform("progress", progress)
                 shader.setFloatUniform("refraction", refractionPx)
-                shader.setFloatUniform("resolution", size.width.toFloat(), size.height.toFloat())
+                shader.setFloatUniform("resolution", currentSize.width.toFloat(), currentSize.height.toFloat())
                 activeEffect = createShaderRenderEffectSafe(shader)
             }
         } catch (_: Throwable) {

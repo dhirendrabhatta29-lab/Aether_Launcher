@@ -25,18 +25,22 @@ class ExampleRobolectricTest {
       controller.setup()
       val activity = controller.get()
       val vm = androidx.lifecycle.ViewModelProvider(activity)[com.freelauncher.app.ui.viewmodel.LauncherViewModel::class.java]
+      val looperShadow = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+      looperShadow.idleFor(java.time.Duration.ofMillis(50))
+      vm.completeOnboarding()
+      looperShadow.idleFor(java.time.Duration.ofMillis(50))
       for (screen in com.freelauncher.app.ui.viewmodel.LauncherScreen.entries) {
         vm.navigateTo(screen)
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        looperShadow.idleFor(java.time.Duration.ofMillis(50))
       }
       vm.setSettingsSheetVisible(true)
-      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+      looperShadow.idleFor(java.time.Duration.ofMillis(50))
       vm.setWallpaperPickerVisible(true)
-      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+      looperShadow.idleFor(java.time.Duration.ofMillis(50))
       vm.setScribbleTunerSheetVisible(true)
-      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+      looperShadow.idleFor(java.time.Duration.ofMillis(50))
       vm.setPageManagerSheetVisible(true)
-      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+      looperShadow.idleFor(java.time.Duration.ofMillis(50))
     }
   }
 }
