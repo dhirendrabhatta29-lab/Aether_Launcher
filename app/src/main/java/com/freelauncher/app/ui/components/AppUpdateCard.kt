@@ -76,14 +76,16 @@ fun AppUpdateCard() {
                                 val (assetUrl, releaseVersion) = withContext(Dispatchers.IO) {
                                     val connection = URL("https://api.github.com/repos/dhirendrabhatta29-lab/Aether_Launcher/releases/latest").openConnection()
                                     connection.setRequestProperty("Accept", "application/vnd.github+json")
+                                    connection.setRequestProperty("User-Agent", "Aether-Launcher")
                                     connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                                     connection.connectTimeout = 15000
                                     connection.readTimeout = 20000
                                     val release = JSONObject(connection.getInputStream().bufferedReader().use { it.readText() })
                                     val asset = release.getJSONArray("assets").let { assets ->
-                                        (0 until assets.length()).map { assets.getJSONObject(it) }
-                                            .firstOrNull { it.optString("name") == "app-release.apk" }
-                                    } ?: error("No app-release.apk asset in the latest release")
+                                        val assetObjects = (0 until assets.length()).map { assets.getJSONObject(it) }
+                                        val selectedName = pickReleaseApkAssetName(assetObjects.map { it.optString("name") })
+                                        assetObjects.firstOrNull { it.optString("name") == selectedName }
+                                    } ?: error("No release APK asset found in the latest release")
                                     asset.getString("browser_download_url") to release.optString("tag_name").removePrefix("v")
                                 }
                                 val current = BuildConfig.VERSION_NAME.split('.').mapNotNull { it.toIntOrNull() }
@@ -115,4 +117,13 @@ fun AppUpdateCard() {
             }
         }
     }
+}
+
+internal fun pickReleaseApkAssetName(assetNames: List<String>): String? {
+    val apks = assetNames.filter { it.endsWith(".apk", ignoreCase = true) }
+    if (apks.isEmpty()) return null
+    return apks.firstOrNull { it.equals("app-release.apk", ignoreCase = true) }
+        ?: apks.firstOrNull { it.contains("release", ignoreCase = true) }
+        ?: apks.firstOrNull { !it.contains("debug", ignoreCase = true) }
+        ?: apks.firstOrNull()
 }
