@@ -852,9 +852,25 @@ private fun UpcomingCountdownContent(context: Context) {
                         }, modifier = Modifier.size(30.dp)) {
                             Icon(Icons.Default.ChevronLeft, contentDescription = "Prev")
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${BikramSambatCalendar.MONTH_NAMES[viewMonth - 1]} $viewYear BS", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                            Text(String.format(Locale.US, "Selected: %s • %04d-%02d-%02d AD", pickedBs.toString(), adY, adM, adD), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                "${BikramSambatCalendar.MONTH_NAMES[viewMonth - 1]} $viewYear BS",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                String.format(Locale.US, "Selected: %s • %04d-%02d-%02d AD", pickedBs.toString(), adY, adM, adD),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         IconButton(onClick = {
                             if (viewMonth < 12) viewMonth++ else if (viewYear < 2099) { viewYear++; viewMonth = 1 }

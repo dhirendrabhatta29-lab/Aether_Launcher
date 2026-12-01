@@ -238,55 +238,24 @@ fun NeoMinimalAppDrawer(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .appDrawerTopSwipeToClose(
+                isImeVisible = isImeVisible,
+                guardRightRailBelowHeader = state.enableNiagaraAlphabetSlider,
+                onHideIme = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    isSearchFocused = false
+                },
+                onCloseDrawer = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onSearchQueryChange("")
+                    onNavigate(LauncherScreen.HOME)
+                }
+            )
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()
-            .pointerInput(isImeVisible, screenHeightPx, screenWidthPx, state.searchQuery, state.enableNiagaraAlphabetSlider) {
-                // Swipe down near top of keyboard -> hides keyboard & reveals All Apps;
-                // Swipe down from upper area above keyboard -> dismisses All Apps back to Home.
-                // Guard right-edge Niagara A-Z alphabet rail so scrubbing A->Z never triggers swipe-down-to-home!
-                val niagaraRailGuardPx = with(density) { 68.dp.toPx() }
-                awaitPointerEventScope {
-                    while (true) {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val startY = down.position.y
-                        val startX = down.position.x
-                        if (state.enableNiagaraAlphabetSlider && startX >= screenWidthPx - niagaraRailGuardPx) {
-                            continue
-                        }
-                        var totalDy = 0f
-                        var totalDx = 0f
-                        val pointerId = down.id
-                        var handled = false
-
-                        while (true) {
-                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                            val change = event.changes.find { it.id == pointerId } ?: break
-                            if (change.pressed) {
-                                totalDy = change.position.y - startY
-                                totalDx = change.position.x - startX
-                                if (!handled && totalDy > 95f && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.6f) {
-                                    handled = true
-                                    if (isImeVisible && startY > screenHeightPx * 0.42f) {
-                                        // Swiping down from top of keyboard -> hide keyboard & show All Apps
-                                        keyboardController?.hide()
-                                        focusManager.clearFocus()
-                                        isSearchFocused = false
-                                    } else if (startY <= screenHeightPx * 0.42f) {
-                                        // Swiping down from upper area above keyboard -> dismiss All Apps to Home
-                                        keyboardController?.hide()
-                                        focusManager.clearFocus()
-                                        onSearchQueryChange("")
-                                        onNavigate(LauncherScreen.HOME)
-                                    }
-                                }
-                            } else {
-                                break
-                            }
-                        }
-                    }
-                }
-            }
             .pointerInput(false) {
                 // Scribble is intentionally disabled in the All Apps menu
                 if (false && state.enableScribbleSearch && isSearching) {

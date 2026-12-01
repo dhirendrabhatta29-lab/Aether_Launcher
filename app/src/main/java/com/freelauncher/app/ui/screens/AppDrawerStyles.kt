@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -385,6 +386,21 @@ fun IosAppLibraryDrawer(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .appDrawerTopSwipeToClose(
+                isImeVisible = isImeVisible,
+                guardRightRailBelowHeader = false,
+                onHideIme = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                },
+                onCloseDrawer = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onSearchQueryChange("")
+                    isSearchExpanded = false
+                    onNavigate(LauncherScreen.HOME)
+                }
+            )
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()
@@ -1001,6 +1017,21 @@ fun PixelAppDrawer(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .appDrawerTopSwipeToClose(
+                isImeVisible = isImeVisible,
+                guardRightRailBelowHeader = state.enableNiagaraAlphabetSlider,
+                onHideIme = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                },
+                onCloseDrawer = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onSearchQueryChange("")
+                    isSearchExpanded = false
+                    onNavigate(LauncherScreen.HOME)
+                }
+            )
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()
@@ -1307,5 +1338,61 @@ private fun PixelGridAppTile(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
+    }
+}
+
+/**
+ * Allows closing any App Drawer style by pulling/swiping down from the top header
+ * (title, "Icons", and "Settings" controls) or upper region above the keyboard,
+ * while keeping the right-edge A-Z rail below the header unblocked.
+ */
+@Composable
+internal fun Modifier.appDrawerTopSwipeToClose(
+    isImeVisible: Boolean,
+    guardRightRailBelowHeader: Boolean,
+    onHideIme: () -> Unit,
+    onCloseDrawer: () -> Unit
+): Modifier {
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val headerSwipeZonePx = with(density) { 170.dp.toPx() }
+    val niagaraRailGuardPx = with(density) { 68.dp.toPx() }
+
+    return pointerInput(isImeVisible, guardRightRailBelowHeader, screenWidthPx, screenHeightPx) {
+        awaitPointerEventScope {
+            while (true) {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val startY = down.position.y
+                val startX = down.position.x
+                val inTopHeader = startY <= headerSwipeZonePx
+                if (!inTopHeader && guardRightRailBelowHeader && startX >= screenWidthPx - niagaraRailGuardPx) {
+                    continue
+                }
+                val pointerId = down.id
+                var handled = false
+
+                while (true) {
+                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                    val change = event.changes.find { it.id == pointerId } ?: break
+                    if (change.pressed) {
+                        val totalDy = change.position.y - startY
+                        val totalDx = change.position.x - startX
+                        val thresholdPx = if (inTopHeader) 64f else 95f
+                        if (!handled && totalDy > thresholdPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.4f) {
+                            handled = true
+                            if (inTopHeader || startY <= screenHeightPx * 0.42f) {
+                                onCloseDrawer()
+                            } else if (isImeVisible) {
+                                onHideIme()
+                            }
+                        }
+                    } else {
+                        break
+                    }
+                }
+            }
+        }
     }
 }

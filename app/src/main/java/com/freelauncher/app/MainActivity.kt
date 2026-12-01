@@ -470,12 +470,12 @@ class MainActivity : FragmentActivity() {
             }
             val inContinuousCanvas = state.enableSamsungPagerCanvas && state.currentScreen in horizontalRingScreens
 
-            val isOverlayBlurred = isHomeMenuBlurActive ||
-                state.showSettingsSheet ||
+            val isSheetOverlayBlurred = state.showSettingsSheet ||
                 state.showOnboardingGuide ||
                 state.showBackupSheet ||
                 state.showScribbleTunerSheet ||
                 state.showPageManagerSheet
+            val isOverlayBlurred = isHomeMenuBlurActive || isSheetOverlayBlurred
             val pagerAwayFactor = if (inContinuousCanvas) (1f - pagerHomeProximity).coerceIn(0f, 1f) else 0f
             val shouldBlurBackground = isOverlayBlurred ||
                 (state.frostedSectionBackgrounds && (
@@ -490,7 +490,7 @@ class MainActivity : FragmentActivity() {
                 else -> 0
             }
             val overlayContentBlurDp by androidx.compose.animation.core.animateDpAsState(
-                targetValue = if (isOverlayBlurred) 24.dp else 0.dp,
+                targetValue = if (isSheetOverlayBlurred) 24.dp else 0.dp,
                 animationSpec = tween(durationMillis = 220, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                 label = "overlay_content_blur"
             )
@@ -801,25 +801,74 @@ class MainActivity : FragmentActivity() {
                                     }
                                 },
                             transitionSpec = {
-                                val easingCurve = androidx.compose.animation.core.CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
-                                val animSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = state.animSlideDurationMs, easing = easingCurve)
-                                val floatSpec = tween<Float>(durationMillis = state.animFadeDurationMs, easing = easingCurve)
+                                val easingCurve = when (state.pageTransitionPreset) {
+                                    "metro_smooth" -> androidx.compose.animation.core.CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
+                                    "silky_quart" -> androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+                                    "linear_glide" -> androidx.compose.animation.core.LinearOutSlowInEasing
+                                    "minimal_fade" -> androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
+                                    else -> androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+                                }
+                                val offsetAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> =
+                                    if (state.animUseSpringPhysics) {
+                                        androidx.compose.animation.core.spring(
+                                            dampingRatio = state.animSpringDamping,
+                                            stiffness = state.animSpringStiffness
+                                        )
+                                    } else {
+                                        tween(durationMillis = state.animSlideDurationMs, easing = easingCurve)
+                                    }
+                                val floatAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
+                                    if (state.animUseSpringPhysics) {
+                                        androidx.compose.animation.core.spring(
+                                            dampingRatio = state.animSpringDamping,
+                                            stiffness = state.animSpringStiffness
+                                        )
+                                    } else {
+                                        tween(durationMillis = state.animSlideDurationMs, easing = easingCurve)
+                                    }
+                                val fadeInPart: EnterTransition = if (state.animFadeEnabled) {
+                                    fadeIn(tween(durationMillis = state.animFadeDurationMs, easing = easingCurve))
+                                } else EnterTransition.None
+                                val fadeOutPart: ExitTransition = if (state.animFadeEnabled) {
+                                    fadeOut(tween(durationMillis = state.animFadeDurationMs, easing = easingCurve))
+                                } else ExitTransition.None
+                                val zoomIn: EnterTransition = if (state.animScaleEnabled) {
+                                    scaleIn(floatAnimSpec, initialScale = state.animScaleFactor)
+                                } else EnterTransition.None
+                                val zoomOut: ExitTransition = if (state.animScaleEnabled) {
+                                    scaleOut(floatAnimSpec, targetScale = state.animScaleFactor)
+                                } else ExitTransition.None
+                                val slideFrac = state.animSlideDistanceFraction.coerceIn(0.15f, 1.0f)
+                                fun dist(full: Int): Int = (full * slideFrac).toInt()
+                                fun directionalVertical(enterFromBottom: Boolean): ContentTransform {
+                                    val slideIn = if (state.animSlideEnabled) {
+                                        slideInVertically(offsetAnimSpec) { if (enterFromBottom) dist(it) else -dist(it) }
+                                    } else EnterTransition.None
+                                    val slideOut = if (state.animSlideEnabled) {
+                                        slideOutVertically(offsetAnimSpec) { if (enterFromBottom) -dist(it) / 3 else dist(it) / 3 }
+                                    } else ExitTransition.None
+                                    return (slideIn + fadeInPart + zoomIn).togetherWith(slideOut + fadeOutPart + zoomOut)
+                                }
+
                                 if (targetState) {
-                                    (slideInVertically(animSpec) { (it * 0.35f).toInt() } + fadeIn(floatSpec))
-                                        .togetherWith(fadeOut(floatSpec))
+                                    directionalVertical(enterFromBottom = true)
                                 } else if (state.uniformSwipeToHomeAnim) {
                                     when (state.uniformHomeAnimStyle) {
-                                        "slide_up" -> (slideInVertically(animSpec) { it } + fadeIn(floatSpec))
-                                            .togetherWith(slideOutVertically(animSpec) { -it } + fadeOut(floatSpec))
-                                        "slide_down" -> (slideInVertically(animSpec) { -it } + fadeIn(floatSpec))
-                                            .togetherWith(slideOutVertically(animSpec) { it } + fadeOut(floatSpec))
-                                        "crossfade" -> fadeIn(floatSpec).togetherWith(fadeOut(floatSpec))
-                                        else -> (fadeIn(floatSpec) + scaleIn(floatSpec, initialScale = state.animScaleFactor.coerceAtMost(0.94f)))
-                                            .togetherWith(fadeOut(floatSpec) + scaleOut(floatSpec, targetScale = 1.05f))
+                                        "slide_up" -> (slideInVertically(offsetAnimSpec) { dist(it) } + fadeInPart + zoomIn)
+                                            .togetherWith(slideOutVertically(offsetAnimSpec) { -dist(it) } + fadeOutPart + zoomOut)
+                                        "slide_down" -> (slideInVertically(offsetAnimSpec) { -dist(it) } + fadeInPart + zoomIn)
+                                            .togetherWith(slideOutVertically(offsetAnimSpec) { dist(it) } + fadeOutPart + zoomOut)
+                                        "crossfade" -> fadeIn(tween(state.animFadeDurationMs, easing = easingCurve))
+                                            .togetherWith(fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)))
+                                        else -> (fadeIn(tween(state.animFadeDurationMs, easing = easingCurve)) +
+                                            scaleIn(floatAnimSpec, initialScale = state.animScaleFactor.coerceAtMost(0.94f)))
+                                            .togetherWith(
+                                                fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)) +
+                                                    scaleOut(floatAnimSpec, targetScale = 1.05f)
+                                            )
                                     }
                                 } else {
-                                    fadeIn(floatSpec)
-                                        .togetherWith(slideOutVertically(animSpec) { (it * 0.35f).toInt() } + fadeOut(floatSpec))
+                                    directionalVertical(enterFromBottom = false)
                                 }
                             },
                             label = "samsung_canvas_overlay_transition"
