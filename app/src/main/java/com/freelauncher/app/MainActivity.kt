@@ -1824,8 +1824,8 @@ class MainActivity : FragmentActivity() {
         // Backup & Restore Sheet
         if (state.showBackupSheet) {
             BackupRestoreSheet(
-                onExportBackupJson = { viewModel.exportBackupJson() },
-                onImportBackupJson = { json -> viewModel.importBackupJson(json) },
+                onExportBackupJson = { viewModel.exportBackupJsonAsync() },
+                onImportBackupJson = { json -> viewModel.importBackupJsonAsync(json) },
                 onDismiss = { viewModel.setBackupSheetVisible(false) }
             )
         }

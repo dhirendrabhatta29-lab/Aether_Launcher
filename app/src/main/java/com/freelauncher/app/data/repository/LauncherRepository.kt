@@ -3,10 +3,13 @@ package com.freelauncher.app.data.repository
 import android.content.Context
 import com.freelauncher.app.data.db.*
 import com.freelauncher.app.data.models.*
+import com.freelauncher.app.data.service.AetherBackupManager
+import com.freelauncher.app.data.service.BackupFeedEntry
 import com.freelauncher.app.data.service.CustomAppIconOverride
 import com.freelauncher.app.data.service.IconPackManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -609,6 +612,48 @@ class LauncherRepository(
         settingDao.setSetting(
             LauncherSettingEntity("folder_app_orders_json", serializeFolderOrders(orders))
         )
+    }
+
+    suspend fun getAllSettingsSnapshot(): Map<String, String> = withContext(Dispatchers.IO) {
+        settingDao.getAllSettingsOnce().associate { it.key to it.value }
+    }
+
+    suspend fun getAllFeedsSnapshot(): List<RssFeedEntity> = withContext(Dispatchers.IO) {
+        rssDao.getAllFeeds().first()
+    }
+
+    suspend fun applyBackupSettings(settings: Map<String, String>): Int = withContext(Dispatchers.IO) {
+        val entities = settings.entries
+            .filter { (key, _) -> key !in AetherBackupManager.EXCLUDED_SETTING_KEYS }
+            .map { (key, value) -> LauncherSettingEntity(key, value) }
+        if (entities.isNotEmpty()) {
+            settingDao.setSettings(entities)
+        }
+        entities.size
+    }
+
+    suspend fun restoreBackupFeeds(feeds: List<BackupFeedEntry>): Int = withContext(Dispatchers.IO) {
+        if (feeds.isEmpty()) return@withContext 0
+        val existingUrls = rssDao.getAllFeeds().first().map { it.url.trim().lowercase(Locale.ROOT) }.toMutableSet()
+        var added = 0
+        for (feed in feeds) {
+            val cleanUrl = feed.url.trim()
+            if (cleanUrl.isBlank()) continue
+            val norm = cleanUrl.lowercase(Locale.ROOT)
+            if (norm !in existingUrls) {
+                rssDao.insertFeed(
+                    RssFeedEntity(
+                        title = feed.title.ifBlank { cleanUrl },
+                        url = cleanUrl,
+                        category = feed.category.ifBlank { "News" },
+                        isEnabled = feed.isEnabled
+                    )
+                )
+                existingUrls.add(norm)
+                added++
+            }
+        }
+        added
     }
 
     companion object {

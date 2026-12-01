@@ -1400,37 +1400,79 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showBackupSheet = visible) }
     }
 
-    fun exportBackupJson(): String {
+    suspend fun exportBackupJsonAsync(): String {
         val state = _uiState.value
-        val json = org.json.JSONObject().apply {
-            put("wallpaper_id", state.wallpaperId)
-            put("theme_mode", state.themeMode.name)
-            put("font_family", state.fontFamily.name)
-            put("clock_style", state.clockStyle.name)
-            put("show_monograms", state.showMonograms)
-            put("six_apps_scale", state.sixAppsScale)
-            put("pinned_app_ids", org.json.JSONArray(state.pinnedApps.map { it.id }))
+        val settingsSnapshot = repository.getAllSettingsSnapshot()
+        val feedsSnapshot = repository.getAllFeedsSnapshot().map {
+            com.freelauncher.app.data.service.BackupFeedEntry(
+                title = it.title,
+                url = it.url,
+                category = it.category,
+                isEnabled = it.isEnabled
+            )
         }
-        return json.toString(2)
+        return com.freelauncher.app.data.service.AetherBackupManager.serializeBackup(
+            appVersion = com.freelauncher.app.BuildConfig.VERSION_NAME,
+            settings = settingsSnapshot,
+            pinnedAppIds = state.pinnedApps.map { it.id },
+            feeds = feedsSnapshot,
+            wallpaperId = state.wallpaperId,
+            themeModeName = state.themeMode.name,
+            fontFamilyName = state.fontFamily.name,
+            clockStyleName = state.clockStyle.name,
+            showMonograms = state.showMonograms,
+            sixAppsScale = state.sixAppsScale
+        )
     }
 
-    fun importBackupJson(jsonStr: String): Boolean {
-        return try {
-            val json = org.json.JSONObject(jsonStr)
-            if (json.has("wallpaper_id")) setWallpaper(json.getString("wallpaper_id"))
-            if (json.has("font_family")) setFontFamily(LauncherFont.valueOf(json.getString("font_family")))
-            if (json.has("clock_style")) setClockStyle(ClockStyle.valueOf(json.getString("clock_style")))
-            if (json.has("show_monograms")) setShowMonograms(json.getBoolean("show_monograms"))
-            if (json.has("six_apps_scale")) setSixAppsScale(json.getDouble("six_apps_scale").toFloat())
-            if (json.has("pinned_app_ids")) {
-                val arr = json.getJSONArray("pinned_app_ids")
-                val ids = (0 until arr.length()).map { arr.getString(it) }
-                updatePinnedApps(ids)
+    suspend fun importBackupJsonAsync(jsonStr: String): com.freelauncher.app.data.service.BackupRestoreResult {
+        val payload = com.freelauncher.app.data.service.AetherBackupManager.parseBackup(jsonStr)
+            ?: return com.freelauncher.app.data.service.BackupRestoreResult(
+                success = false,
+                message = "Invalid or unrecognized Aether backup JSON."
+            )
+
+        val restoredSettingsCount = if (payload.settings.isNotEmpty()) {
+            repository.applyBackupSettings(payload.settings)
+        } else {
+            // Legacy v1 compatibility fallback
+            payload.legacyWallpaperId?.let { setWallpaper(it) }
+            payload.legacyThemeMode?.let { name ->
+                com.freelauncher.app.ui.theme.LauncherThemeMode.entries.find {
+                    it.name.equals(name, ignoreCase = true) || it.id.equals(name, ignoreCase = true)
+                }?.let { setThemeMode(it) }
             }
-            true
-        } catch (_: Exception) {
-            false
+            payload.legacyFontFamily?.let { name ->
+                com.freelauncher.app.ui.theme.LauncherFont.entries.find {
+                    it.name.equals(name, ignoreCase = true) || it.id.equals(name, ignoreCase = true)
+                }?.let { setFontFamily(it) }
+            }
+            payload.legacyClockStyle?.let { name ->
+                ClockStyle.entries.find {
+                    it.name.equals(name, ignoreCase = true) || it.id.equals(name, ignoreCase = true)
+                }?.let { setClockStyle(it) }
+            }
+            payload.legacyShowMonograms?.let { setShowMonograms(it) }
+            payload.legacySixAppsScale?.let { setSixAppsScale(it) }
+            1
         }
+
+        val installedIds = _uiState.value.installedApps.map { it.id }.toSet()
+        val validPinned = payload.pinnedAppIds.filter { installedIds.isEmpty() || it in installedIds }
+        if (validPinned.isNotEmpty()) {
+            updatePinnedApps(validPinned)
+        }
+
+        val restoredFeedsCount = repository.restoreBackupFeeds(payload.feeds)
+        refreshApps(forceRefresh = false)
+
+        return com.freelauncher.app.data.service.BackupRestoreResult(
+            success = true,
+            message = "Restored $restoredSettingsCount settings, ${validPinned.size} pinned apps, and $restoredFeedsCount feeds.",
+            restoredSettingsCount = restoredSettingsCount,
+            restoredPinnedCount = validPinned.size,
+            restoredFeedsCount = restoredFeedsCount
+        )
     }
 
     fun openWebUrl(context: Context, url: String) {

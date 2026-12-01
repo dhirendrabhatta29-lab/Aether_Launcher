@@ -84,11 +84,17 @@ interface SettingDao {
     @Query("SELECT * FROM launcher_settings")
     fun getAllSettings(): Flow<List<LauncherSettingEntity>>
 
+    @Query("SELECT * FROM launcher_settings")
+    suspend fun getAllSettingsOnce(): List<LauncherSettingEntity>
+
     @Query("SELECT value FROM launcher_settings WHERE `key` = :key LIMIT 1")
     suspend fun getSettingValue(key: String): String?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun setSetting(setting: LauncherSettingEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setSettings(settings: List<LauncherSettingEntity>)
 }
 
 @Dao

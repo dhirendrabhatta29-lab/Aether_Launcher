@@ -3,28 +3,31 @@ package com.freelauncher.app.ui.components
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.freelauncher.app.data.service.BackupRestoreResult
 import com.freelauncher.app.ui.util.LauncherHaptics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.text.SimpleDateFormat
@@ -34,30 +37,50 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackupRestoreSheet(
-    onExportBackupJson: () -> String,
-    onImportBackupJson: (String) -> Boolean,
+    onExportBackupJson: suspend () -> String,
+    onImportBackupJson: suspend (String) -> BackupRestoreResult,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isSuccess by remember { mutableStateOf(true) }
+    var isBusy by remember { mutableStateOf(false) }
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        uri?.let {
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            isBusy = true
             try {
-                context.contentResolver.openOutputStream(it)?.use { outputStream ->
-                    OutputStreamWriter(outputStream).use { writer ->
-                        writer.write(onExportBackupJson())
+                val payload = onExportBackupJson()
+                val writtenBytes = withContext(Dispatchers.IO) {
+                    val stream = try {
+                        context.contentResolver.openOutputStream(uri, "wt")
+                    } catch (_: Exception) {
+                        null
+                    } ?: context.contentResolver.openOutputStream(uri)
+                        ?: error("Device storage denied write access")
+
+                    stream.use { outputStream ->
+                        OutputStreamWriter(outputStream, Charsets.UTF_8).use { writer ->
+                            writer.write(payload)
+                            writer.flush()
+                        }
                     }
+                    payload.toByteArray(Charsets.UTF_8).size
                 }
-                statusMessage = "Backup saved successfully!"
+                statusMessage = "Full backup saved (${writtenBytes / 1024} KB)."
                 isSuccess = true
                 Toast.makeText(context, "Backup saved to device", Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                statusMessage = "Failed to save backup."
+            } catch (e: Exception) {
+                statusMessage = "Save failed: ${e.localizedMessage ?: "Permission or storage error"}"
                 isSuccess = false
+            } finally {
+                isBusy = false
             }
         }
     }
@@ -65,28 +88,31 @@ fun BackupRestoreSheet(
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        uri?.let {
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            isBusy = true
             try {
-                val jsonText = context.contentResolver.openInputStream(it)?.use { inputStream ->
-                    InputStreamReader(inputStream).readText()
-                }
-                if (jsonText != null) {
-                    val success = onImportBackupJson(jsonText)
-                    if (success) {
-                        statusMessage = "Backup restored successfully!"
-                        isSuccess = true
-                        Toast.makeText(context, "Launcher restored!", Toast.LENGTH_SHORT).show()
-                    } else {
-                        statusMessage = "Invalid backup format."
-                        isSuccess = false
+                val jsonText = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                        InputStreamReader(inputStream, Charsets.UTF_8).readText()
                     }
-                } else {
-                    statusMessage = "Failed to read backup file."
-                    isSuccess = false
                 }
-            } catch (_: Exception) {
-                statusMessage = "Failed to read backup file."
+                if (jsonText.isNullOrBlank()) {
+                    statusMessage = "Selected file is empty or unreadable."
+                    isSuccess = false
+                } else {
+                    val result = onImportBackupJson(jsonText)
+                    statusMessage = result.message
+                    isSuccess = result.success
+                    if (result.success) {
+                        Toast.makeText(context, "Launcher restored!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                statusMessage = "Restore failed: ${e.localizedMessage ?: "Could not read file"}"
                 isSuccess = false
+            } finally {
+                isBusy = false
             }
         }
     }
@@ -94,7 +120,7 @@ fun BackupRestoreSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
@@ -112,12 +138,11 @@ fun BackupRestoreSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -129,8 +154,8 @@ fun BackupRestoreSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -141,10 +166,17 @@ fun BackupRestoreSheet(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Text(
-                        text = "Backup & Restore",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
+                    Column {
+                        Text(
+                            text = "Backup & Restore",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = "All themes, FreeGrid, widgets, packs, feeds & settings",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                 }
 
                 IconButton(
@@ -159,20 +191,32 @@ fun BackupRestoreSheet(
                 }
             }
 
-            Text(
-                text = "Export your launcher settings, 6 Apps layout, and themes to JSON or restore from a previous backup",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-                textAlign = TextAlign.Center
-            )
-
-            if (statusMessage != null) {
-                Text(
-                    text = statusMessage!!,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center
-                )
+            AnimatedVisibility(visible = statusMessage != null || isBusy) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSuccess) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (isBusy) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        }
+                        Text(
+                            text = if (isBusy) "Processing backup…" else (statusMessage ?: ""),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isSuccess) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                            textAlign = TextAlign.Start
+                        )
+                    }
+                }
             }
 
             // Section 1: Export Backup
@@ -196,31 +240,56 @@ fun BackupRestoreSheet(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Export Launcher Backup",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            text = "Export Complete Backup",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                         )
                     }
 
-                    Button(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                            val defaultFileName = "freelauncher-backup-${dateFormat.format(Date())}.json"
-                            createDocumentLauncher.launch(defaultFileName)
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(42.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Save,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Save Backup to Device",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                        )
+                        Button(
+                            enabled = !isBusy,
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                                createDocumentLauncher.launch("aether-backup-${dateFormat.format(Date())}.json")
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(42.dp)
+                        ) {
+                            Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Save File", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                        }
+
+                        OutlinedButton(
+                            enabled = !isBusy,
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                scope.launch {
+                                    isBusy = true
+                                    try {
+                                        val json = onExportBackupJson()
+                                        clipboard.setText(AnnotatedString(json))
+                                        statusMessage = "Copied backup JSON to clipboard."
+                                        isSuccess = true
+                                    } catch (e: Exception) {
+                                        statusMessage = "Copy failed: ${e.localizedMessage ?: "error"}"
+                                        isSuccess = false
+                                    } finally {
+                                        isBusy = false
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(42.dp)
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Copy JSON", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
@@ -246,29 +315,62 @@ fun BackupRestoreSheet(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Restore Launcher Backup",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            text = "Restore Backup",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            openDocumentLauncher.launch(arrayOf("application/json", "*/*"))
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(42.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Pick Backup File",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                        )
+                        Button(
+                            enabled = !isBusy,
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                openDocumentLauncher.launch(
+                                    arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(42.dp)
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Pick File", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                        }
+
+                        OutlinedButton(
+                            enabled = !isBusy,
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                val pasted = clipboard.getText()?.text
+                                if (pasted.isNullOrBlank()) {
+                                    statusMessage = "Clipboard is empty — copy a backup JSON first."
+                                    isSuccess = false
+                                } else {
+                                    scope.launch {
+                                        isBusy = true
+                                        try {
+                                            val result = onImportBackupJson(pasted)
+                                            statusMessage = result.message
+                                            isSuccess = result.success
+                                            if (result.success) {
+                                                Toast.makeText(context, "Launcher restored!", Toast.LENGTH_SHORT).show()
+                                            }
+                                        } finally {
+                                            isBusy = false
+                                        }
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(42.dp)
+                        ) {
+                            Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Paste JSON", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
