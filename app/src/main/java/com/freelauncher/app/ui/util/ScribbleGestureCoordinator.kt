@@ -25,7 +25,10 @@ enum class ScribbleBrushType(val id: String, val displayName: String, val descri
     WATERCOLOR_GLOW("watercolor_glow", "Neon / Liquid Ink", "Luminous multi-layered core with soft outer bloom"),
     LASER_SABER("laser_saber", "Plasma Laser", "Electric plasma core with pulsing energy aura"),
     RAINBOW_PRISM("rainbow_prism", "Chromatic Prism", "Iridescent spectrum gradient flowing along ink"),
-    STARDUST_TRAIL("stardust_trail", "Stardust Ribbon", "Luminous trail shedding twinkling micro-sparkles");
+    STARDUST_TRAIL("stardust_trail", "Stardust Ribbon", "Luminous trail shedding twinkling micro-sparkles"),
+    CALLIGRAPHY_RIBBON("calligraphy_ribbon", "Silk Calligraphy", "High-contrast flat ribbon nib with angled bevel"),
+    CHALK_PASTEL("chalk_pastel", "Soft Chalk", "Textured grain stipple with warm matte edge"),
+    ELECTRIC_FILAMENT("electric_filament", "Arc Filament", "Crackling dual-core neon arc with energy nodes");
 
     companion object {
         fun fromId(id: String): ScribbleBrushType {
@@ -40,7 +43,10 @@ enum class ScribbleAnimationStyle(val id: String, val displayName: String, val d
     ELECTRIC_PULSE("electric_pulse", "Energy Pulse", "Luminous wave traveling through the stroke while decoding"),
     INK_BLOOM("ink_bloom", "Liquid Ink Bloom", "Soft organic ink-drop mist as strokes fade out"),
     SMOOTH_FADE("smooth_fade", "Silky Fade", "Clean minimalist opacity dissolve"),
-    MINIMAL_SNAP("minimal_snap", "Instant Crisp", "Zero-delay snap disappear for minimal focus");
+    MINIMAL_SNAP("minimal_snap", "Instant Crisp", "Zero-delay snap disappear for minimal focus"),
+    AURORA_RIBBON("aurora_ribbon", "Aurora Sweep", "Sweeping prismatic sheen gliding across ink"),
+    STARBURST_POP("starburst_pop", "Starburst Pop", "Crisp radial starburst particles on stroke finish"),
+    WAVE_ECHO("wave_echo", "Wave Echo", "Concentric harmonic echo rings pulsing outward");
 
     companion object {
         fun fromId(id: String): ScribbleAnimationStyle {

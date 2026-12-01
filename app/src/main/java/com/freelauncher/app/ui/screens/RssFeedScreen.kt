@@ -264,6 +264,9 @@ fun RssFeedScreen(
                             rowArticles.forEach { article ->
                                 RssArticleItem(
                                     article = article,
+                                    compactMode = state.rssCompactMode,
+                                    showThumbnails = state.rssShowThumbnails,
+                                    fontScale = state.rssFontScale,
                                     onClick = {
                                         if (article.link.isNotBlank()) {
                                             activeReaderArticle = article
@@ -281,6 +284,9 @@ fun RssFeedScreen(
                     items(uniqueArticles, key = { it.link.ifBlank { "${it.id}#${it.title}" } }) { article ->
                         RssArticleItem(
                             article = article,
+                            compactMode = state.rssCompactMode,
+                            showThumbnails = state.rssShowThumbnails,
+                            fontScale = state.rssFontScale,
                             onClick = {
                                 if (article.link.isNotBlank()) {
                                     activeReaderArticle = article
@@ -329,6 +335,9 @@ fun RssFeedScreen(
 @Composable
 fun RssArticleItem(
     article: RssArticleEntity,
+    compactMode: Boolean = false,
+    showThumbnails: Boolean = true,
+    fontScale: Float = 1.0f,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -341,10 +350,10 @@ fun RssArticleItem(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp)
+            .padding(vertical = if (compactMode) 5.dp else 8.dp)
             .testTag("article_item_${article.id}")
     ) {
-        if (article.imageUrl.isNotBlank()) {
+        if (showThumbnails && !compactMode && article.imageUrl.isNotBlank()) {
             coil.compose.AsyncImage(
                 model = article.imageUrl,
                 contentDescription = article.title,
@@ -361,9 +370,9 @@ fun RssArticleItem(
         Text(
             text = article.title,
             style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.Normal,
-                fontSize = 17.sp,
-                lineHeight = 23.sp
+                fontWeight = if (compactMode) FontWeight.Medium else FontWeight.Normal,
+                fontSize = (if (compactMode) 15.sp else 17.sp) * fontScale,
+                lineHeight = (if (compactMode) 20.sp else 23.sp) * fontScale
             ),
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -393,12 +402,13 @@ fun RssArticleItem(
         }
 
         // Optional short clean description
-        if (article.description.isNotBlank()) {
+        if (!compactMode && article.description.isNotBlank()) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = article.description,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    lineHeight = 18.sp
+                    fontSize = 12.sp * fontScale,
+                    lineHeight = 18.sp * fontScale
                 ),
                 color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f),
                 maxLines = 2,

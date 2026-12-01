@@ -262,6 +262,13 @@ fun SettingsSheet(
     aiIconStatus: String? = null,
     onRunGeminiIconAssistant: () -> Unit = {},
     onClearAiIcons: () -> Unit = {},
+    rssCompactMode: Boolean = false,
+    onRssCompactModeToggled: (Boolean) -> Unit = {},
+    rssShowThumbnails: Boolean = true,
+    onRssShowThumbnailsToggled: (Boolean) -> Unit = {},
+    rssFontScale: Float = 1.0f,
+    onRssFontScaleChanged: (Float) -> Unit = {},
+    onManualRefreshRss: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -360,7 +367,7 @@ fun SettingsSheet(
                         scaleY = s
                         alpha = 0.55f + (0.45f * subBackProgress)
                     },
-                color = MaterialTheme.colorScheme.background,
+                color = Color(0xB4090C11),
                 contentColor = MaterialTheme.colorScheme.onBackground
             ) {
                 Column(
@@ -431,7 +438,7 @@ fun SettingsSheet(
                         clip = true
                     }
                 },
-            color = MaterialTheme.colorScheme.background,
+            color = Color(0xB4090C11),
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             LazyColumn(
@@ -1679,7 +1686,7 @@ fun SettingsSheet(
                                         valueRange = 0.6f..1.6f
                                     )
 
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         FilterChip(
                                             selected = kotlin.math.abs(unlockRippleSensorY - 0.83f) < 0.015f,
                                             onClick = {
@@ -1687,7 +1694,8 @@ fun SettingsSheet(
                                                 onUnlockRippleSensorYChanged(0.83f)
                                                 animReplayKey++
                                             },
-                                            label = { Text("S23 Calibration (83%)") }
+                                            label = { Text("S23 (83%)", maxLines = 1, softWrap = false) },
+                                            modifier = Modifier.height(40.dp)
                                         )
                                         OutlinedButton(
                                             onClick = {
@@ -1695,9 +1703,11 @@ fun SettingsSheet(
                                                 animReplayKey++
                                                 onTestUnlockRipple()
                                             },
-                                            modifier = Modifier.weight(1f)
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(1f).height(40.dp)
                                         ) {
-                                            Text("Test Fullscreen Ripple")
+                                            Text("Test Ripple", maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -2688,16 +2698,28 @@ fun SettingsSheet(
                                         steps = 11,
                                         colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary)
                                     )
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         listOf(0.8f, 0.9f, 1.0f, 1.2f, 1.4f).forEach { preset ->
                                             val isSelected = (sixAppsScale * 100).toInt() == (preset * 100).toInt()
-                                            FilterChip(
-                                                selected = isSelected,
-                                                onClick = { onSixAppsScaleChanged(preset) },
-                                                label = { Text("${(preset * 100).toInt()}%") },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            )
+                                            Surface(
+                                                onClick = {
+                                                    LauncherHaptics.playTick(context)
+                                                    onSixAppsScaleChanged(preset)
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f).height(34.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = "${(preset * 100).toInt()}%",
+                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -3195,13 +3217,113 @@ fun SettingsSheet(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Time Away Screen", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text(if (showTimeAway) "Swipe right on home to view phone-free statistics" else "Time Away screen disabled", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text(if (showTimeAway) "Digital wellbeing & screen-free metrics page active" else "Time Away screen hidden from swipe ring", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(
                                             checked = showTimeAway,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
                                                 onTimeAwayToggled(it)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (showNewsFeed) {
+                                MetroSectionHeader(title = "READER DISPLAY & SYNC")
+                                MaterialYouCard {
+                                    Column {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    LauncherHaptics.playClick(context)
+                                                    onRssCompactModeToggled(!rssCompactMode)
+                                                }
+                                                .padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Compact Headlines", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                Text("Minimalist text-only headline list without snippet cards", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            Switch(
+                                                checked = rssCompactMode,
+                                                onCheckedChange = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onRssCompactModeToggled(it)
+                                                }
+                                            )
+                                        }
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    LauncherHaptics.playClick(context)
+                                                    onRssShowThumbnailsToggled(!rssShowThumbnails)
+                                                }
+                                                .padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Article Cover Thumbnails", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                Text("Show lead images inside the full news feed view", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            Switch(
+                                                checked = rssShowThumbnails,
+                                                onCheckedChange = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onRssShowThumbnailsToggled(it)
+                                                }
+                                            )
+                                        }
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Reader Text Size", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                Text("${(rssFontScale * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(0.88f to "Compact", 1.0f to "Standard", 1.18f to "Large").forEach { (scale, label) ->
+                                                    val selected = kotlin.math.abs(rssFontScale - scale) < 0.04f
+                                                    FilterChip(
+                                                        selected = selected,
+                                                        onClick = {
+                                                            LauncherHaptics.playTick(context)
+                                                            onRssFontScaleChanged(scale)
+                                                        },
+                                                        label = { Text(label, maxLines = 1, softWrap = false) },
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                        MetroActionRowItem(
+                                            icon = Icons.Outlined.Refresh,
+                                            title = "Refresh All Feeds Now",
+                                            subtitle = "Sync subscribed RSS sources immediately",
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onManualRefreshRss()
+                                                android.widget.Toast.makeText(context, "Refreshing RSS news feeds…", android.widget.Toast.LENGTH_SHORT).show()
                                             }
                                         )
                                     }

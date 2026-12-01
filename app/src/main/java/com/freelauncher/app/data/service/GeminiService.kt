@@ -169,10 +169,8 @@ object GeminiService {
         }
         val dayName = calendar.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, java.util.Locale.ENGLISH) ?: "today"
         val themes = listOf(
-            "a rare evocative English word with its brief definition",
-            "an authentic literary quote from a renowned writer (e.g. Murakami, Borges, Woolf, Devkota, Rumi, Tagore, Marcus Aurelius)",
-            "a tranquil poetic nature observation fitting $timeOfDay",
-            "a brief philosophical reflection on stillness and focus"
+            "a real, rare or evocative English/classical dictionary word with its accurate concise definition formatted as 'Word — brief meaning'",
+            "an authentic, verified quote from a renowned classical or modern writer, poet, or philosopher formatted cleanly as '“Exact Quote” — Author Name'"
         )
         val themeIdx = ((calendar.get(Calendar.MINUTE) + hour + calendar.get(Calendar.DAY_OF_YEAR)) and 0x7FFFFFFF) % themes.size
         val avoidClause = if (previousGreeting.isNotBlank()) {
@@ -180,7 +178,7 @@ object GeminiService {
         } else {
             ""
         }
-        val prompt = "Give ONE fresh, inspiring literary greeting (max 18 words) for $dayName $timeOfDay: ${themes[themeIdx]}.$avoidClause Output ONLY the single line, no markdown."
+        val prompt = "Give ONE real literary greeting (max 20 words): ${themes[themeIdx]}. IMPORTANT: NEVER invent your own quotes, proverbs, fake attributions, or original AI poems—ONLY return a well-documented existing quote by a real writer or a genuine dictionary word & meaning.$avoidClause Output ONLY the single line, no markdown."
         val raw = callGeminiText(apiKey, prompt)?.trim()?.trim('"')
         if (raw.isNullOrBlank() || raw.startsWith("AI Error:")) null else raw
     }

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -496,7 +497,16 @@ fun HomeScreen(
                             .offset(y = elCfg.clockOffsetYDp.dp)
                             .graphicsLayer { alpha = if (elCfg.showClock) elCfg.clockOpacity else 0.3f }
                             .onGloballyPositioned { coords ->
-                                clockAnchorBounds = coords.boundsInRoot()
+                                val next = coords.boundsInRoot()
+                                val prev = clockAnchorBounds
+                                if (prev == null ||
+                                    abs(next.left - prev.left) > 2f ||
+                                    abs(next.top - prev.top) > 2f ||
+                                    abs(next.width - prev.width) > 2f ||
+                                    abs(next.height - prev.height) > 2f
+                                ) {
+                                    clockAnchorBounds = next
+                                }
                             }
                             .scale(clockAnimScale * elCfg.clockScale)
                             .clip(RoundedCornerShape(28.dp))
@@ -877,9 +887,9 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(offsetX, offsetY) }
-                                .onGloballyPositioned { coords ->
-                                    elemW = coords.size.width
-                                    elemH = coords.size.height
+                                .onSizeChanged { sz ->
+                                    if (elemW != sz.width) elemW = sz.width
+                                    if (elemH != sz.height) elemH = sz.height
                                 }
                                 .then(
                                     if (isEditMode) {

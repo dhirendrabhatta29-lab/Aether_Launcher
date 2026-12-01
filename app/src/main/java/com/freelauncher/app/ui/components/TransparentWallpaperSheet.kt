@@ -3,6 +3,7 @@ package com.freelauncher.app.ui.components
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,11 +23,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import com.freelauncher.app.ui.util.LauncherHaptics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.freelauncher.app.ui.theme.LauncherWallpaper
 import com.freelauncher.app.ui.theme.WallpaperCategory
+import com.freelauncher.app.ui.util.LauncherHaptics
 import java.io.File
 
 @Composable
@@ -60,8 +62,8 @@ fun TransparentWallpaperSheet(
     var previewDim by remember { mutableFloatStateOf(wallpaperDim) }
     var previewTintColorLong by remember { mutableLongStateOf(wallpaperTintColorLong) }
     var previewTintAlpha by remember { mutableFloatStateOf(wallpaperTintAlpha) }
+    var selectedCategory by remember { mutableStateOf<WallpaperCategory?>(null) }
 
-    // Image Picker from Phone Gallery
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -72,7 +74,12 @@ fun TransparentWallpaperSheet(
         }
     }
 
-    val filteredWallpapers = LauncherWallpaper.ALL_WALLPAPERS
+    // Filter out system_wallpaper here because it has a dedicated hero control card above
+    val presetWallpapers = remember(selectedCategory) {
+        LauncherWallpaper.ALL_WALLPAPERS
+            .filter { it.id != "system_wallpaper" }
+            .filter { selectedCategory == null || it.category == selectedCategory }
+    }
 
     val isCustomActive = previewWallpaperId == "custom_gallery" && !customWallpaperUri.isNullOrBlank()
     val activePreviewWallpaper = remember(previewWallpaperId, userWallpapers) {
@@ -91,20 +98,15 @@ fun TransparentWallpaperSheet(
             decorFitsSystemWindows = false
         )
     ) {
-        // Fullscreen Translucent / Frosted Glass Overlay Canvas
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .testTag("transparent_wallpaper_overlay")
         ) {
-            // Live Wallpaper preview behind the transparent UI
+            // Live backdrop preview
             if (previewWallpaperId == "system_wallpaper") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Transparent)
-                )
+                Box(modifier = Modifier.fillMaxSize().background(Color.Transparent))
             } else if (isCustomActive) {
                 AsyncImage(
                     model = File(customWallpaperUri),
@@ -120,21 +122,11 @@ fun TransparentWallpaperSheet(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(activePreviewWallpaper.brush)
-                )
+                Box(modifier = Modifier.fillMaxSize().background(activePreviewWallpaper.brush))
             }
 
-            // Live background dim scrim
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = previewDim))
-            )
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = previewDim)))
 
-            // Live Tint overlay (applicable over System Wallpaper & all wallpapers)
             if (previewTintColorLong != 0L && previewTintAlpha > 0.01f) {
                 Box(
                     modifier = Modifier
@@ -143,44 +135,45 @@ fun TransparentWallpaperSheet(
                 )
             }
 
-            // Transparent Frosted UI Window Container
+            // Neutral smoked frosted bottom sheet container
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.92f)
+                    .fillMaxHeight(0.90f)
                     .align(Alignment.BottomCenter)
-                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                    .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                     .border(
                         1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                        RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                        Color.White.copy(alpha = 0.14f),
+                        RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
                     )
                     .testTag("transparent_wallpaper_surface"),
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                tonalElevation = 8.dp
+                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                color = Color(0xCC0D1016),
+                contentColor = Color(0xFFF3F6FC),
+                tonalElevation = 6.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 16.dp)
+                        .padding(horizontal = 18.dp)
+                        .padding(top = 12.dp)
                         .navigationBarsPadding()
-                        .padding(bottom = 28.dp)
+                        .padding(bottom = 18.dp)
                 ) {
-                    // Top drag pill
+                    // Drag handle
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
-                            .width(44.dp)
-                            .height(5.dp)
+                            .width(40.dp)
+                            .height(4.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                            .background(Color.White.copy(alpha = 0.28f))
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    // Transparent UI Header
+                    // Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -188,102 +181,103 @@ fun TransparentWallpaperSheet(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Wallpaper,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(24.dp)
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                             Column {
                                 Text(
-                                    text = "Wallpaper Atmosphere",
+                                    text = "Wallpaper & Atmosphere",
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = (-0.5).sp,
-                                        fontSize = 20.sp
+                                        fontSize = 19.sp
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = Color(0xFFF8FAFC),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Custom Photos & Atmospheric Themes",
+                                    text = "System wallpaper, gallery photos & ambient studios",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.secondary
+                                    color = Color(0xFF9EB0C7),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
                         IconButton(
                             onClick = {
+                                LauncherHaptics.playTick(context)
                                 onSelectWallpaper(previewWallpaperId)
                                 onWallpaperDimChange(previewDim)
+                                onWallpaperTintChange(previewTintColorLong, previewTintAlpha)
                                 onDismiss()
                             },
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .testTag("close_wallpaper_picker")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color(0xFFE2E8F0))
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    // Live Wallpaper Grid & Custom Options
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("wallpaper_grid_column"),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = 16.dp)
+                        contentPadding = PaddingValues(bottom = 18.dp)
                     ) {
-                        // Section 0: Direct System Phone Wallpaper Card
+                        // Hero Card: Use System Phone Wallpaper
                         item(key = "system_wallpaper_card") {
                             val isSysSelected = previewWallpaperId == "system_wallpaper"
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .border(
-                                        width = if (isSysSelected) 2.dp else 1.dp,
-                                        color = if (isSysSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
-                                    .clickable {
-                                        previewWallpaperId = "system_wallpaper"
-                                        onSelectWallpaper("system_wallpaper")
-                                    }
                                     .testTag("use_system_wallpaper_button"),
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (isSysSelected)
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                else
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    previewWallpaperId = "system_wallpaper"
+                                    onSelectWallpaper("system_wallpaper")
+                                },
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (isSysSelected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                } else {
+                                    Color(0x99171C26)
+                                },
+                                border = BorderStroke(
+                                    width = if (isSysSelected) 1.5.dp else 1.dp,
+                                    color = if (isSysSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f)
+                                )
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(16.dp),
+                                    modifier = Modifier.padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -292,497 +286,145 @@ fun TransparentWallpaperSheet(
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = "Use System Phone Wallpaper",
-                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (isSysSelected) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = MaterialTheme.colorScheme.primary
-                                                ) {
-                                                    Text(
-                                                        text = "ACTIVE",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 9.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        ),
-                                                        color = MaterialTheme.colorScheme.onPrimary,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Text(
-                                            text = "Mirrors your live or static device system wallpaper with full color tinting & dim support",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Section 1: Create Your Own Atmosphere
-                        item(key = "theme_creator_card") {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable {
-                                        onOpenCreator()
-                                    },
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Column {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "Atmosphere Creator",
-                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
-                                        Text(
-                                            text = "Design your own personalized gradient",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Section 1: Choose from Phone Gallery
-                        item(key = "gallery_picker_section") {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .border(
-                                        width = if (isCustomActive) 2.dp else 1.dp,
-                                        color = if (isCustomActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
-                                    .clickable {
-                                        if (customWallpaperUri != null) {
-                                            previewWallpaperId = "custom_gallery"
-                                            onSelectWallpaper("custom_gallery")
-                                        } else {
-                                            galleryLauncher.launch("image/*")
-                                        }
-                                    }
-                                    .testTag("pick_from_gallery_button"),
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (isCustomActive) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    if (customWallpaperUri != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 68.dp, height = 76.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .border(
-                                                    1.dp,
-                                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                                    RoundedCornerShape(14.dp)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            AsyncImage(
-                                                model = File(customWallpaperUri),
-                                                contentDescription = "Custom Wallpaper",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                            if (isCustomActive) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(28.dp)
-                                                        .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Check,
-                                                        contentDescription = "Selected",
-                                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 68.dp, height = 76.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                                .border(
-                                                    1.dp,
-                                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                                    RoundedCornerShape(14.dp)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.AddPhotoAlternate,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(32.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = if (customWallpaperUri != null) "Personal Gallery Photo" else "Select from Phone Gallery",
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 15.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-
-                                            if (isCustomActive) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = MaterialTheme.colorScheme.primary
-                                                ) {
-                                                    Text(
-                                                        text = "ACTIVE",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 9.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        ),
-                                                        color = MaterialTheme.colorScheme.onPrimary,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Text(
-                                            text = if (customWallpaperUri != null) "Tap to change photo or set as active wallpaper" else "Choose any photo or custom wallpaper from your device storage",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                            color = MaterialTheme.colorScheme.secondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    galleryLauncher.launch("image/*")
-                                                },
-                                                shape = RoundedCornerShape(10.dp),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                modifier = Modifier.height(34.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.PhotoLibrary,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = if (customWallpaperUri != null) "Change Photo" else "Browse Photos",
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                                                )
-                                            }
-                                            if (customWallpaperUri != null) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        onRemoveCustomWallpaper()
-                                                        previewWallpaperId = "oled_void"
-                                                    },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                    modifier = Modifier.height(34.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Delete,
-                                                        contentDescription = "Remove",
-                                                        modifier = Modifier.size(15.dp),
-                                                        tint = MaterialTheme.colorScheme.error
-                                                    )
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Text(
-                                                        text = "Remove",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = MaterialTheme.colorScheme.error
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Section 2: User Created Wallpapers
-                        if (userWallpapers.isNotEmpty()) {
-                            item {
-                                Text(
-                                    text = "My Creations",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp, start = 4.dp)
-                                )
-                            }
-                            items(userWallpapers, key = { it.id }) { wallpaper ->
-                                val isSelected = previewWallpaperId == wallpaper.id
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .border(
-                                            width = if (isSelected) 2.dp else 0.75.dp,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                            shape = RoundedCornerShape(18.dp)
-                                        )
-                                        .clickable {
-                                            previewWallpaperId = wallpaper.id
-                                            onSelectWallpaper(wallpaper.id)
-                                        },
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 68.dp, height = 76.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(wallpaper.brush),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (isSelected) {
-                                                Icon(Icons.Default.Check, "Selected", tint = Color.White)
-                                            }
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = wallpaper.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                                            Text(text = "Custom Theme", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        IconButton(onClick = { onDeleteTheme(wallpaper.id) }) {
-                                            Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Section 3: Preset Wallpaper items
-                        items(filteredWallpapers, key = { it.id }) { wallpaper ->
-                            val isSelected = previewWallpaperId == wallpaper.id
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .border(
-                                        width = if (isSelected) 2.dp else 0.75.dp,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                        shape = RoundedCornerShape(18.dp)
-                                    )
-                                    .clickable {
-                                        previewWallpaperId = wallpaper.id
-                                        onSelectWallpaper(wallpaper.id)
-                                    }
-                                    .testTag("wallpaper_card_${wallpaper.id}"),
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(width = 68.dp, height = 76.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .then(if (wallpaper.drawableResId == null) Modifier.background(wallpaper.brush) else Modifier)
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                                RoundedCornerShape(12.dp)
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (wallpaper.drawableResId != null) {
-                                            androidx.compose.foundation.Image(
-                                                painter = androidx.compose.ui.res.painterResource(wallpaper.drawableResId),
-                                                contentDescription = wallpaper.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-
-                                        if (isSelected) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(28.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = "Selected",
-                                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
                                             Text(
-                                                text = wallpaper.name,
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                                    fontSize = 16.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                text = "System Phone Wallpaper",
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                                                color = Color(0xFFF8FAFC),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
                                             )
-                                            if (isSelected) {
+                                            if (isSysSelected) {
+                                                Spacer(modifier = Modifier.width(8.dp))
                                                 Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = MaterialTheme.colorScheme.primaryContainer
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = MaterialTheme.colorScheme.primary
                                                 ) {
                                                     Text(
                                                         text = "ACTIVE",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 9.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        ),
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                     )
                                                 }
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(3.dp))
                                         Text(
-                                            text = wallpaper.subtitle,
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                            color = MaterialTheme.colorScheme.secondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = wallpaper.category.title,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = MaterialTheme.colorScheme.outline
+                                            text = "Mirrors your live or static device wallpaper with smooth tint & dim control.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFFAAB8CC),
+                                            maxLines = 2
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Section 4: Dim Adjuster
+                        // Compact Action Pair: Atmosphere Creator + Gallery Photo
+                        item(key = "quick_actions_row") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        LauncherHaptics.playClick(context)
+                                        onOpenCreator()
+                                    },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = Color(0x99171C26),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                        Text("Gradient Studio", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = Color(0xFFF8FAFC), maxLines = 1)
+                                        Text("Build custom multi-stop atmosphere", style = MaterialTheme.typography.bodySmall, color = Color(0xFF9EB0C7), maxLines = 2)
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = {
+                                        LauncherHaptics.playClick(context)
+                                        galleryLauncher.launch("image/*")
+                                    },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (isCustomActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color(0x99171C26),
+                                    border = BorderStroke(
+                                        width = if (isCustomActive) 1.5.dp else 1.dp,
+                                        color = if (isCustomActive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f)
+                                    ),
+                                    modifier = Modifier.weight(1f).fillMaxHeight().testTag("pick_from_gallery_button")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                            if (customWallpaperUri != null) {
+                                                IconButton(
+                                                    onClick = {
+                                                        onRemoveCustomWallpaper()
+                                                        previewWallpaperId = "system_wallpaper"
+                                                        onSelectWallpaper("system_wallpaper")
+                                                    },
+                                                    modifier = Modifier.size(24.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Delete, contentDescription = "Remove Photo", tint = Color(0xFFF87171), modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = if (isCustomActive) "Gallery Photo (Active)" else "Gallery Photo",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = Color(0xFFF8FAFC),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (customWallpaperUri != null) "Tap to change device photo" else "Pick photo from storage",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFF9EB0C7),
+                                            maxLines = 2
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Dim & Tint Fine-Tuning Card
                         item(key = "dim_slider_section") {
                             Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .border(
-                                        0.75.dp,
-                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                        RoundedCornerShape(18.dp)
-                                    ),
                                 shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                color = Color(0x99171C26),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Brightness4,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Text(
-                                                text = "Wallpaper Dim & Scrim",
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 15.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                        Text(
-                                            text = "${(previewDim * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelLarge.copy(
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        Text("Background Dim", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color(0xFFF8FAFC))
+                                        Text("${(previewDim * 100).toInt()}%", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "Controls darkness overlay across all screens for crystal-clear text readability",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
                                     Slider(
                                         value = previewDim,
                                         onValueChange = {
@@ -792,135 +434,79 @@ fun TransparentWallpaperSheet(
                                         valueRange = 0.0f..0.85f,
                                         modifier = Modifier.testTag("wallpaper_dim_slider")
                                     )
-                                }
-                            }
-                        }
 
-                        // Section 5: Wallpaper Color Tinting (applicable over System Wallpaper & all backgrounds)
-                        item(key = "wallpaper_tint_section") {
-                            val tintSwatches = remember {
-                                listOf(
-                                    0L to "None",
-                                    0xFF1E3A8AL to "Cobalt",
-                                    0xFF065F46L to "Emerald",
-                                    0xFF581C87L to "Cosmic Violet",
-                                    0xFF7C2D12L to "Amber Sunset",
-                                    0xFF831843L to "Crimson Rose",
-                                    0xFF0F766EL to "Aqua Glass",
-                                    0xFF111827L to "Slate Noir"
-                                )
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .border(
-                                        0.75.dp,
-                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                        RoundedCornerShape(18.dp)
-                                    ),
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
+                                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                    Spacer(modifier = Modifier.height(2.dp))
+
+                                    val tintSwatches = remember {
+                                        listOf(
+                                            0L to "None",
+                                            0xFF1E3A8AL to "Cobalt",
+                                            0xFF065F46L to "Emerald",
+                                            0xFF581C87L to "Violet",
+                                            0xFF7C2D12L to "Amber",
+                                            0xFF831843L to "Rose",
+                                            0xFF0F766EL to "Teal",
+                                            0xFF111827L to "Noir"
+                                        )
+                                    }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Palette,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Text(
-                                                text = "System & Wallpaper Color Tint",
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 15.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
+                                        Text("Color Glaze Tint", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color(0xFFF8FAFC))
                                         Text(
-                                            text = "${(previewTintAlpha * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            text = if (previewTintColorLong == 0L) "Off" else "${(previewTintAlpha * 100).toInt()}%",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "Applies a color glaze directly over your system wallpaper or custom background",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                                     ) {
                                         items(tintSwatches, key = { it.first }) { (colorVal, label) ->
                                             val isSelected = previewTintColorLong == colorVal
                                             Column(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 modifier = Modifier.clickable {
+                                                    LauncherHaptics.playTick(context)
                                                     previewTintColorLong = colorVal
-                                                    if (colorVal == 0L) {
-                                                        previewTintAlpha = 0f
-                                                    } else if (previewTintAlpha < 0.08f) {
-                                                        previewTintAlpha = 0.28f
-                                                    }
+                                                    if (colorVal == 0L) previewTintAlpha = 0f
+                                                    else if (previewTintAlpha < 0.08f) previewTintAlpha = 0.28f
                                                     onWallpaperTintChange(previewTintColorLong, previewTintAlpha)
                                                 }
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(38.dp)
+                                                        .size(34.dp)
                                                         .clip(CircleShape)
-                                                        .background(
-                                                            if (colorVal == 0L) Color.Transparent else Color(colorVal.toInt())
-                                                        )
+                                                        .background(if (colorVal == 0L) Color.Transparent else Color(colorVal.toInt()))
                                                         .border(
-                                                            width = if (isSelected) 2.5.dp else 1.dp,
-                                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                                            width = if (isSelected) 2.dp else 1.dp,
+                                                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f),
                                                             shape = CircleShape
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     if (colorVal == 0L) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Close,
-                                                            contentDescription = "No Tint",
-                                                            tint = MaterialTheme.colorScheme.onSurface,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
+                                                        Icon(Icons.Default.Close, contentDescription = "None", tint = Color.White, modifier = Modifier.size(14.dp))
                                                     } else if (isSelected) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = "Selected",
-                                                            tint = Color.White,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
+                                                        Icon(Icons.Default.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(14.dp))
                                                     }
                                                 }
-                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Spacer(modifier = Modifier.height(3.dp))
                                                 Text(
                                                     text = label,
                                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF9EB0C7)
                                                 )
                                             }
                                         }
                                     }
 
                                     if (previewTintColorLong != 0L) {
-                                        Spacer(modifier = Modifier.height(8.dp))
                                         Slider(
                                             value = previewTintAlpha,
                                             onValueChange = {
@@ -931,6 +517,171 @@ fun TransparentWallpaperSheet(
                                             modifier = Modifier.testTag("wallpaper_tint_slider")
                                         )
                                     }
+                                }
+                            }
+                        }
+
+                        // User Creations if present
+                        if (userWallpapers.isNotEmpty()) {
+                            item(key = "user_creations_header") {
+                                Text(
+                                    text = "YOUR CREATIONS",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                                )
+                            }
+                            items(userWallpapers, key = { it.id }) { wallpaper ->
+                                val isSelected = previewWallpaperId == wallpaper.id
+                                Surface(
+                                    onClick = {
+                                        previewWallpaperId = wallpaper.id
+                                        onSelectWallpaper(wallpaper.id)
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color(0x99171C26),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.1f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 56.dp, height = 56.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(wallpaper.brush),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = Color.White)
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(wallpaper.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                            Text("Custom Gradient", style = MaterialTheme.typography.bodySmall, color = Color(0xFF9EB0C7))
+                                        }
+                                        IconButton(onClick = { onDeleteTheme(wallpaper.id) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFF87171))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Preset Category Chips + 2-column grid header
+                        item(key = "preset_filter_chips") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "BUILT-IN ATMOSPHERES",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item {
+                                        FilterChip(
+                                            selected = selectedCategory == null,
+                                            onClick = { selectedCategory = null },
+                                            label = { Text("All", maxLines = 1, softWrap = false) }
+                                        )
+                                    }
+                                    items(
+                                        LauncherWallpaper.ALL_WALLPAPERS
+                                            .filter { it.id != "system_wallpaper" }
+                                            .map { it.category }
+                                            .distinct()
+                                    ) { cat ->
+                                        FilterChip(
+                                            selected = selectedCategory == cat,
+                                            onClick = { selectedCategory = cat },
+                                            label = { Text(cat.title, maxLines = 1, softWrap = false) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val rows = presetWallpapers.chunked(2)
+                        items(rows, key = { row -> row.joinToString("_") { it.id } }) { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { wallpaper ->
+                                    val isSelected = previewWallpaperId == wallpaper.id
+                                    Surface(
+                                        onClick = {
+                                            LauncherHaptics.playTick(context)
+                                            previewWallpaperId = wallpaper.id
+                                            onSelectWallpaper(wallpaper.id)
+                                        },
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = Color(0x99171C26),
+                                        border = BorderStroke(
+                                            width = if (isSelected) 2.dp else 1.dp,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.1f)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .testTag("wallpaper_card_${wallpaper.id}")
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(82.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .then(if (wallpaper.drawableResId == null) Modifier.background(wallpaper.brush) else Modifier)
+                                            ) {
+                                                if (wallpaper.drawableResId != null) {
+                                                    androidx.compose.foundation.Image(
+                                                        painter = androidx.compose.ui.res.painterResource(wallpaper.drawableResId),
+                                                        contentDescription = wallpaper.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                                if (isSelected) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "ACTIVE",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                                            color = MaterialTheme.colorScheme.onPrimary,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = wallpaper.name,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold),
+                                                color = Color(0xFFF8FAFC),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = wallpaper.subtitle,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                                color = Color(0xFF9EB0C7),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }

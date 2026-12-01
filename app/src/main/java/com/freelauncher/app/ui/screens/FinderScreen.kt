@@ -624,23 +624,6 @@ fun FinderScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        if ((learnedBoosts[app.packageName] ?: 0) > 0 && matchingApps.size > 1) {
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                            ) {
-                                                Text(
-                                                    text = "Preferred",
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
 
                                         if (showIcon && state.allAppsAlignment == AllAppsAlignment.RIGHT) {
                                             Spacer(modifier = Modifier.width(12.dp))

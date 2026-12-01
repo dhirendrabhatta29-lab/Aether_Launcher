@@ -437,24 +437,44 @@ class MainActivity : FragmentActivity() {
                 "HOME" -> LauncherScreen.HOME
                 else -> null
             }
-            val horizontalRingScreens = remember(state.leftPage, state.rightPage) {
+            val horizontalRingScreens = remember(state.leftPage, state.rightPage, state.showTimeAway, state.showNewsFeed) {
                 buildSet {
-                    slotNameToScreen(state.leftPage)?.let { add(it) }
+                    slotNameToScreen(state.leftPage)?.let { scr ->
+                        val allowed = when (scr) {
+                            LauncherScreen.TIME_AWAY, LauncherScreen.PAGE_3 -> state.showTimeAway
+                            LauncherScreen.RSS_FEED -> state.showNewsFeed
+                            else -> true
+                        }
+                        if (allowed) add(scr)
+                    }
                     add(LauncherScreen.HOME)
-                    slotNameToScreen(state.rightPage)?.let { add(it) }
-                    add(LauncherScreen.PAGE_3)
+                    slotNameToScreen(state.rightPage)?.let { scr ->
+                        val allowed = when (scr) {
+                            LauncherScreen.TIME_AWAY, LauncherScreen.PAGE_3 -> state.showTimeAway
+                            LauncherScreen.RSS_FEED -> state.showNewsFeed
+                            else -> true
+                        }
+                        if (allowed) add(scr)
+                    }
+                    if (state.showTimeAway) add(LauncherScreen.PAGE_3)
                 }
             }
             val inContinuousCanvas = state.enableSamsungPagerCanvas && state.currentScreen in horizontalRingScreens
 
+            val isOverlayBlurred = isHomeMenuBlurActive ||
+                state.showSettingsSheet ||
+                state.showOnboardingGuide ||
+                state.showBackupSheet ||
+                state.showScribbleTunerSheet ||
+                state.showPageManagerSheet
             val pagerAwayFactor = if (inContinuousCanvas) (1f - pagerHomeProximity).coerceIn(0f, 1f) else 0f
-            val shouldBlurBackground = isHomeMenuBlurActive ||
+            val shouldBlurBackground = isOverlayBlurred ||
                 (state.frostedSectionBackgrounds && (
                     if (inContinuousCanvas) pagerAwayFromHome || pagerAwayFactor > 0.001f
                     else state.currentScreen != LauncherScreen.HOME
                 ))
             val baseBlurPx = when {
-                isHomeMenuBlurActive -> 90
+                isOverlayBlurred -> 108
                 shouldBlurBackground && inContinuousCanvas ->
                     (state.frostIntensity * 160f * pagerAwayFactor).toInt().coerceIn(0, 160)
                 shouldBlurBackground -> (state.frostIntensity * 160f).toInt().coerceIn(0, 160)
@@ -515,7 +535,7 @@ class MainActivity : FragmentActivity() {
                 ),
                 label = "window_live_blur_px"
             )
-            val quantizedWindowBlurPx = if (animatedWindowBlurPx <= 3) 0 else ((animatedWindowBlurPx + 3) / 6) * 6
+            val quantizedWindowBlurPx = if (animatedWindowBlurPx <= 2) 0 else ((animatedWindowBlurPx + 1) / 2) * 2
             LaunchedEffect(quantizedWindowBlurPx) {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, quantizedWindowBlurPx)
             }
@@ -638,7 +658,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                     // Wallpaper Layer (with RenderEffect live blur for custom/built-in wallpapers)
-                    val wallpaperBlurModifier = if (composeWallpaperBlurDp > 0.5.dp) {
+                    val wallpaperBlurModifier = if (!isSystemWallpaper && composeWallpaperBlurDp >= 1.dp) {
                         Modifier.fillMaxSize().blur(composeWallpaperBlurDp)
                     } else {
                         Modifier.fillMaxSize()
@@ -1367,6 +1387,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Re-assert translucent wallpaper surface on unlock/return so live/system wallpaper never flashes black
+        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
         com.freelauncher.app.ui.util.SystemPanelHelper.pingLsposedBridge(this)
@@ -1516,6 +1540,25 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        LauncherSettingsOverlay(
+            state = state,
+            onClockStyleChanged = onClockStyleChanged,
+            onOpenWallpaperPicker = onOpenWallpaperPicker,
+            onOpenCategoryManager = onOpenCategoryManager,
+            onOpenRssManager = onOpenRssManager,
+            onManualRefresh = onManualRefresh
+        )
+    }
+
+    @Composable
+    private fun LauncherSettingsOverlay(
+        state: com.freelauncher.app.ui.viewmodel.LauncherUiState,
+        onClockStyleChanged: (ClockStyle) -> Unit,
+        onOpenWallpaperPicker: () -> Unit,
+        onOpenCategoryManager: () -> Unit,
+        onOpenRssManager: () -> Unit,
+        onManualRefresh: () -> Unit
+    ) {
         // Sheet 1: Comprehensive Launcher Settings Sheet
         if (state.showSettingsSheet) {
             SettingsSheet(
@@ -1727,6 +1770,13 @@ class MainActivity : FragmentActivity() {
                 aiIconStatus = state.aiIconStatus,
                 onRunGeminiIconAssistant = { viewModel.runGeminiIconPackAssistant() },
                 onClearAiIcons = { viewModel.clearAiIconRecipes() },
+                rssCompactMode = state.rssCompactMode,
+                onRssCompactModeToggled = { viewModel.setRssCompactMode(it) },
+                rssShowThumbnails = state.rssShowThumbnails,
+                onRssShowThumbnailsToggled = { viewModel.setRssShowThumbnails(it) },
+                rssFontScale = state.rssFontScale,
+                onRssFontScaleChanged = { viewModel.setRssFontScale(it) },
+                onManualRefreshRss = onManualRefresh,
             ) { viewModel.setSettingsSheetVisible(visible = false) }
         }
     }

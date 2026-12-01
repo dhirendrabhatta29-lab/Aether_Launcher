@@ -204,6 +204,7 @@ private fun DrawScope.drawDissolveOverlay(
 
         ScribbleAnimationStyle.COMET_SPARK,
         ScribbleAnimationStyle.ELECTRIC_PULSE,
+        ScribbleAnimationStyle.AURORA_RIBBON,
         ScribbleAnimationStyle.SMOOTH_FADE -> {
             drawStyledStroke(
                 points = points,
@@ -215,6 +216,56 @@ private fun DrawScope.drawDissolveOverlay(
                 isRecognizing = false,
                 isCurrentLiveStroke = false
             )
+        }
+
+        ScribbleAnimationStyle.STARBURST_POP -> {
+            drawStyledStroke(
+                points = points,
+                palette = palette,
+                baseWidthPx = baseWidthPx * (1f - progress * 0.45f),
+                config = config.copy(opacity = config.opacity * remainingAlpha * 0.75f),
+                animTimeSec = animTimeSec,
+                fadeProgress = progress,
+                isRecognizing = false,
+                isCurrentLiveStroke = false
+            )
+            val tip = points.last()
+            val rays = 8
+            for (r in 0 until rays) {
+                val angle = (r.toFloat() / rays) * (2f * PI.toFloat())
+                val radius = (12f + progress * 64f) * density
+                val rayPos = Offset(tip.x + cos(angle) * radius, tip.y + sin(angle) * radius)
+                drawCircle(
+                    color = palette[r % palette.size].copy(alpha = 0.8f * remainingAlpha),
+                    radius = (3.5f * (1f - progress * 0.6f)) * density,
+                    center = rayPos
+                )
+            }
+        }
+
+        ScribbleAnimationStyle.WAVE_ECHO -> {
+            drawStyledStroke(
+                points = points,
+                palette = palette,
+                baseWidthPx = baseWidthPx,
+                config = config.copy(opacity = config.opacity * remainingAlpha * 0.5f),
+                animTimeSec = animTimeSec,
+                fadeProgress = progress,
+                isRecognizing = false,
+                isCurrentLiveStroke = false
+            )
+            val cx = points.map { it.x }.average().toFloat()
+            val cy = points.map { it.y }.average().toFloat()
+            for (ring in 0..2) {
+                val pRing = (progress + ring * 0.16f).coerceIn(0f, 1f)
+                val ringAlpha = ((1f - pRing) * remainingAlpha * 0.5f).coerceIn(0f, 1f)
+                drawCircle(
+                    color = baseColor.copy(alpha = ringAlpha),
+                    radius = (18f + pRing * 125f) * density,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = (2.2f * (1f - pRing * 0.5f)) * density)
+                )
+            }
         }
 
         ScribbleAnimationStyle.MINIMAL_SNAP -> Unit
@@ -421,6 +472,99 @@ private fun DrawScope.drawStyledStroke(
                 style = Stroke(width = baseWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
+
+        ScribbleBrushType.CALLIGRAPHY_RIBBON -> {
+            if (config.glowIntensity > 0.05f) {
+                drawPath(
+                    path = path,
+                    brush = strokeBrush,
+                    alpha = config.glowIntensity * 0.25f,
+                    style = Stroke(width = baseWidthPx * 2.1f, cap = StrokeCap.Butt, join = StrokeJoin.Miter)
+                )
+            }
+            val count = points.size
+            for (i in 1 until count) {
+                val p0 = points[i - 1]
+                val p1 = points[i]
+                val t = i.toFloat() / (count - 1).coerceAtLeast(1)
+                val dx = abs(p1.x - p0.x)
+                val dy = abs(p1.y - p0.y)
+                val angleBias = (dx / (dx + dy + 0.01f)).coerceIn(0.25f, 1.0f)
+                val ribbonW = baseWidthPx * (0.55f + 0.95f * angleBias)
+                val segCol = samplePaletteColor(palette, t).copy(
+                    alpha = alphaMul * if (config.fadeOutTail) (0.35f + 0.65f * t) else 1f
+                )
+                drawLine(
+                    color = segCol,
+                    start = Offset(p0.x, p0.y),
+                    end = Offset(p1.x, p1.y),
+                    strokeWidth = ribbonW,
+                    cap = StrokeCap.Square
+                )
+            }
+        }
+
+        ScribbleBrushType.CHALK_PASTEL -> {
+            drawPath(
+                path = path,
+                brush = strokeBrush,
+                alpha = alphaMul * 0.26f,
+                style = Stroke(width = baseWidthPx * 1.65f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            val step = max(1, points.size / 42)
+            for (i in points.indices step step) {
+                val p = points[i]
+                val jitterX = (((i * 19) % 7) - 3) * (baseWidthPx * 0.14f)
+                val jitterY = (((i * 31) % 7) - 3) * (baseWidthPx * 0.14f)
+                drawCircle(
+                    color = samplePaletteColor(palette, i.toFloat() / points.size).copy(alpha = 0.72f * alphaMul),
+                    radius = baseWidthPx * 0.46f,
+                    center = Offset(p.x + jitterX, p.y + jitterY)
+                )
+            }
+        }
+
+        ScribbleBrushType.ELECTRIC_FILAMENT -> {
+            val pulse = 0.85f + 0.18f * sin(animTimeSec * 18f)
+            drawPath(
+                path = path,
+                brush = strokeBrush,
+                alpha = (0.32f + config.glowIntensity * 0.3f) * pulse,
+                style = Stroke(width = baseWidthPx * 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            drawPath(
+                path = path,
+                color = Color.White.copy(alpha = 0.94f * alphaMul),
+                style = Stroke(width = baseWidthPx * 0.58f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            val nodeStep = max(3, points.size / 8)
+            for (i in points.indices step nodeStep) {
+                val p = points[i]
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.7f * alphaMul),
+                    radius = (baseWidthPx * 0.38f * pulse).coerceAtLeast(1.5f),
+                    center = Offset(p.x, p.y)
+                )
+            }
+        }
+    }
+
+    if (config.animationStyle == ScribbleAnimationStyle.AURORA_RIBBON && (isRecognizing || isCurrentLiveStroke) && points.size >= 4) {
+        val phase = (animTimeSec * 1.4f) % 1f
+        val centerIdx = (phase * (points.size - 1)).toInt().coerceIn(0, points.size - 1)
+        val pEnd = points[centerIdx]
+        val bandStart = points[max(0, centerIdx - 5)]
+        drawLine(
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF38BDF8), Color(0xFFA855F7), Color(0xFF34D399)),
+                start = Offset(bandStart.x, bandStart.y),
+                end = Offset(pEnd.x, pEnd.y)
+            ),
+            start = Offset(bandStart.x, bandStart.y),
+            end = Offset(pEnd.x, pEnd.y),
+            strokeWidth = baseWidthPx * 1.6f,
+            cap = StrokeCap.Round
+        )
     }
 
     // Gesture Animation overlays (Electric Pulse / Comet & Sparks)

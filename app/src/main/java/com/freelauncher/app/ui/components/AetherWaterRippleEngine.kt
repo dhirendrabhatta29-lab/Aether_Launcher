@@ -68,30 +68,39 @@ object AetherWaterRippleShader {
             float3 ray = refract(float3(0.0, 0.0, -1.0), n, 1.0 / 1.5);
             float2 offset = ray.xy * refraction;
 
-            float3 capture = float3(backdrop.eval(p).rgb);
+            float4 captureRgba = backdrop.eval(p);
+            float4 midSample = backdrop.eval(inside(p + offset));
+            float baseAlpha = max(captureRgba.a, midSample.a);
+            float fade = progress < 0.7 ? 1.0 : clamp((1.0 - progress) / 0.3, 0.0, 1.0);
+
+            float3 light = normalize(float3(-0.42, -0.7, 0.58));
+            float3 mirrored = reflect(-light, n);
+            float glint = pow(max(mirrored.z, 0.0), 380.0);
+            float coverage = smoothstep(0.012, 0.09, slope * 3.0);
+
+            // Preserve transparency over transparent pixels so live/system wallpaper never turns black
+            if (baseAlpha < 0.02) {
+                float rimGlow = clamp((glint * 0.85 + slope * 0.22) * coverage * fade, 0.0, 0.45);
+                return half4(half3(rimGlow * 0.9, rimGlow * 0.95, rimGlow), half(rimGlow));
+            }
+
+            float3 capture = captureRgba.rgb;
             float3 bent = float3(
                 backdrop.eval(inside(p + offset * 1.02)).r,
-                backdrop.eval(inside(p + offset)).g,
+                midSample.g,
                 backdrop.eval(inside(p + offset * 0.98)).b
             );
 
-            float3 light = normalize(float3(-0.42, -0.7, 0.58));
             float shoulder = clamp(dot(n.xy, -light.xy) * 2.5, -1.0, 1.0) * 0.26;
             float3 color = bent * (1.0 + shoulder);
 
             float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
             color = mix(color, mix(bent, matcap(n), 0.55), clamp(fresnel * 0.6, 0.0, 1.0));
-
-            float3 mirrored = reflect(-light, n);
-            float glint = pow(max(mirrored.z, 0.0), 380.0);
-            color += float3(glint);
-
-            float coverage = smoothstep(0.012, 0.09, slope * 3.0);
+            color += float3(glint * baseAlpha);
             color = clamp(color, 0.0, 1.0);
 
-            float fade = progress < 0.7 ? 1.0 : clamp((1.0 - progress) / 0.3, 0.0, 1.0);
             float3 target = mix(capture, color, coverage);
-            return half4(half3(mix(capture, target, fade)), 1.0);
+            return half4(half3(mix(capture, target, fade)), half(baseAlpha));
         }
     """
 }

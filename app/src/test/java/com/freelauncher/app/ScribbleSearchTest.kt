@@ -519,4 +519,40 @@ class ScribbleSearchTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFF000000), amoledScheme.background)
         assertTrue(amoledTokens.specularColor.alpha > 0f)
     }
+
+    @Test
+    fun testNewScribbleBrushesAndAnimationStylesRoundTrip() {
+        val newBrushes = listOf(
+            com.freelauncher.app.ui.util.ScribbleBrushType.CALLIGRAPHY_RIBBON,
+            com.freelauncher.app.ui.util.ScribbleBrushType.CHALK_PASTEL,
+            com.freelauncher.app.ui.util.ScribbleBrushType.ELECTRIC_FILAMENT
+        )
+        newBrushes.forEach { brush ->
+            assertEquals(brush, com.freelauncher.app.ui.util.ScribbleBrushType.fromId(brush.id))
+        }
+
+        val newAnims = listOf(
+            com.freelauncher.app.ui.util.ScribbleAnimationStyle.AURORA_RIBBON,
+            com.freelauncher.app.ui.util.ScribbleAnimationStyle.STARBURST_POP,
+            com.freelauncher.app.ui.util.ScribbleAnimationStyle.WAVE_ECHO
+        )
+        newAnims.forEach { anim ->
+            assertEquals(anim, com.freelauncher.app.ui.util.ScribbleAnimationStyle.fromId(anim.id))
+        }
+    }
+
+    @Test
+    fun testGeminiOfflineLiteraryBankAndRefreshSchedule() {
+        val sample = com.freelauncher.app.data.service.GeminiService.getOfflineLiteraryGreeting()
+        assertTrue(sample.isNotBlank())
+        assertTrue(
+            com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(
+                lastUpdatedMs = 0L,
+                nowMs = 10_000_000L,
+                intervalMinutes = 60,
+                cachedGreeting = "",
+                force = false
+            )
+        )
+    }
 }

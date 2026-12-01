@@ -112,7 +112,8 @@ fun ScribbleTunerSheet(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
-            color = MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+            color = Color(0xB6090C11),
+            contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             Column(
                 modifier = Modifier
@@ -650,7 +651,8 @@ fun ScribbleTunerSheet(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Comet Tail Ink Fade",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium)
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = "Gradually tapers opacity along the tail of the stroke",

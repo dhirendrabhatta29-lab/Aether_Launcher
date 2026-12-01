@@ -78,16 +78,16 @@ fun PageManagerSheet(
         )
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            color = Color(0xFF1F2124)
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xBD121418),
+            contentColor = Color.White
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 32.dp)
             ) {
                 // Header
                 Text(

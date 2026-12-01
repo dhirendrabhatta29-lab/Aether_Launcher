@@ -240,7 +240,10 @@ data class LauncherUiState(
     val unlockRippleSpeed: Float = 1.0f,
     val aiIconRecipes: Map<String, com.freelauncher.app.data.service.AiIconStyleRecipe> = emptyMap(),
     val isAnalyzingAiIcons: Boolean = false,
-    val aiIconStatus: String? = null
+    val aiIconStatus: String? = null,
+    val rssCompactMode: Boolean = false,
+    val rssShowThumbnails: Boolean = true,
+    val rssFontScale: Float = 1.0f
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -586,6 +589,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     settingsMap["ai_icon_recipes_json"]
                 )
                 iconPackManager.setAiIconRecipes(aiIconRecipes)
+                val rssCompactMode = settingsMap["rss_compact_mode"] == "true"
+                val rssShowThumbnails = settingsMap["rss_show_thumbnails"] != "false"
+                val rssFontScale = settingsMap["rss_font_scale"]?.toFloatOrNull()?.coerceIn(0.85f, 1.3f) ?: 1.0f
 
                 _uiState.update { state ->
                     state.copy(
@@ -706,7 +712,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         finderButtonOffsetXDp = finderButtonOffsetXDp,
                         unlockRippleStrength = unlockRippleStrength,
                         unlockRippleSpeed = unlockRippleSpeed,
-                        aiIconRecipes = aiIconRecipes
+                        aiIconRecipes = aiIconRecipes,
+                        rssCompactMode = rssCompactMode,
+                        rssShowThumbnails = rssShowThumbnails,
+                        rssFontScale = rssFontScale
                     )
                 }
             }
@@ -782,6 +791,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(unlockRippleSpeed = clamped) }
         viewModelScope.launch {
             repository.updateSetting("unlock_ripple_speed", clamped.toString())
+        }
+    }
+
+    fun setRssCompactMode(compact: Boolean) {
+        _uiState.update { it.copy(rssCompactMode = compact) }
+        viewModelScope.launch {
+            repository.updateSetting("rss_compact_mode", compact.toString())
+        }
+    }
+
+    fun setRssShowThumbnails(show: Boolean) {
+        _uiState.update { it.copy(rssShowThumbnails = show) }
+        viewModelScope.launch {
+            repository.updateSetting("rss_show_thumbnails", show.toString())
+        }
+    }
+
+    fun setRssFontScale(scale: Float) {
+        val clamped = scale.coerceIn(0.85f, 1.3f)
+        _uiState.update { it.copy(rssFontScale = clamped) }
+        viewModelScope.launch {
+            repository.updateSetting("rss_font_scale", clamped.toString())
         }
     }
 

@@ -109,12 +109,26 @@ fun SamsungContinuousHomePager(
     onRefreshGeminiGreeting: () -> Unit = {},
     onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {}
 ) {
-    val ringSlots = remember(state.leftPage, state.rightPage) {
+    val ringSlots = remember(state.leftPage, state.rightPage, state.showTimeAway, state.showNewsFeed) {
         buildList {
-            if (!state.leftPage.isNullOrBlank()) add(state.leftPage)
+            if (!state.leftPage.isNullOrBlank()) {
+                val allowedLeft = when (state.leftPage) {
+                    "TIME_AWAY", "PAGE_3" -> state.showTimeAway
+                    "RSS_FEED" -> state.showNewsFeed
+                    else -> true
+                }
+                if (allowedLeft) add(state.leftPage)
+            }
             add("HOME")
-            if (!state.rightPage.isNullOrBlank()) add(state.rightPage)
-            add("PAGE_3")
+            if (!state.rightPage.isNullOrBlank()) {
+                val allowedRight = when (state.rightPage) {
+                    "TIME_AWAY", "PAGE_3" -> state.showTimeAway
+                    "RSS_FEED" -> state.showNewsFeed
+                    else -> true
+                }
+                if (allowedRight) add(state.rightPage)
+            }
+            if (state.showTimeAway) add("PAGE_3")
         }.distinct()
     }
 

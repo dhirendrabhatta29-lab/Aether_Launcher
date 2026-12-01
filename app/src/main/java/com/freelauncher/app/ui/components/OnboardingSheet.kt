@@ -27,9 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,220 +101,219 @@ fun OnboardingSheet(
             decorFitsSystemWindows = false
         )
     ) {
-        Box(
+        Surface(
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .testTag("onboarding_sheet")
+                .testTag("onboarding_sheet"),
+            color = Color(0xB4090C12),
+            contentColor = Color(0xFFF3F6FC)
         ) {
-            // Animated ambient aurora backdrop
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx1 = size.width * (0.28f + 0.14f * cos(orbitPhase))
-                val cy1 = size.height * (0.18f + 0.08f * sin(orbitPhase))
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(targetAccent.copy(alpha = 0.24f), Color.Transparent),
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Subtle neutral frosted glow without overriding blurred live wallpaper
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val cx1 = size.width * (0.28f + 0.12f * cos(orbitPhase))
+                    val cy1 = size.height * (0.16f + 0.06f * sin(orbitPhase))
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(targetAccent.copy(alpha = 0.14f), Color.Transparent),
+                            center = Offset(cx1, cy1),
+                            radius = size.minDimension * 0.72f
+                        ),
                         center = Offset(cx1, cy1),
-                        radius = size.minDimension * 0.85f
-                    ),
-                    center = Offset(cx1, cy1),
-                    radius = size.minDimension * 0.85f
-                )
-
-                val cx2 = size.width * (0.76f - 0.12f * sin(orbitPhase * 0.8f))
-                val cy2 = size.height * (0.78f + 0.07f * cos(orbitPhase * 0.8f))
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(targetAccent.copy(alpha = 0.14f), Color.Transparent),
-                        center = Offset(cx2, cy2),
                         radius = size.minDimension * 0.72f
-                    ),
-                    center = Offset(cx2, cy2),
-                    radius = size.minDimension * 0.72f
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .systemBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Header bar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = targetAccent.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, targetAccent.copy(alpha = 0.35f))
-                    ) {
-                        AnimatedContent(
-                            targetState = pagerState.currentPage + 1,
-                            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                            label = "step_counter"
-                        ) { stepNum ->
-                            Text(
-                                text = "TOUR  $stepNum / $totalPages",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.1.sp
-                                ),
-                                color = targetAccent,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            LauncherHaptics.playTick(context)
-                            onDismiss()
-                        },
-                        modifier = Modifier.testTag("close_onboarding_button")
-                    ) {
-                        Text(
-                            text = "Skip",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
+                    )
                 }
 
-                // Parallax Pager
-                HorizontalPager(
-                    state = pagerState,
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(vertical = 8.dp)
-                ) { page ->
-                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                    val absOffset = abs(pageOffset)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val scale = 1f - (absOffset * 0.06f)
-                                scaleX = scale
-                                scaleY = scale
-                                alpha = (1f - absOffset * 0.45f).coerceIn(0.4f, 1f)
-                                translationX = pageOffset * -28f
-                            }
-                    ) {
-                        when (page) {
-                            0 -> OnboardingWelcomeSlide(
-                                accent = targetAccent,
-                                pulseScale = pulseScale,
-                                onSetDefaultLauncher = onSetDefaultLauncher
-                            )
-                            1 -> OnboardingGesturesSlide(
-                                accent = targetAccent,
-                                orbitPhase = orbitPhase
-                            )
-                            2 -> OnboardingScribbleAndFinderSlide(
-                                accent = targetAccent,
-                                progress = pulseScale
-                            )
-                            3 -> OnboardingThemingAndGridSlide(
-                                accent = targetAccent,
-                                shimmerProgress = pulseScale
-                            )
-                            else -> OnboardingFocusAndAiSlide(
-                                accent = targetAccent,
-                                pulsePhase = pulseScale
-                            )
-                        }
-                    }
-                }
-
-                // Bottom Navigation Controls with morphing pill indicators
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
+                    // Header bar
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        repeat(totalPages) { idx ->
-                            val isActive = pagerState.currentPage == idx
-                            val widthDp by animateDpAsState(
-                                targetValue = if (isActive) 28.dp else 8.dp,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-                                label = "dot_width"
-                            )
-                            val dotColor by animateColorAsState(
-                                targetValue = if (isActive) targetAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                                label = "dot_color"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .height(8.dp)
-                                    .width(widthDp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                                    .clickable {
-                                        LauncherHaptics.playTick(context)
-                                        scope.launch { pagerState.animateScrollToPage(idx) }
-                                    }
-                            )
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (pagerState.currentPage > 0) {
-                            OutlinedButton(
-                                onClick = {
-                                    LauncherHaptics.playTick(context)
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                            ) {
-                                Text("Back")
-                            }
-                        }
-
-                        if (pagerState.currentPage < totalPages - 1) {
-                            Button(
-                                onClick = {
-                                    LauncherHaptics.playClick(context)
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = targetAccent)
-                            ) {
-                                Text("Next", fontWeight = FontWeight.Bold)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = targetAccent.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, targetAccent.copy(alpha = 0.4f))
+                        ) {
+                            AnimatedContent(
+                                targetState = pagerState.currentPage + 1,
+                                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                                label = "step_counter"
+                            ) { stepNum ->
+                                Text(
+                                    text = "TOUR  $stepNum / $totalPages",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.1.sp
+                                    ),
+                                    color = targetAccent,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
-                        } else {
-                            Button(
-                                onClick = {
-                                    LauncherHaptics.playClick(context)
-                                    onCompleteOnboarding()
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = targetAccent),
-                                modifier = Modifier.testTag("get_started_button")
-                            ) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Get Started", fontWeight = FontWeight.Bold)
+                        }
+
+                        TextButton(
+                            onClick = {
+                                LauncherHaptics.playTick(context)
+                                onDismiss()
+                            },
+                            modifier = Modifier.testTag("close_onboarding_button")
+                        ) {
+                            Text(
+                                text = "Skip",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFFB6C2D4)
+                            )
+                        }
+                    }
+
+                    // Parallax Pager
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(vertical = 8.dp)
+                    ) { page ->
+                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                        val absOffset = abs(pageOffset)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val scale = 1f - (absOffset * 0.05f)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = (1f - absOffset * 0.45f).coerceIn(0.45f, 1f)
+                                    translationX = pageOffset * -24f
+                                }
+                        ) {
+                            when (page) {
+                                0 -> OnboardingWelcomeSlide(
+                                    accent = targetAccent,
+                                    pulseScale = pulseScale,
+                                    onSetDefaultLauncher = onSetDefaultLauncher
+                                )
+                                1 -> OnboardingGesturesSlide(
+                                    accent = targetAccent,
+                                    orbitPhase = orbitPhase
+                                )
+                                2 -> OnboardingScribbleAndFinderSlide(
+                                    accent = targetAccent,
+                                    progress = pulseScale
+                                )
+                                3 -> OnboardingThemingAndGridSlide(
+                                    accent = targetAccent,
+                                    shimmerProgress = pulseScale
+                                )
+                                else -> OnboardingFocusAndAiSlide(
+                                    accent = targetAccent,
+                                    pulsePhase = pulseScale
+                                )
+                            }
+                        }
+                    }
+
+                    // Bottom Navigation Controls with clear breathing room above nav bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(totalPages) { idx ->
+                                val isActive = pagerState.currentPage == idx
+                                val widthDp by animateDpAsState(
+                                    targetValue = if (isActive) 28.dp else 8.dp,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                    label = "dot_width"
+                                )
+                                val dotColor by animateColorAsState(
+                                    targetValue = if (isActive) targetAccent else Color.White.copy(alpha = 0.28f),
+                                    label = "dot_color"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .height(8.dp)
+                                        .width(widthDp)
+                                        .clip(CircleShape)
+                                        .background(dotColor)
+                                        .clickable {
+                                            LauncherHaptics.playTick(context)
+                                            scope.launch { pagerState.animateScrollToPage(idx) }
+                                        }
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (pagerState.currentPage > 0) {
+                                OutlinedButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                                ) {
+                                    Text("Back", maxLines = 1, softWrap = false)
+                                }
+                            }
+
+                            if (pagerState.currentPage < totalPages - 1) {
+                                Button(
+                                    onClick = {
+                                        LauncherHaptics.playClick(context)
+                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = targetAccent,
+                                        contentColor = Color(0xFF06101B)
+                                    )
+                                ) {
+                                    Text("Next", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = {
+                                        LauncherHaptics.playClick(context)
+                                        onCompleteOnboarding()
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = targetAccent,
+                                        contentColor = Color(0xFF06101B)
+                                    ),
+                                    modifier = Modifier.testTag("get_started_button")
+                                ) {
+                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Get Started", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
@@ -337,34 +334,33 @@ private fun OnboardingWelcomeSlide(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
     ) {
-        // Animated pulsing rings around launcher icon
         Box(
-            modifier = Modifier.size(152.dp),
+            modifier = Modifier.size(144.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val r1 = size.minDimension * (0.30f + 0.18f * pulseScale)
                 drawCircle(
-                    color = accent.copy(alpha = (1f - pulseScale) * 0.42f),
+                    color = accent.copy(alpha = (1f - pulseScale) * 0.45f),
                     radius = r1,
                     style = Stroke(width = 3.dp.toPx())
                 )
                 val secondPhase = (pulseScale + 0.5f) % 1f
                 val r2 = size.minDimension * (0.30f + 0.18f * secondPhase)
                 drawCircle(
-                    color = accent.copy(alpha = (1f - secondPhase) * 0.28f),
+                    color = accent.copy(alpha = (1f - secondPhase) * 0.30f),
                     radius = r2,
                     style = Stroke(width = 2.dp.toPx())
                 )
             }
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                color = Color(0xD8151B26),
                 border = BorderStroke(1.5.dp, accent.copy(alpha = 0.55f)),
                 shadowElevation = 10.dp,
-                modifier = Modifier.size(84.dp)
+                modifier = Modifier.size(82.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     AndroidView(
@@ -374,7 +370,7 @@ private fun OnboardingWelcomeSlide(
                             }
                         },
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(54.dp)
                             .clip(RoundedCornerShape(16.dp))
                     )
                 }
@@ -385,11 +381,11 @@ private fun OnboardingWelcomeSlide(
             Text(
                 text = "Aether Launcher",
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                color = MaterialTheme.colorScheme.onBackground
+                color = Color(0xFFF8FAFC)
             )
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = accent.copy(alpha = 0.15f)
+                color = accent.copy(alpha = 0.18f)
             ) {
                 Text(
                     text = "v${BuildConfig.VERSION_NAME} · Fast, Tactile & Intelligent",
@@ -403,14 +399,14 @@ private fun OnboardingWelcomeSlide(
         Text(
             text = "A calm Android Home engineered with Liquid Glass surfaces, FreeGrid layout freedom, Scribble-to-Search, Bikram Sambat Calendar, and Gemini AI.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Color(0xFFD0D9E6),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
 
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            color = Color(0x88151B24),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -423,19 +419,23 @@ private fun OnboardingWelcomeSlide(
                     Column {
                         Text(
                             text = "Make Aether Your Default Home",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFF8FAFC)
                         )
                         Text(
                             text = "Pressing your system Home gesture will return straight to Aether.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = Color(0xFFB0BDD0)
                         )
                     }
                 }
                 Button(
                     onClick = onSetDefaultLauncher,
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = Color(0xFF06101B)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
@@ -459,52 +459,48 @@ private fun OnboardingGesturesSlide(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Spatial 2D Navigation",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = Color(0xFFF8FAFC)
         )
         Text(
             text = "Every edge of your Home screen flows smoothly with 1:1 Samsung-style physics.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color(0xFFC5D0E0)
         )
 
         // Live animated directional compass canvas
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+            color = Color(0x88141922),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(140.dp)
+                .height(138.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val c = center
                     val wave = 0.5f + 0.5f * sin(orbitPhase * 2f)
                     drawCircle(
-                        color = accent.copy(alpha = 0.22f + 0.16f * wave),
+                        color = accent.copy(alpha = 0.24f + 0.18f * wave),
                         radius = 22.dp.toPx(),
                         center = c,
                         style = Stroke(width = 2.dp.toPx())
                     )
-                    drawCircle(
-                        color = accent.copy(alpha = 0.85f),
-                        radius = 6.dp.toPx(),
-                        center = c
-                    )
-                    // Crosshair motion ticks
-                    val dist = (34 + wave * 12).dp.toPx()
+                    drawCircle(color = accent, radius = 6.dp.toPx(), center = c)
+                    val dist = (32 + wave * 10).dp.toPx()
                     listOf(
                         Offset(c.x, c.y - dist),
                         Offset(c.x, c.y + dist),
-                        Offset(c.x - dist * 1.4f, c.y),
-                        Offset(c.x + dist * 1.4f, c.y)
+                        Offset(c.x - dist * 1.35f, c.y),
+                        Offset(c.x + dist * 1.35f, c.y)
                     ).forEach { pt ->
                         drawLine(
-                            color = accent.copy(alpha = 0.5f),
+                            color = accent.copy(alpha = 0.55f),
                             start = c,
                             end = pt,
                             strokeWidth = 2.dp.toPx(),
@@ -514,7 +510,7 @@ private fun OnboardingGesturesSlide(
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxSize().padding(14.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -522,47 +518,53 @@ private fun OnboardingGesturesSlide(
                     Text("News & Widgets →", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = accent)
                 }
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(10.dp),
+                    modifier = Modifier.fillMaxSize().padding(vertical = 10.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("↓ Notifications / Controls", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                    Text("↑ All Apps & Finder", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("↓ Notifications / Controls", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                    Text("↑ All Apps & Finder", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                 }
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             OnboardingInfoCard(
                 icon = Icons.Outlined.Apps,
                 title = "All Apps Drawer",
-                subtitle = "Minimal list, iOS App Library folders & rearrangeable apps.",
+                subtitle = "Minimal list, iOS Library folders & rearrangeable apps.",
                 accent = accent,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
             OnboardingInfoCard(
                 icon = Icons.Outlined.Notifications,
                 title = "Split Shade Swipe",
-                subtitle = "Swipe top-left for notifications or top-right for Quick Controls.",
+                subtitle = "Top-left opens Notifications · top-right opens Controls.",
                 accent = accent,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             OnboardingInfoCard(
                 icon = Icons.Outlined.Widgets,
                 title = "6×12 Snap Widgets",
-                subtitle = "Bikram Sambat calendar, World Clock, Countdown & system widgets.",
+                subtitle = "Bikram Sambat calendar, World Clock & system widgets.",
                 accent = accent,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
             OnboardingInfoCard(
                 icon = Icons.Outlined.SwapHoriz,
                 title = "2D Page Manager",
-                subtitle = "Assign any screen to Top, Left, Right or Bottom swipe slots.",
+                subtitle = "Assign any screen to Top, Left, Right or Bottom slots.",
                 accent = accent,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
     }
@@ -577,40 +579,40 @@ private fun OnboardingScribbleAndFinderSlide(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Scribble & Adaptive Finder",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = Color(0xFFF8FAFC)
         )
         Text(
-            text = "Draw letters directly on Home to launch apps without opening a keyboard — or search everything globally.",
+            text = "Draw letters directly on Home to launch apps without a keyboard — or search everything globally.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color(0xFFC5D0E0)
         )
 
-        // Animated glowing handwriting stroke preview
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.3f)),
+            color = Color(0x88141922),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(145.dp)
+                .height(140.dp)
         ) {
             Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val pts = listOf(
-                        Offset(size.width * 0.16f, size.height * 0.72f),
-                        Offset(size.width * 0.25f, size.height * 0.24f),
-                        Offset(size.width * 0.34f, size.height * 0.72f),
-                        Offset(size.width * 0.20f, size.height * 0.50f),
-                        Offset(size.width * 0.31f, size.height * 0.50f)
+                        Offset(size.width * 0.14f, size.height * 0.74f),
+                        Offset(size.width * 0.23f, size.height * 0.24f),
+                        Offset(size.width * 0.32f, size.height * 0.74f),
+                        Offset(size.width * 0.18f, size.height * 0.50f),
+                        Offset(size.width * 0.29f, size.height * 0.50f)
                     )
                     val animatedCount = ((pts.size - 1) * (0.25f + 0.75f * progress)).coerceIn(0f, (pts.size - 1).toFloat())
                     val fullSegments = animatedCount.toInt()
                     for (i in 0 until fullSegments) {
-                        if (i == 2) continue // lift pen for crossbar
+                        if (i == 2) continue
                         drawLine(
                             color = accent,
                             start = pts[i],
@@ -630,26 +632,31 @@ private fun OnboardingScribbleAndFinderSlide(
                 }
 
                 Column(
-                    modifier = Modifier.align(Alignment.CenterEnd).width(170.dp),
+                    modifier = Modifier.align(Alignment.CenterEnd).width(176.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = accent.copy(alpha = 0.18f)
+                        color = accent.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Google Photos", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                            Text("Preferred", style = MaterialTheme.typography.labelSmall, color = accent)
+                            Text(
+                                text = "Google Photos",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFFF8FAFC)
+                            )
+                            Text("Top Match", style = MaterialTheme.typography.labelSmall, color = accent)
                         }
                     }
                     Text(
-                        text = "Finder learns which app you prefer for queries like \"gallery\"",
+                        text = "Finder adapts to the apps you pick most often for each query.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = Color(0xFFB4C0D2)
                     )
                 }
             }
@@ -664,13 +671,13 @@ private fun OnboardingScribbleAndFinderSlide(
         OnboardingFeatureRow(
             icon = Icons.Outlined.Search,
             title = "Universal OneUI Finder",
-            subtitle = "Search apps, media thumbnails, contacts, settings, calculator & Chrome web ('?').",
+            subtitle = "Search apps, media thumbnails, contacts, settings, math & web ('?').",
             accent = accent
         )
         OnboardingFeatureRow(
             icon = Icons.Outlined.Tune,
             title = "Movable Finder Dock",
-            subtitle = "Position the Home Finder pill left, center, or right and adjust height in Settings.",
+            subtitle = "Place the Home Finder pill left, center, or right and adjust height.",
             accent = accent
         )
     }
@@ -685,76 +692,99 @@ private fun OnboardingThemingAndGridSlide(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Themes Studio, Liquid Glass & FreeGrid",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = Color(0xFFF8FAFC)
         )
         Text(
-            text = "Dial in every color, surface refraction, and Home element coordinate independently.",
+            text = "Dial in every palette, surface refraction, and Home coordinate independently.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color(0xFFC5D0E0)
         )
 
-        // Animated Liquid Glass specular sheen preview
+        // Clean mini Home FreeGrid + Liquid Glass showcase card (zero overlapping text)
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+            color = Color(0x8C131820),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.36f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(126.dp)
+                .height(150.dp)
         ) {
-            Box {
+            Box(modifier = Modifier.fillMaxSize()) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val x = size.width * (-0.3f + 1.6f * shimmerProgress)
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, accent.copy(alpha = 0.16f), Color.White.copy(alpha = 0.14f), Color.Transparent),
-                            start = Offset(x - 140f, 0f),
-                            end = Offset(x + 140f, size.height)
+                            colors = listOf(Color.Transparent, accent.copy(alpha = 0.14f), Color.White.copy(alpha = 0.10f), Color.Transparent),
+                            start = Offset(x - 130f, 0f),
+                            end = Offset(x + 130f, size.height)
                         )
                     )
-                    // Mini FreeGrid dots
                     for (gx in 1..5) {
-                        for (gy in 1..3) {
+                        for (gy in 1..4) {
                             drawCircle(
-                                color = accent.copy(alpha = 0.25f),
-                                radius = 2.dp.toPx(),
-                                center = Offset(size.width * gx / 6f, size.height * gy / 4f)
+                                color = accent.copy(alpha = 0.22f),
+                                radius = 1.8.dp.toPx(),
+                                center = Offset(size.width * gx / 6f, size.height * gy / 5f)
                             )
                         }
                     }
-                    drawRoundRect(
-                        color = accent.copy(alpha = 0.35f),
-                        topLeft = Offset(size.width * 0.14f, size.height * 0.22f),
-                        size = Size(size.width * 0.30f, size.height * 0.28f),
-                        cornerRadius = CornerRadius(12f, 12f),
-                        style = Stroke(width = 2.dp.toPx())
-                    )
-                    drawRoundRect(
-                        color = accent.copy(alpha = 0.35f),
-                        topLeft = Offset(size.width * 0.56f, size.height * 0.52f),
-                        size = Size(size.width * 0.30f, size.height * 0.28f),
-                        cornerRadius = CornerRadius(12f, 12f),
-                        style = Stroke(width = 2.dp.toPx())
-                    )
                 }
+
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    modifier = Modifier.fillMaxSize().padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "DETACHED FREEGRID · LIQUID GLASS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
-                        color = accent
-                    )
-                    Text(
-                        text = "20 Palettes × 9 Accent Hues × 4 Contrast Modes × AGSL Water-Wave Unlock",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Text("10:42", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                Text("Mangsir 15", style = MaterialTheme.typography.labelSmall, color = accent)
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = accent.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "22°C · 84%",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "FREEGRID · 20 PALETTES · LIQUID GLASS",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                            color = accent
+                        )
+                        Text(
+                            text = "Drag & Snap",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFCBD5E1)
+                        )
+                    }
                 }
             }
         }
@@ -762,19 +792,19 @@ private fun OnboardingThemingAndGridSlide(
         OnboardingFeatureRow(
             icon = Icons.Outlined.Palette,
             title = "Aether Theme Engine",
-            subtitle = "Choose from Liquid, Frosted, Crystal Glass, Obsidian Smoke, or AMOLED Contrast.",
+            subtitle = "20 base palettes × 9 Accent Hues × 4 Contrast Modes & Liquid Glass presets.",
             accent = accent
         )
         OnboardingFeatureRow(
             icon = Icons.Outlined.OpenWith,
             title = "Detached Home FreeGrid",
-            subtitle = "Long-press Home to drag Clock, Date, Weather, Quick Icons & Greeting freely.",
+            subtitle = "Long-press Home to move Clock, Date, Weather, Quick Icons & Greeting freely.",
             accent = accent
         )
         OnboardingFeatureRow(
             icon = Icons.Outlined.Fingerprint,
             title = "AGSL Water-Wave Unlock",
-            subtitle = "Calibrate the fingerprint origin ripple right to your phone's sensor position.",
+            subtitle = "Refractive fingerprint ripple calibrated right to your sensor position.",
             accent = accent
         )
     }
@@ -789,22 +819,23 @@ private fun OnboardingFocusAndAiSlide(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Gemini AI, Time Away & Backups",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = Color(0xFFF8FAFC)
         )
         Text(
             text = "Thoughtful AI automation and wellbeing tools designed to keep you intentional.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color(0xFFC5D0E0)
         )
 
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.46f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.32f)),
+            color = Color(0x88141922),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -812,10 +843,10 @@ private fun OnboardingFocusAndAiSlide(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(62.dp), contentAlignment = Alignment.Center) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawArc(
-                            color = accent.copy(alpha = 0.2f),
+                            color = accent.copy(alpha = 0.22f),
                             startAngle = 0f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -832,11 +863,15 @@ private fun OnboardingFocusAndAiSlide(
                     Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = accent)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Gemini AI Suite", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                     Text(
-                        text = "Auto-style unthemed app icons, generate custom interactive widgets & smart-sort folders.",
+                        text = "Gemini AI Suite",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFFF8FAFC)
+                    )
+                    Text(
+                        text = "Auto-style unthemed app icons, create interactive widgets & smart-sort folders.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = Color(0xFFB4C0D2)
                     )
                 }
             }
@@ -851,13 +886,13 @@ private fun OnboardingFocusAndAiSlide(
         OnboardingFeatureRow(
             icon = Icons.Outlined.AutoAwesome,
             title = "Gemini Icon Pack Assistant",
-            subtitle = "Analyzes any icon pack and styles your unthemed icons to match automatically.",
+            subtitle = "Analyzes any icon pack and styles your unthemed icons to match seamlessly.",
             accent = accent
         )
         OnboardingFeatureRow(
             icon = Icons.Outlined.Backup,
             title = "Full Settings Backup & Updates",
-            subtitle = "Export/restore every theme, FreeGrid layout, RSS feed & update directly from Settings.",
+            subtitle = "Export/restore every theme, FreeGrid layout, RSS feed & update directly inside Settings.",
             accent = accent
         )
     }
@@ -873,8 +908,8 @@ private fun OnboardingInfoCard(
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.18f)),
+        color = Color(0x88141922),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
         modifier = modifier
     ) {
         Column(
@@ -882,8 +917,16 @@ private fun OnboardingInfoCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-            Text(text = title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color(0xFFF8FAFC)
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB8C4D6)
+            )
         }
     }
 }
@@ -897,7 +940,8 @@ private fun OnboardingFeatureRow(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+        color = Color(0x80141922),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -909,14 +953,22 @@ private fun OnboardingFeatureRow(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.16f)),
+                    .background(accent.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color(0xFFF8FAFC)
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFB8C4D6)
+                )
             }
         }
     }
