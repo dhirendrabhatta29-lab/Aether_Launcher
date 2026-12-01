@@ -70,25 +70,22 @@ fun PageManagerSheet(
         draftRight != rightPage ||
         draftBottom != bottomPage
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    androidx.activity.compose.BackHandler(enabled = true) {
+        onDismiss()
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color(0x780B0D12),
+        contentColor = Color.White
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color(0xBD121418),
-            contentColor = Color.White
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 20.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 32.dp)
-            ) {
                 // Header
                 Text(
                     text = "Page manager",
@@ -222,7 +219,6 @@ fun PageManagerSheet(
                 }
             }
         }
-    }
 
     // Slot Page Picker Dialog
     val activeSlot = pickingSlot

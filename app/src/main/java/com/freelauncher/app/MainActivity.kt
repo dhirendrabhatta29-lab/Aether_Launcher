@@ -474,12 +474,17 @@ class MainActivity : FragmentActivity() {
                     else state.currentScreen != LauncherScreen.HOME
                 ))
             val baseBlurPx = when {
-                isOverlayBlurred -> 108
+                isOverlayBlurred -> 135
                 shouldBlurBackground && inContinuousCanvas ->
                     (state.frostIntensity * 160f * pagerAwayFactor).toInt().coerceIn(0, 160)
                 shouldBlurBackground -> (state.frostIntensity * 160f).toInt().coerceIn(0, 160)
                 else -> 0
             }
+            val overlayContentBlurDp by androidx.compose.animation.core.animateDpAsState(
+                targetValue = if (isOverlayBlurred) 24.dp else 0.dp,
+                animationSpec = tween(durationMillis = 220, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                label = "overlay_content_blur"
+            )
             val targetBlurPx = (baseBlurPx * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
             val wallpaperEasing = if (state.pageTransitionPreset == "metro_smooth") {
                 androidx.compose.animation.core.CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
@@ -760,6 +765,14 @@ class MainActivity : FragmentActivity() {
                     }
 
                     // Navigation and Screen switcher (Continuous Samsung Horizontal Canvas OR Discrete AnimatedContent)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (overlayContentBlurDp >= 1.dp) Modifier.blur(overlayContentBlurDp)
+                                else Modifier
+                            )
+                    ) {
                     if (state.enableSamsungPagerCanvas) {
                         val isOverlayScreen = state.currentScreen !in horizontalRingScreens
                         AnimatedContent(
@@ -1320,6 +1333,7 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
                         }
+                    }
                     }
                     }
 

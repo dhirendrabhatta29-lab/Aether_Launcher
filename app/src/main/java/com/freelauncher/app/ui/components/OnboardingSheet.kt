@@ -94,44 +94,26 @@ fun OnboardingSheet(
         label = "pulse_scale"
     )
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        Surface(
-            modifier = modifier
-                .fillMaxSize()
-                .testTag("onboarding_sheet"),
-            color = Color(0xB4090C12),
-            contentColor = Color(0xFFF3F6FC)
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                // Subtle neutral frosted glow without overriding blurred live wallpaper
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cx1 = size.width * (0.28f + 0.12f * cos(orbitPhase))
-                    val cy1 = size.height * (0.16f + 0.06f * sin(orbitPhase))
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(targetAccent.copy(alpha = 0.14f), Color.Transparent),
-                            center = Offset(cx1, cy1),
-                            radius = size.minDimension * 0.72f
-                        ),
-                        center = Offset(cx1, cy1),
-                        radius = size.minDimension * 0.72f
-                    )
-                }
+    androidx.activity.compose.BackHandler(enabled = true) {
+        onDismiss()
+    }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
+    Surface(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("onboarding_sheet"),
+        color = Color(0x6E080A0F),
+        contentColor = Color(0xFFF3F6FC)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
                     // Header bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -320,7 +302,6 @@ fun OnboardingSheet(
                 }
             }
         }
-    }
 }
 
 @Composable

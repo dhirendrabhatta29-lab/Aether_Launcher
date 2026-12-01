@@ -367,7 +367,7 @@ fun SettingsSheet(
                         scaleY = s
                         alpha = 0.55f + (0.45f * subBackProgress)
                     },
-                color = Color(0xB4090C11),
+                color = Color(0x6E080A0F),
                 contentColor = MaterialTheme.colorScheme.onBackground
             ) {
                 Column(
@@ -438,7 +438,7 @@ fun SettingsSheet(
                         clip = true
                     }
                 },
-            color = Color(0xB4090C11),
+            color = Color(0x6E080A0F),
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             LazyColumn(
