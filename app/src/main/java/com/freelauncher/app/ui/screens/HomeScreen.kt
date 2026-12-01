@@ -119,7 +119,8 @@ fun HomeScreen(
     scribbleRecognizer: ScribbleRecognizer? = null,
     onSelectScribbleCandidate: (String) -> Unit = {},
     onScribbleTouchDown: () -> Unit = {},
-    onRefreshGeminiGreeting: () -> Unit = {}
+    onRefreshGeminiGreeting: () -> Unit = {},
+    onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {}
 ) {
     BackHandler(enabled = true) {
         if (state.isClockEditMode) {
@@ -460,6 +461,17 @@ fun HomeScreen(
                         )
                     }
                 }
+                FilterChip(
+                    selected = state.homeElementsConfig.freeGridEnabled,
+                    onClick = {
+                        LauncherHaptics.playClick(context)
+                        onHomeElementsConfigChanged(
+                            state.homeElementsConfig.copy(freeGridEnabled = !state.homeElementsConfig.freeGridEnabled)
+                        )
+                    },
+                    label = { Text("Free Grid", fontSize = 12.sp) },
+                    modifier = Modifier.height(34.dp)
+                )
                 FilledTonalButton(
                     onClick = onAddHomeWidget,
                     shape = RoundedCornerShape(20.dp),
@@ -473,429 +485,304 @@ fun HomeScreen(
             }
         }
 
-        // Main Time Card Container with Free Movement / Drag Offset & Scaling
+        // Main Hero Elements: Detached 6x12 Free-Placement Grid OR Classic Centered Stack
         if ((!state.hideEverythingOnHome && !scribbleState.isActive) || isEditMode) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset {
-                        IntOffset(localOffsetX.roundToInt(), localOffsetY.roundToInt())
-                    }
-                    .pointerInput(isEditMode) {
-                        if (isEditMode) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    isDraggingCard = true
-                                },
-                                onDragEnd = {
-                                    isDraggingCard = false
-                                    onTimeCardOffsetChanged(localOffsetX, localOffsetY)
-                                },
-                                onDragCancel = {
-                                    isDraggingCard = false
-                                    onTimeCardOffsetChanged(localOffsetX, localOffsetY)
-                                }
-                            ) { change, dragAmount ->
-                                change.consume()
-                                localOffsetX += dragAmount.x
-                                localOffsetY += dragAmount.y
+            val elCfg = state.homeElementsConfig
+
+            val clockElement: @Composable () -> Unit = {
+                if (elCfg.showClock || isEditMode) {
+                    Box(
+                        modifier = Modifier
+                            .offset(y = elCfg.clockOffsetYDp.dp)
+                            .graphicsLayer { alpha = if (elCfg.showClock) elCfg.clockOpacity else 0.3f }
+                            .onGloballyPositioned { coords ->
+                                clockAnchorBounds = coords.boundsInRoot()
                             }
-                        }
-                    }
-                    .testTag("time_card_moveable_container")
-            ) {
-                val elCfg = state.homeElementsConfig
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .wrapContentSize()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    // Interactive Clock Card (also serves as Spatial Navigation Anchor)
-                    if (elCfg.showClock || isEditMode) {
-                        Box(
-                            modifier = Modifier
-                                .offset(y = elCfg.clockOffsetYDp.dp)
-                                .graphicsLayer { alpha = if (elCfg.showClock) elCfg.clockOpacity else 0.3f }
-                                .onGloballyPositioned { coords ->
-                                    clockAnchorBounds = coords.boundsInRoot()
-                                }
-                                .scale(clockAnimScale * elCfg.clockScale)
-                                .clip(RoundedCornerShape(28.dp))
-                                .then(
-                                    if (isEditMode) {
-                                        Modifier
-                                            .background(
-                                                if (isDraggingCard)
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                                else
-                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                            )
-                                            .border(
-                                                if (isDraggingCard) 2.5.dp else 1.5.dp,
-                                                MaterialTheme.colorScheme.primary,
-                                                RoundedCornerShape(28.dp)
-                                            )
-                                            .padding(vertical = 16.dp, horizontal = 18.dp)
-                                    } else {
-                                        when (state.clockBackgroundStyle) {
-                                            "solid" -> Modifier
-                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
-                                                .border(
-                                                    1.dp,
-                                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                                                    RoundedCornerShape(28.dp)
-                                                )
-                                                .padding(vertical = 14.dp, horizontal = 22.dp)
-                                            "material3" -> Modifier
-                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
-                                                .border(
-                                                    1.dp,
-                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                                    RoundedCornerShape(28.dp)
-                                                )
-                                                .padding(vertical = 14.dp, horizontal = 22.dp)
-                                            "blur" -> Modifier
-                                                .background(Color.White.copy(alpha = 0.14f))
-                                                .border(
-                                                    0.9.dp,
-                                                    Color.White.copy(alpha = 0.32f),
-                                                    RoundedCornerShape(28.dp)
-                                                )
-                                                .padding(vertical = 14.dp, horizontal = 22.dp)
-                                            "frosted" -> Modifier
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
-                                                .border(
-                                                    1.dp,
-                                                    Color.White.copy(alpha = 0.22f),
-                                                    RoundedCornerShape(28.dp)
-                                                )
-                                                .padding(vertical = 14.dp, horizontal = 22.dp)
-                                            "liquid" -> Modifier
-                                                .background(
-                                                    Brush.linearGradient(
-                                                        colors = listOf(
-                                                            Color.White.copy(alpha = 0.24f),
-                                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-                                                            Color.White.copy(alpha = 0.10f)
-                                                        )
-                                                    )
-                                                )
-                                                .border(
-                                                    1.2.dp,
-                                                    Brush.linearGradient(
-                                                        colors = listOf(
-                                                            Color.White.copy(alpha = 0.55f),
-                                                            Color.White.copy(alpha = 0.12f),
-                                                            Color.White.copy(alpha = 0.35f)
-                                                        )
-                                                    ),
-                                                    RoundedCornerShape(28.dp)
-                                                )
-                                                .padding(vertical = 14.dp, horizontal = 22.dp)
-                                            else -> Modifier.padding(vertical = 6.dp, horizontal = 8.dp)
-                                        }
-                                    }
-                                )
-                                .pointerInput(isEditMode) {
-                                    if (isEditMode) {
-                                        detectHorizontalDragGestures(
-                                            onDragStart = {
-                                                clockSwipeAccumulator = 0f
-                                            },
-                                            onDragEnd = {
-                                                val swipeThreshold = 50f
-                                                if (clockSwipeAccumulator < -swipeThreshold) {
-                                                    val nextIndex = (latestStyleIndex + 1) % allClockStyles.size
-                                                    val targetStyle = allClockStyles[nextIndex]
-                                                    onClockStyleChanged(targetStyle)
-                                                } else if (clockSwipeAccumulator > swipeThreshold) {
-                                                    val prevIndex = if ((latestStyleIndex - 1) < 0) allClockStyles.size - 1 else latestStyleIndex - 1
-                                                    val targetStyle = allClockStyles[prevIndex]
-                                                    onClockStyleChanged(targetStyle)
-                                                }
-                                                clockSwipeAccumulator = 0f
-                                            }
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            clockSwipeAccumulator += dragAmount
-                                        }
-                                    }
-                                }
-                                .combinedClickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {
-                                        if (!isEditMode) {
-                                            onOpenClock()
-                                        }
-                                    },
-                                    onLongClick = {
-                                        onClockEditModeToggled(true)
-                                    }
-                                )
-                                .testTag("minimalist_clock_container"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                MinimalistClock(
-                                    timeFlow = currentTimeFlow,
-                                    clockStyle = state.clockStyle,
-                                    modifier = Modifier.testTag("minimalist_clock")
-                                )
-                            }
-                        }
-                    }
-
-                    // Date
-                    if (elCfg.showDate) {
-                        Spacer(modifier = Modifier.height(elCfg.dateTopGapDp.dp))
-                        Text(
-                            text = dateText,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Normal,
-                                letterSpacing = 0.5.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .scale((clockAnimScale * elCfg.dateScale).coerceIn(0.6f, 1.5f))
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    if (!isEditMode) {
-                                        onOpenCalendar()
-                                    }
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .testTag("home_date_text")
-                        )
-                    }
-
-                    // Weather & Battery Glance (independently customizable style, scale, spacing & parts)
-                    if (state.showWeatherBatteryGlance && (elCfg.showWeatherPart || elCfg.showBatteryPart)) {
-                        val batteryStr = if (state.isBatteryCharging) "⚡ ${state.batteryLevel}%" else "${state.batteryLevel}%"
-                        val weatherPart = state.weatherText ?: if (state.temperatureUnit == "C") "22°C Clear" else "72°F Clear"
-                        val glanceText = listOfNotNull(
-                            if (elCfg.showWeatherPart) weatherPart else null,
-                            if (elCfg.showBatteryPart) batteryStr else null
-                        ).joinToString(" • ")
-
-                        val wbStyleMod = when (elCfg.weatherBatteryStyle) {
-                            "pill" -> Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
-                            "frosted" -> Modifier
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
-                            else -> Modifier
-                        }
-
-                        Spacer(modifier = Modifier.height(elCfg.weatherBatteryTopGapDp.dp))
-                        Text(
-                            text = glanceText,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 0.5.sp,
-                                fontSize = 13.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .scale((clockAnimScale * elCfg.weatherBatteryScale).coerceIn(0.6f, 1.5f))
-                                .then(wbStyleMod)
-                                .testTag("home_weather_battery_glance")
-                        )
-                    }
-
-                    // Quick Action Icons Row: Configurable & Expandable Shortcuts with Spacing & Opacity Support
-                    if (!isEditMode && state.homeQuickIconKeys.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(elCfg.quickActionsTopGapDp.dp))
-                        val whatsappApp = remember(state.installedApps) {
-                            state.installedApps.find { it.packageName == "com.whatsapp" || it.packageName == "com.whatsapp.w4b" || it.label.equals("whatsapp", ignoreCase = true) }
-                        }
-                        val cameraApp = remember(state.installedApps) {
-                            state.installedApps.find { it.packageName.contains("camera") || it.label.equals("camera", ignoreCase = true) }
-                        }
-                        var isTorchOn by remember { mutableStateOf(false) }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(elCfg.quickActionsSpacingDp.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .scale(clockAnimScale.coerceAtMost(1.1f))
-                                .graphicsLayer { alpha = elCfg.quickActionsOpacity }
-                                .padding(vertical = 4.dp)
-                        ) {
-                            state.homeQuickIconKeys.forEach { key ->
-                                val customApp = remember(key, state.installedApps) {
-                                    if (key.startsWith("app:")) {
-                                        val pkg = key.removePrefix("app:")
-                                        state.installedApps.find { it.packageName == pkg }
-                                    } else null
-                                }
-                                val (iconVec, contentDesc) = when (key) {
-                                    "music" -> Icons.Outlined.MusicNote to "Music"
-                                    "phone" -> Icons.Outlined.Call to "Phone"
-                                    "camera" -> Icons.Outlined.CameraAlt to "Camera"
-                                    "messages" -> Icons.AutoMirrored.Outlined.Chat to "Messages"
-                                    "calendar" -> Icons.Outlined.CalendarToday to "Calendar"
-                                    "torch" -> Icons.Outlined.FlashlightOn to "Torch"
-                                    "settings" -> Icons.Outlined.Settings to "Settings"
-                                    else -> Icons.Outlined.MusicNote to (customApp?.label ?: key)
-                                }
-                                val onActionClick: () -> Unit = {
-                                    LauncherHaptics.playClick(context)
-                                    if (customApp != null) {
-                                        onLaunchApp(customApp)
-                                    } else when (key) {
-                                        "music" -> onOpenMusicPlayer()
-                                        "phone" -> onOpenDialer()
-                                        "camera" -> {
-                                            if (cameraApp != null) {
-                                                onLaunchApp(cameraApp)
-                                            } else {
-                                                try {
-                                                    val intent = android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    }
-                                                    context.startActivity(intent)
-                                                } catch (_: Exception) {
-                                                    onOpenSearch()
-                                                }
-                                            }
-                                        }
-                                        "messages" -> {
-                                            if (whatsappApp != null) {
-                                                onLaunchApp(whatsappApp)
-                                            } else {
-                                                try {
-                                                    val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
-                                                        addCategory(android.content.Intent.CATEGORY_APP_MESSAGING)
-                                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    }
-                                                    context.startActivity(intent)
-                                                } catch (_: Exception) {
-                                                    onOpenSearch()
-                                                }
-                                            }
-                                        }
-                                        "calendar" -> onOpenCalendar()
-                                        "torch" -> {
-                                            try {
-                                                val cm = context.getSystemService(android.content.Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
-                                                val camId = cm?.cameraIdList?.firstOrNull()
-                                                if (camId != null) {
-                                                    isTorchOn = !isTorchOn
-                                                    cm.setTorchMode(camId, isTorchOn)
-                                                }
-                                            } catch (_: Exception) {}
-                                        }
-                                        "settings" -> onOpenSettings()
-                                    }
-                                }
-
-                                val pillBgModifier = when (state.homeQuickIconsStyle) {
-                                    "none" -> Modifier
-                                    "solid" -> Modifier
-                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape)
-                                        .border(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape)
-                                    "material3" -> Modifier
-                                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape)
-                                    "blur" -> Modifier
-                                        .background(Color.White.copy(alpha = 0.16f), CircleShape)
-                                        .border(0.9.dp, Color.White.copy(alpha = 0.34f), CircleShape)
-                                    "liquid" -> Modifier
+                            .scale(clockAnimScale * elCfg.clockScale)
+                            .clip(RoundedCornerShape(28.dp))
+                            .then(
+                                if (isEditMode) {
+                                    Modifier
                                         .background(
-                                            Brush.linearGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.28f),
-                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
-                                                    Color.White.copy(alpha = 0.12f)
-                                                )
-                                            ),
-                                            CircleShape
+                                            if (isDraggingCard)
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                            else
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                                         )
                                         .border(
-                                            1.1.dp,
-                                            Brush.linearGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.55f),
-                                                    Color.White.copy(alpha = 0.14f),
-                                                    Color.White.copy(alpha = 0.35f)
-                                                )
-                                            ),
-                                            CircleShape
+                                            if (isDraggingCard) 2.5.dp else 1.5.dp,
+                                            MaterialTheme.colorScheme.primary,
+                                            RoundedCornerShape(28.dp)
                                         )
-                                    else -> Modifier // "frosted"
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), CircleShape)
-                                        .border(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), CircleShape)
-                                }
-
-                                val quickSizeDp = state.homeQuickIconsSizeDp.coerceIn(28, 56)
-                                val iconGlyphColor = when {
-                                    key == "torch" && isTorchOn -> MaterialTheme.colorScheme.primary
-                                    state.homeQuickIconsStyle == "material3" -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f)
-                                }
-
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(quickSizeDp.dp)
-                                        .clip(CircleShape)
-                                        .then(pillBgModifier)
-                                        .clickable(onClick = onActionClick)
-                                        .testTag("home_quick_icon_$key")
-                                ) {
-                                    val quickIconVec = if (key.startsWith("app:")) {
-                                        resolveQuickActionIconForApp(customApp, key.removePrefix("app:"))
-                                    } else {
-                                        iconVec
+                                        .padding(vertical = 12.dp, horizontal = 16.dp)
+                                } else {
+                                    when (state.clockBackgroundStyle) {
+                                        "solid" -> Modifier
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(28.dp))
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        "material3" -> Modifier
+                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
+                                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(28.dp))
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        "blur" -> Modifier
+                                            .background(Color.White.copy(alpha = 0.14f))
+                                            .border(0.9.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(28.dp))
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        "frosted" -> Modifier
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        "liquid" -> Modifier
+                                            .background(
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        Color.White.copy(alpha = 0.24f),
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                                                        Color.White.copy(alpha = 0.10f)
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                1.2.dp,
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        Color.White.copy(alpha = 0.55f),
+                                                        Color.White.copy(alpha = 0.12f),
+                                                        Color.White.copy(alpha = 0.35f)
+                                                    )
+                                                ),
+                                                RoundedCornerShape(28.dp)
+                                            )
+                                            .padding(vertical = 14.dp, horizontal = 22.dp)
+                                        else -> Modifier.padding(vertical = 6.dp, horizontal = 8.dp)
                                     }
-                                    Icon(
-                                        imageVector = quickIconVec,
-                                        contentDescription = contentDesc,
-                                        tint = iconGlyphColor,
-                                        modifier = Modifier.size((quickSizeDp * 0.47f).dp)
-                                    )
+                                }
+                            )
+                            .pointerInput(isEditMode, elCfg.freeGridEnabled) {
+                                if (isEditMode && !elCfg.freeGridEnabled) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { clockSwipeAccumulator = 0f },
+                                        onDragEnd = {
+                                            val swipeThreshold = 50f
+                                            if (clockSwipeAccumulator < -swipeThreshold) {
+                                                val nextIndex = (latestStyleIndex + 1) % allClockStyles.size
+                                                onClockStyleChanged(allClockStyles[nextIndex])
+                                            } else if (clockSwipeAccumulator > swipeThreshold) {
+                                                val prevIndex = if ((latestStyleIndex - 1) < 0) allClockStyles.size - 1 else latestStyleIndex - 1
+                                                onClockStyleChanged(allClockStyles[prevIndex])
+                                            }
+                                            clockSwipeAccumulator = 0f
+                                        }
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        clockSwipeAccumulator += dragAmount
+                                    }
                                 }
                             }
+                            .combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { if (!isEditMode) onOpenClock() },
+                                onLongClick = { onClockEditModeToggled(true) }
+                            )
+                            .testTag("minimalist_clock_container"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            MinimalistClock(
+                                timeFlow = currentTimeFlow,
+                                clockStyle = state.clockStyle,
+                                modifier = Modifier.testTag("minimalist_clock")
+                            )
                         }
+                    }
+                }
+            }
 
-                        Spacer(modifier = Modifier.height(elCfg.greetingTopGapDp.dp))
+            val dateElement: @Composable () -> Unit = {
+                if (elCfg.showDate || isEditMode) {
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (elCfg.showDate) 0.92f else 0.3f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .scale((clockAnimScale * elCfg.dateScale).coerceIn(0.6f, 1.5f))
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { if (!isEditMode) onOpenCalendar() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("home_date_text")
+                    )
+                }
+            }
+
+            val weatherBatteryElement: @Composable () -> Unit = {
+                if ((state.showWeatherBatteryGlance || isEditMode) && (elCfg.showWeatherPart || elCfg.showBatteryPart)) {
+                    val batteryStr = if (state.isBatteryCharging) "⚡ ${state.batteryLevel}%" else "${state.batteryLevel}%"
+                    val weatherPart = state.weatherText ?: if (state.temperatureUnit == "C") "22°C Clear" else "72°F Clear"
+                    val glanceText = listOfNotNull(
+                        if (elCfg.showWeatherPart) weatherPart else null,
+                        if (elCfg.showBatteryPart) batteryStr else null
+                    ).joinToString(" • ")
+
+                    val wbStyleMod = when (elCfg.weatherBatteryStyle) {
+                        "pill" -> Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                        "frosted" -> Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                        else -> Modifier
                     }
 
-                    // Contextual Greeting (independently customizable style, scale, spacing & opacity)
-                    if (elCfg.showGreeting) {
-                        val canTapGeminiGreeting = state.customGreeting == "gemini_ai" && !isEditMode
-                        val greetBgMod = when (elCfg.greetingStyle) {
-                            "pill" -> Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .padding(horizontal = 12.dp, vertical = 4.dp)
-                            "frosted" -> Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 4.dp)
-                            else -> Modifier
-                        }
-                        val greetFontStyle = if (elCfg.greetingStyle == "italic") androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
+                    Text(
+                        text = glanceText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.5.sp,
+                            fontSize = 13.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (state.showWeatherBatteryGlance) 0.88f else 0.3f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .scale((clockAnimScale * elCfg.weatherBatteryScale).coerceIn(0.6f, 1.5f))
+                            .then(wbStyleMod)
+                            .testTag("home_weather_battery_glance")
+                    )
+                }
+            }
 
+            val quickActionsElement: @Composable () -> Unit = {
+                if (state.homeQuickIconKeys.isNotEmpty() && (!isEditMode || elCfg.freeGridEnabled)) {
+                    val whatsappApp = remember(state.installedApps) {
+                        state.installedApps.find { it.packageName == "com.whatsapp" || it.packageName == "com.whatsapp.w4b" || it.label.equals("whatsapp", ignoreCase = true) }
+                    }
+                    val cameraApp = remember(state.installedApps) {
+                        state.installedApps.find { it.packageName.contains("camera") || it.label.equals("camera", ignoreCase = true) }
+                    }
+                    var isTorchOn by remember { mutableStateOf(false) }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(elCfg.quickActionsSpacingDp.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .scale(clockAnimScale.coerceAtMost(1.1f))
+                            .graphicsLayer { alpha = elCfg.quickActionsOpacity }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        state.homeQuickIconKeys.forEach { key ->
+                            val customApp = remember(key, state.installedApps) {
+                                if (key.startsWith("app:")) {
+                                    val pkg = key.removePrefix("app:")
+                                    state.installedApps.find { it.packageName == pkg }
+                                } else null
+                            }
+                            val (iconVec, contentDesc) = when (key) {
+                                "music" -> Icons.Outlined.MusicNote to "Music"
+                                "phone" -> Icons.Outlined.Call to "Phone"
+                                "camera" -> Icons.Outlined.CameraAlt to "Camera"
+                                "messages" -> Icons.AutoMirrored.Outlined.Chat to "Messages"
+                                "calendar" -> Icons.Outlined.CalendarToday to "Calendar"
+                                "torch" -> Icons.Outlined.FlashlightOn to "Torch"
+                                "settings" -> Icons.Outlined.Settings to "Settings"
+                                else -> Icons.Outlined.MusicNote to (customApp?.label ?: key)
+                            }
+                            val onActionClick: () -> Unit = {
+                                LauncherHaptics.playClick(context)
+                                if (customApp != null) {
+                                    onLaunchApp(customApp)
+                                } else when (key) {
+                                    "music" -> onOpenMusicPlayer()
+                                    "phone" -> onOpenDialer()
+                                    "camera" -> {
+                                        if (cameraApp != null) onLaunchApp(cameraApp)
+                                        else try {
+                                            context.startActivity(android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply { addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) })
+                                        } catch (_: Exception) { onOpenSearch() }
+                                    }
+                                    "messages" -> {
+                                        if (whatsappApp != null) onLaunchApp(whatsappApp)
+                                        else try {
+                                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_APP_MESSAGING); addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) })
+                                        } catch (_: Exception) { onOpenSearch() }
+                                    }
+                                    "calendar" -> onOpenCalendar()
+                                    "torch" -> {
+                                        try {
+                                            val cm = context.getSystemService(android.content.Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
+                                            val camId = cm?.cameraIdList?.firstOrNull()
+                                            if (camId != null) {
+                                                isTorchOn = !isTorchOn
+                                                cm.setTorchMode(camId, isTorchOn)
+                                            }
+                                        } catch (_: Exception) {}
+                                    }
+                                    "settings" -> onOpenSettings()
+                                }
+                            }
+
+                            val pillBgModifier = when (state.homeQuickIconsStyle) {
+                                "none" -> Modifier
+                                "solid" -> Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape).border(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape)
+                                "material3" -> Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape).border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape)
+                                "blur" -> Modifier.background(Color.White.copy(alpha = 0.16f), CircleShape).border(0.9.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                                "liquid" -> Modifier
+                                    .background(Brush.linearGradient(colors = listOf(Color.White.copy(alpha = 0.28f), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f), Color.White.copy(alpha = 0.12f))), CircleShape)
+                                    .border(1.1.dp, Brush.linearGradient(colors = listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.35f))), CircleShape)
+                                else -> Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), CircleShape).border(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), CircleShape)
+                            }
+
+                            val quickSizeDp = state.homeQuickIconsSizeDp.coerceIn(28, 56)
+                            val iconGlyphColor = when {
+                                key == "torch" && isTorchOn -> MaterialTheme.colorScheme.primary
+                                state.homeQuickIconsStyle == "material3" -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f)
+                            }
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(quickSizeDp.dp)
+                                    .clip(CircleShape)
+                                    .then(pillBgModifier)
+                                    .clickable(enabled = !isEditMode, onClick = onActionClick)
+                                    .testTag("home_quick_icon_$key")
+                            ) {
+                                val quickIconVec = if (key.startsWith("app:")) resolveQuickActionIconForApp(customApp, key.removePrefix("app:")) else iconVec
+                                Icon(imageVector = quickIconVec, contentDescription = contentDesc, tint = iconGlyphColor, modifier = Modifier.size((quickSizeDp * 0.47f).dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            val greetingElement: @Composable () -> Unit = {
+                if (elCfg.showGreeting || isEditMode) {
+                    val canTapGeminiGreeting = state.customGreeting == "gemini_ai" && !isEditMode
+                    val greetBgMod = when (elCfg.greetingStyle) {
+                        "pill" -> Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)).padding(horizontal = 12.dp, vertical = 4.dp)
+                        "frosted" -> Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f)).border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                        else -> Modifier
+                    }
+                    val greetFontStyle = if (elCfg.greetingStyle == "italic") androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .scale((clockAnimScale * elCfg.greetingScale).coerceIn(0.6f, 1.5f))
-                                .graphicsLayer { alpha = elCfg.greetingOpacity }
+                                .graphicsLayer { alpha = if (elCfg.showGreeting) elCfg.greetingOpacity else 0.3f }
                                 .then(greetBgMod)
                                 .then(
                                     if (canTapGeminiGreeting) Modifier
@@ -910,9 +797,7 @@ fun HomeScreen(
                         ) {
                             AnimatedContent(
                                 targetState = greetingText,
-                                transitionSpec = {
-                                    fadeIn(tween(320)) togetherWith fadeOut(tween(220))
-                                },
+                                transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(220)) },
                                 label = "home_greeting_crossfade"
                             ) { targetGreeting ->
                                 Text(
@@ -928,35 +813,172 @@ fun HomeScreen(
                                 )
                             }
                             if (canTapGeminiGreeting && state.isRefreshingGeminiGreeting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(10.dp),
-                                    strokeWidth = 1.4.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                CircularProgressIndicator(modifier = Modifier.size(10.dp), strokeWidth = 1.4.dp, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        if (state.showTimeAway && state.hasUsagePermission && state.timeAwayStats != null) {
+                            val todayMins = state.timeAwayStats.todayScreenTimeMinutes
+                            val hrs = todayMins / 60
+                            val mins = todayMins % 60
+                            val timeFormatted = if (hrs > 0) "${hrs}h ${mins}m" else "${mins}m"
+                            Text(
+                                text = "$timeFormatted screen time today",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.scale(clockAnimScale.coerceAtMost(1.1f)).testTag("home_phone_free_today_text")
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (elCfg.freeGridEnabled) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val canvasWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
+                    val canvasHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+
+                    if (isEditMode) {
+                        val dotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                            val cols = 6
+                            val rows = 12
+                            for (c in 1 until cols) {
+                                for (r in 1 until rows) {
+                                    drawCircle(
+                                        color = dotColor,
+                                        radius = 2.2.dp.toPx(),
+                                        center = androidx.compose.ui.geometry.Offset(size.width * (c / cols.toFloat()), size.height * (r / rows.toFloat()))
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // Active Screen Time Today Indicator
-                    if (state.showTimeAway && state.hasUsagePermission && state.timeAwayStats != null) {
-                        val todayMins = state.timeAwayStats.todayScreenTimeMinutes
-                        val hrs = todayMins / 60
-                        val mins = todayMins % 60
-                        val timeFormatted = if (hrs > 0) "${hrs}h ${mins}m" else "${mins}m"
+                    @Composable
+                    fun FreeSlot(
+                        tag: String,
+                        normX: Float,
+                        normY: Float,
+                        onMoved: (Float, Float) -> Unit,
+                        slotContent: @Composable () -> Unit
+                    ) {
+                        var dragX by remember(normX) { mutableFloatStateOf(normX) }
+                        var dragY by remember(normY) { mutableFloatStateOf(normY) }
+                        var elemW by remember { mutableIntStateOf(0) }
+                        var elemH by remember { mutableIntStateOf(0) }
 
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "$timeFormatted screen time today",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 0.5.sp
-                            ),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                            textAlign = TextAlign.Center,
+                        val offsetX = (dragX * canvasWidthPx - elemW / 2f).roundToInt()
+                            .coerceIn(12, (canvasWidthPx - elemW - 12f).toInt().coerceAtLeast(12))
+                        val offsetY = (dragY * canvasHeightPx - elemH / 2f).roundToInt()
+                            .coerceIn(48, (canvasHeightPx - elemH - 48f).toInt().coerceAtLeast(48))
+
+                        Box(
                             modifier = Modifier
-                                .scale(clockAnimScale.coerceAtMost(1.1f))
-                                .testTag("home_phone_free_today_text")
-                        )
+                                .offset { IntOffset(offsetX, offsetY) }
+                                .onGloballyPositioned { coords ->
+                                    elemW = coords.size.width
+                                    elemH = coords.size.height
+                                }
+                                .then(
+                                    if (isEditMode) {
+                                        Modifier
+                                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                            .pointerInput(isEditMode) {
+                                                detectDragGestures(
+                                                    onDragEnd = {
+                                                        // Snap softly to 6x12 grid increments
+                                                        val snappedX = (kotlin.math.round(dragX * 12f) / 12f).coerceIn(0.10f, 0.90f)
+                                                        val snappedY = (kotlin.math.round(dragY * 24f) / 24f).coerceIn(0.12f, 0.88f)
+                                                        dragX = snappedX
+                                                        dragY = snappedY
+                                                        onMoved(snappedX, snappedY)
+                                                    }
+                                                ) { change, dragAmount ->
+                                                    change.consume()
+                                                    dragX = (dragX + dragAmount.x / canvasWidthPx).coerceIn(0.08f, 0.92f)
+                                                    dragY = (dragY + dragAmount.y / canvasHeightPx).coerceIn(0.10f, 0.90f)
+                                                }
+                                            }
+                                            .padding(4.dp)
+                                    } else Modifier
+                                )
+                                .testTag(tag)
+                        ) {
+                            slotContent()
+                        }
+                    }
+
+                    FreeSlot("free_grid_clock", elCfg.clockPosX, elCfg.clockPosY, { x, y ->
+                        onHomeElementsConfigChanged(elCfg.copy(clockPosX = x, clockPosY = y))
+                    }) { clockElement() }
+                    FreeSlot("free_grid_date", elCfg.datePosX, elCfg.datePosY, { x, y ->
+                        onHomeElementsConfigChanged(elCfg.copy(datePosX = x, datePosY = y))
+                    }) { dateElement() }
+                    FreeSlot("free_grid_weather", elCfg.weatherPosX, elCfg.weatherPosY, { x, y ->
+                        onHomeElementsConfigChanged(elCfg.copy(weatherPosX = x, weatherPosY = y))
+                    }) { weatherBatteryElement() }
+                    FreeSlot("free_grid_quick", elCfg.quickActionsPosX, elCfg.quickActionsPosY, { x, y ->
+                        onHomeElementsConfigChanged(elCfg.copy(quickActionsPosX = x, quickActionsPosY = y))
+                    }) { quickActionsElement() }
+                    FreeSlot("free_grid_greeting", elCfg.greetingPosX, elCfg.greetingPosY, { x, y ->
+                        onHomeElementsConfigChanged(elCfg.copy(greetingPosX = x, greetingPosY = y))
+                    }) { greetingElement() }
+                }
+            } else {
+                // Classic Centered Stack (whole-card drag preserved)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset {
+                            IntOffset(localOffsetX.roundToInt(), localOffsetY.roundToInt())
+                        }
+                        .pointerInput(isEditMode) {
+                            if (isEditMode) {
+                                detectDragGestures(
+                                    onDragStart = { isDraggingCard = true },
+                                    onDragEnd = {
+                                        isDraggingCard = false
+                                        onTimeCardOffsetChanged(localOffsetX, localOffsetY)
+                                    },
+                                    onDragCancel = {
+                                        isDraggingCard = false
+                                        onTimeCardOffsetChanged(localOffsetX, localOffsetY)
+                                    }
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    localOffsetX += dragAmount.x
+                                    localOffsetY += dragAmount.y
+                                }
+                            }
+                        }
+                        .testTag("time_card_moveable_container")
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .wrapContentSize()
+                            .padding(horizontal = 12.dp)
+                    ) {
+                        clockElement()
+                        if (elCfg.showDate) {
+                            Spacer(modifier = Modifier.height(elCfg.dateTopGapDp.dp))
+                            dateElement()
+                        }
+                        if (state.showWeatherBatteryGlance && (elCfg.showWeatherPart || elCfg.showBatteryPart)) {
+                            Spacer(modifier = Modifier.height(elCfg.weatherBatteryTopGapDp.dp))
+                            weatherBatteryElement()
+                        }
+                        if (!isEditMode && state.homeQuickIconKeys.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(elCfg.quickActionsTopGapDp.dp))
+                            quickActionsElement()
+                        }
+                        if (elCfg.showGreeting) {
+                            Spacer(modifier = Modifier.height(elCfg.greetingTopGapDp.dp))
+                            greetingElement()
+                        }
                     }
                 }
             }
@@ -1677,7 +1699,11 @@ fun HomeScreen(
                 ),
                 modifier = Modifier
                     .align(finderAlignment)
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .padding(
+                        start = state.finderButtonOffsetXDp.coerceIn(8, 64).dp,
+                        end = state.finderButtonOffsetXDp.coerceIn(8, 64).dp,
+                        bottom = state.finderButtonOffsetYDp.coerceIn(12, 160).dp
+                    )
                     .testTag("home_finder_pill")
             ) {
                 Row(

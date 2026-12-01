@@ -231,7 +231,16 @@ data class LauncherUiState(
     val homeElementsConfig: HomeElementsConfig = HomeElementsConfig(),
     val enableUnlockRipple: Boolean = true,
     val unlockRippleSensorY: Float = 0.83f,
-    val unlockRippleTriggerCount: Int = 0
+    val unlockRippleTriggerCount: Int = 0,
+    val themeAccentPreset: com.freelauncher.app.ui.theme.ThemeAccentPreset = com.freelauncher.app.ui.theme.ThemeAccentPreset.DEFAULT,
+    val themeContrastMode: com.freelauncher.app.ui.theme.ThemeContrastMode = com.freelauncher.app.ui.theme.ThemeContrastMode.BALANCED,
+    val finderButtonOffsetYDp: Int = 44,
+    val finderButtonOffsetXDp: Int = 24,
+    val unlockRippleStrength: Float = 1.0f,
+    val unlockRippleSpeed: Float = 1.0f,
+    val aiIconRecipes: Map<String, com.freelauncher.app.data.service.AiIconStyleRecipe> = emptyMap(),
+    val isAnalyzingAiIcons: Boolean = false,
+    val aiIconStatus: String? = null
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -563,6 +572,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val homeElementsConfig = HomeElementsConfig.deserialize(settingsMap["home_elements_config"])
                 val enableUnlockRipple = settingsMap["enable_unlock_ripple"] != "false"
                 val unlockRippleSensorY = settingsMap["unlock_ripple_sensor_y"]?.toFloatOrNull()?.coerceIn(0.68f, 0.94f) ?: 0.83f
+                val themeAccentPreset = com.freelauncher.app.ui.theme.ThemeAccentPreset.fromId(
+                    settingsMap["theme_accent_preset"] ?: "default"
+                )
+                val themeContrastMode = com.freelauncher.app.ui.theme.ThemeContrastMode.fromId(
+                    settingsMap["theme_contrast_mode"] ?: "balanced"
+                )
+                val finderButtonOffsetYDp = settingsMap["finder_button_offset_y_dp"]?.toIntOrNull()?.coerceIn(16, 140) ?: 44
+                val finderButtonOffsetXDp = settingsMap["finder_button_offset_x_dp"]?.toIntOrNull()?.coerceIn(8, 64) ?: 24
+                val unlockRippleStrength = settingsMap["unlock_ripple_strength"]?.toFloatOrNull()?.coerceIn(0.4f, 1.8f) ?: 1.0f
+                val unlockRippleSpeed = settingsMap["unlock_ripple_speed"]?.toFloatOrNull()?.coerceIn(0.6f, 1.6f) ?: 1.0f
+                val aiIconRecipes = com.freelauncher.app.data.service.GeminiIconAssistant.deserializeRecipes(
+                    settingsMap["ai_icon_recipes_json"]
+                )
+                iconPackManager.setAiIconRecipes(aiIconRecipes)
 
                 _uiState.update { state ->
                     state.copy(
@@ -676,7 +699,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         folderAppOrders = folderAppOrders,
                         homeElementsConfig = homeElementsConfig,
                         enableUnlockRipple = enableUnlockRipple,
-                        unlockRippleSensorY = unlockRippleSensorY
+                        unlockRippleSensorY = unlockRippleSensorY,
+                        themeAccentPreset = themeAccentPreset,
+                        themeContrastMode = themeContrastMode,
+                        finderButtonOffsetYDp = finderButtonOffsetYDp,
+                        finderButtonOffsetXDp = finderButtonOffsetXDp,
+                        unlockRippleStrength = unlockRippleStrength,
+                        unlockRippleSpeed = unlockRippleSpeed,
+                        aiIconRecipes = aiIconRecipes
                     )
                 }
             }
@@ -707,6 +737,52 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun triggerUnlockRipple() {
         _uiState.update { it.copy(unlockRippleTriggerCount = it.unlockRippleTriggerCount + 1) }
+    }
+
+    fun setThemeAccentPreset(preset: com.freelauncher.app.ui.theme.ThemeAccentPreset) {
+        _uiState.update { it.copy(themeAccentPreset = preset) }
+        viewModelScope.launch {
+            repository.updateSetting("theme_accent_preset", preset.id)
+        }
+    }
+
+    fun setThemeContrastMode(mode: com.freelauncher.app.ui.theme.ThemeContrastMode) {
+        _uiState.update { it.copy(themeContrastMode = mode) }
+        viewModelScope.launch {
+            repository.updateSetting("theme_contrast_mode", mode.id)
+        }
+    }
+
+    fun setFinderButtonOffsetYDp(offsetDp: Int) {
+        val clamped = offsetDp.coerceIn(16, 140)
+        _uiState.update { it.copy(finderButtonOffsetYDp = clamped) }
+        viewModelScope.launch {
+            repository.updateSetting("finder_button_offset_y_dp", clamped.toString())
+        }
+    }
+
+    fun setFinderButtonOffsetXDp(offsetDp: Int) {
+        val clamped = offsetDp.coerceIn(8, 64)
+        _uiState.update { it.copy(finderButtonOffsetXDp = clamped) }
+        viewModelScope.launch {
+            repository.updateSetting("finder_button_offset_x_dp", clamped.toString())
+        }
+    }
+
+    fun setUnlockRippleStrength(strength: Float) {
+        val clamped = strength.coerceIn(0.4f, 1.8f)
+        _uiState.update { it.copy(unlockRippleStrength = clamped) }
+        viewModelScope.launch {
+            repository.updateSetting("unlock_ripple_strength", clamped.toString())
+        }
+    }
+
+    fun setUnlockRippleSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.6f, 1.6f)
+        _uiState.update { it.copy(unlockRippleSpeed = clamped) }
+        viewModelScope.launch {
+            repository.updateSetting("unlock_ripple_speed", clamped.toString())
+        }
     }
 
     fun setLandscapeModeEnabled(enabled: Boolean) {
@@ -1191,6 +1267,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun launchApp(context: Context, app: AppItem) {
+        val activeQuery = _uiState.value.finderQuery.takeIf { it.isNotBlank() }
+            ?: _uiState.value.searchQuery.takeIf { it.isNotBlank() }
+        if (!activeQuery.isNullOrBlank()) {
+            com.freelauncher.app.data.service.SearchLearningStore.recordSelection(
+                context = context,
+                rawQuery = activeQuery,
+                packageName = app.packageName
+            )
+        }
         if (_uiState.value.isBiometricLockEnabled && app.packageName in _uiState.value.lockedAppPackages) {
             pendingSearchUnlock = false
             pendingDisableBiometric = false
@@ -2999,11 +3084,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun createAiWidget(prompt: String) {
+        createAiWidgetAdvanced(prompt = prompt, preferredType = "auto", pinToHome = true)
+    }
+
+    fun createAiWidgetAdvanced(prompt: String, preferredType: String = "auto", pinToHome: Boolean = true) {
         viewModelScope.launch {
             _uiState.update { it.copy(isGeneratingAiWidget = true) }
             val spec = com.freelauncher.app.data.service.GeminiService.generateAiWidget(
                 apiKey = _uiState.value.geminiApiKey,
-                userPrompt = prompt
+                userPrompt = prompt,
+                preferredType = preferredType,
+                pinToHome = pinToHome
             )
             val updated = _uiState.value.aiWidgets + spec
             _uiState.update {
@@ -3355,6 +3446,86 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }
+        }
+    }
+
+    fun runGeminiIconPackAssistant() {
+        val currentState = _uiState.value
+        val key = currentState.geminiApiKey.trim()
+        if (key.isBlank()) {
+            _uiState.update {
+                it.copy(aiIconStatus = "Add your Gemini API key in Settings -> AI & Gemini first")
+            }
+            return
+        }
+        if (currentState.isAnalyzingAiIcons) return
+
+        val allApps = currentState.installedApps
+        val activePack = currentState.selectedIconPackPackage
+        val unthemedApps = allApps.filter { app ->
+            app.packageName !in currentState.customAppIcons &&
+                !iconPackManager.isAppThemedInPack(app.packageName, activePack)
+        }
+        if (unthemedApps.isEmpty()) {
+            _uiState.update {
+                it.copy(aiIconStatus = "All ${allApps.size} icons are already themed!")
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isAnalyzingAiIcons = true, aiIconStatus = "Analyzing icon pack palette...") }
+        viewModelScope.launch {
+            try {
+                val style = com.freelauncher.app.data.service.GeminiIconAssistant.analyzeActiveIconPack(
+                    iconPackManager = iconPackManager,
+                    packPackage = activePack,
+                    installedApps = allApps
+                )
+                val packLabel = currentState.installedIconPacks.find { it.packageName == activePack }?.name ?: "Active Theme"
+                _uiState.update {
+                    it.copy(aiIconStatus = "Designing matching icons for ${unthemedApps.size} unthemed apps...")
+                }
+                val newRecipes = com.freelauncher.app.data.service.GeminiIconAssistant.generateMatchingIconsForUnthemed(
+                    apiKey = key,
+                    packName = packLabel,
+                    analysis = style
+                )
+                val merged = currentState.aiIconRecipes.toMutableMap().apply {
+                    putAll(newRecipes)
+                }
+                iconPackManager.setAiIconRecipes(merged)
+                repository.updateSetting(
+                    "ai_icon_recipes_json",
+                    com.freelauncher.app.data.service.GeminiIconAssistant.serializeRecipes(merged)
+                )
+                _uiState.update {
+                    it.copy(
+                        aiIconRecipes = merged,
+                        isAnalyzingAiIcons = false,
+                        aiIconStatus = "Styled ${newRecipes.size} unthemed icons to match $packLabel"
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingAiIcons = false,
+                        aiIconStatus = "Icon Assistant error: ${e.message ?: "Check internet or API key"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearAiIconRecipes() {
+        iconPackManager.setAiIconRecipes(emptyMap())
+        _uiState.update {
+            it.copy(
+                aiIconRecipes = emptyMap(),
+                aiIconStatus = "Cleared Gemini-generated icon styles"
+            )
+        }
+        viewModelScope.launch {
+            repository.updateSetting("ai_icon_recipes_json", "")
         }
     }
 

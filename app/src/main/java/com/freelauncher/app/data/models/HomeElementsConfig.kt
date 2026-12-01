@@ -4,7 +4,8 @@ import java.util.Locale
 
 /**
  * Independent customization settings for each Home Screen hero element so users can toggle,
- * scale, space, and style Clock, Date, Weather & Battery, Quick Actions, and Greetings separately.
+ * scale, space, style, and independently position Clock, Date, Weather & Battery,
+ * Quick Actions, and Greetings across a snap-grid canvas.
  */
 data class HomeElementsConfig(
     val showClock: Boolean = true,
@@ -26,31 +27,56 @@ data class HomeElementsConfig(
     val greetingScale: Float = 1.0f,
     val greetingStyle: String = "plain", // "plain", "italic", "pill", "frosted"
     val greetingTopGapDp: Int = 8,
-    val greetingOpacity: Float = 0.85f
+    val greetingOpacity: Float = 0.85f,
+    // Independent free-grid coordinates (normalized 0.08..0.92 across screen width & height)
+    val freeGridEnabled: Boolean = false,
+    val clockPosX: Float = 0.50f,
+    val clockPosY: Float = 0.28f,
+    val datePosX: Float = 0.50f,
+    val datePosY: Float = 0.42f,
+    val weatherPosX: Float = 0.50f,
+    val weatherPosY: Float = 0.48f,
+    val quickActionsPosX: Float = 0.50f,
+    val quickActionsPosY: Float = 0.56f,
+    val greetingPosX: Float = 0.50f,
+    val greetingPosY: Float = 0.65f
 ) {
     companion object {
         fun serialize(cfg: HomeElementsConfig): String {
+            fun fmt(v: Float, min: Float, max: Float) =
+                String.format(Locale.US, "%.2f", v.coerceIn(min, max))
             return listOf(
                 "showClock=${cfg.showClock}",
-                "clockScale=${String.format(Locale.US, "%.2f", cfg.clockScale.coerceIn(0.6f, 1.5f))}",
+                "clockScale=${fmt(cfg.clockScale, 0.6f, 1.5f)}",
                 "clockOffsetYDp=${cfg.clockOffsetYDp.coerceIn(-40, 40)}",
-                "clockOpacity=${String.format(Locale.US, "%.2f", cfg.clockOpacity.coerceIn(0.2f, 1.0f))}",
+                "clockOpacity=${fmt(cfg.clockOpacity, 0.2f, 1.0f)}",
                 "showDate=${cfg.showDate}",
-                "dateScale=${String.format(Locale.US, "%.2f", cfg.dateScale.coerceIn(0.7f, 1.5f))}",
+                "dateScale=${fmt(cfg.dateScale, 0.7f, 1.5f)}",
                 "dateTopGapDp=${cfg.dateTopGapDp.coerceIn(0, 32)}",
-                "weatherBatteryScale=${String.format(Locale.US, "%.2f", cfg.weatherBatteryScale.coerceIn(0.7f, 1.5f))}",
+                "weatherBatteryScale=${fmt(cfg.weatherBatteryScale, 0.7f, 1.5f)}",
                 "weatherBatteryStyle=${cfg.weatherBatteryStyle}",
                 "weatherBatteryTopGapDp=${cfg.weatherBatteryTopGapDp.coerceIn(0, 28)}",
                 "showWeatherPart=${cfg.showWeatherPart}",
                 "showBatteryPart=${cfg.showBatteryPart}",
                 "quickActionsSpacingDp=${cfg.quickActionsSpacingDp.coerceIn(2, 36)}",
                 "quickActionsTopGapDp=${cfg.quickActionsTopGapDp.coerceIn(0, 32)}",
-                "quickActionsOpacity=${String.format(Locale.US, "%.2f", cfg.quickActionsOpacity.coerceIn(0.25f, 1.0f))}",
+                "quickActionsOpacity=${fmt(cfg.quickActionsOpacity, 0.25f, 1.0f)}",
                 "showGreeting=${cfg.showGreeting}",
-                "greetingScale=${String.format(Locale.US, "%.2f", cfg.greetingScale.coerceIn(0.7f, 1.5f))}",
+                "greetingScale=${fmt(cfg.greetingScale, 0.7f, 1.5f)}",
                 "greetingStyle=${cfg.greetingStyle}",
                 "greetingTopGapDp=${cfg.greetingTopGapDp.coerceIn(0, 32)}",
-                "greetingOpacity=${String.format(Locale.US, "%.2f", cfg.greetingOpacity.coerceIn(0.2f, 1.0f))}"
+                "greetingOpacity=${fmt(cfg.greetingOpacity, 0.2f, 1.0f)}",
+                "freeGridEnabled=${cfg.freeGridEnabled}",
+                "clockPosX=${fmt(cfg.clockPosX, 0.08f, 0.92f)}",
+                "clockPosY=${fmt(cfg.clockPosY, 0.10f, 0.90f)}",
+                "datePosX=${fmt(cfg.datePosX, 0.08f, 0.92f)}",
+                "datePosY=${fmt(cfg.datePosY, 0.10f, 0.90f)}",
+                "weatherPosX=${fmt(cfg.weatherPosX, 0.08f, 0.92f)}",
+                "weatherPosY=${fmt(cfg.weatherPosY, 0.10f, 0.90f)}",
+                "quickActionsPosX=${fmt(cfg.quickActionsPosX, 0.08f, 0.92f)}",
+                "quickActionsPosY=${fmt(cfg.quickActionsPosY, 0.10f, 0.90f)}",
+                "greetingPosX=${fmt(cfg.greetingPosX, 0.08f, 0.92f)}",
+                "greetingPosY=${fmt(cfg.greetingPosY, 0.10f, 0.90f)}"
             ).joinToString(";")
         }
 
@@ -89,7 +115,18 @@ data class HomeElementsConfig(
                 greetingScale = f("greetingScale", 1.0f, 0.7f, 1.5f),
                 greetingStyle = map["greetingStyle"]?.takeIf { it in setOf("plain", "italic", "pill", "frosted") } ?: "plain",
                 greetingTopGapDp = i("greetingTopGapDp", 8, 0, 32),
-                greetingOpacity = f("greetingOpacity", 0.85f, 0.2f, 1.0f)
+                greetingOpacity = f("greetingOpacity", 0.85f, 0.2f, 1.0f),
+                freeGridEnabled = b("freeGridEnabled", false),
+                clockPosX = f("clockPosX", 0.50f, 0.08f, 0.92f),
+                clockPosY = f("clockPosY", 0.28f, 0.10f, 0.90f),
+                datePosX = f("datePosX", 0.50f, 0.08f, 0.92f),
+                datePosY = f("datePosY", 0.42f, 0.10f, 0.90f),
+                weatherPosX = f("weatherPosX", 0.50f, 0.08f, 0.92f),
+                weatherPosY = f("weatherPosY", 0.48f, 0.10f, 0.90f),
+                quickActionsPosX = f("quickActionsPosX", 0.50f, 0.08f, 0.92f),
+                quickActionsPosY = f("quickActionsPosY", 0.56f, 0.10f, 0.90f),
+                greetingPosX = f("greetingPosX", 0.50f, 0.08f, 0.92f),
+                greetingPosY = f("greetingPosY", 0.65f, 0.10f, 0.90f)
             )
         }
     }

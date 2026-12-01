@@ -453,4 +453,70 @@ class ScribbleSearchTest {
         assertEquals(original.greetingStyle, decoded.greetingStyle)
         assertEquals(original.greetingOpacity, decoded.greetingOpacity, 0.001f)
     }
+
+    @Test
+    fun testInstalledAppMatcher_LearnedBoostPrioritizesPreferredApp() {
+        val galleryApps = listOf(
+            AppItem(id = "g1", label = "Gallery", packageName = "com.sec.android.gallery3d"),
+            AppItem(id = "g2", label = "Google Photos", packageName = "com.google.android.apps.photos")
+        )
+        val plainMatches = InstalledAppMatcher.matchApps(
+            installedApps = galleryApps,
+            query = "gallery",
+            isScribbleSearch = false
+        )
+        assertEquals("com.sec.android.gallery3d", plainMatches.first().packageName)
+
+        val boostedMatches = InstalledAppMatcher.matchApps(
+            installedApps = galleryApps,
+            query = "gallery",
+            isScribbleSearch = false,
+            learnedBoosts = mapOf("com.google.android.apps.photos" to 12)
+        )
+        assertEquals("com.google.android.apps.photos", boostedMatches.first().packageName)
+    }
+
+    @Test
+    fun testHomeElementsConfig_DetachedFreeGridRoundTrip() {
+        val original = com.freelauncher.app.data.models.HomeElementsConfig(
+            freeGridEnabled = true,
+            clockPosX = 0.25f,
+            clockPosY = 0.17f,
+            datePosX = 0.75f,
+            datePosY = 0.25f,
+            weatherPosX = 0.42f,
+            weatherPosY = 0.58f,
+            quickActionsPosX = 0.67f,
+            quickActionsPosY = 0.75f,
+            greetingPosX = 0.50f,
+            greetingPosY = 0.90f
+        )
+        val encoded = com.freelauncher.app.data.models.HomeElementsConfig.serialize(original)
+        val decoded = com.freelauncher.app.data.models.HomeElementsConfig.deserialize(encoded)
+        assertTrue(decoded.freeGridEnabled)
+        assertEquals(0.25f, decoded.clockPosX, 0.01f)
+        assertEquals(0.17f, decoded.clockPosY, 0.01f)
+        assertEquals(0.75f, decoded.datePosX, 0.01f)
+        assertEquals(0.25f, decoded.datePosY, 0.01f)
+        assertEquals(0.42f, decoded.weatherPosX, 0.01f)
+        assertEquals(0.58f, decoded.weatherPosY, 0.01f)
+        assertEquals(0.67f, decoded.quickActionsPosX, 0.01f)
+        assertEquals(0.75f, decoded.quickActionsPosY, 0.01f)
+        assertEquals(0.50f, decoded.greetingPosX, 0.01f)
+        assertEquals(0.90f, decoded.greetingPosY, 0.01f)
+    }
+
+    @Test
+    fun testAetherThemeEngine_AccentAndContrastResolution() {
+        val (amoledScheme, amoledTokens) = com.freelauncher.app.ui.theme.AetherThemeEngine.resolve(
+            baseMode = com.freelauncher.app.ui.theme.LauncherThemeMode.AURORA_MIDNIGHT,
+            accentPreset = com.freelauncher.app.ui.theme.ThemeAccentPreset.EMERALD,
+            contrastMode = com.freelauncher.app.ui.theme.ThemeContrastMode.AMOLED,
+            glassPreset = com.freelauncher.app.ui.theme.LiquidGlassPreset.CRYSTAL,
+            dynamicScheme = null
+        )
+        assertEquals(com.freelauncher.app.ui.theme.ThemeAccentPreset.EMERALD.primary, amoledScheme.primary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF000000), amoledScheme.background)
+        assertTrue(amoledTokens.specularColor.alpha > 0f)
+    }
 }

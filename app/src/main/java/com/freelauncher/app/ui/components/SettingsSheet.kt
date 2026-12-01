@@ -244,7 +244,24 @@ fun SettingsSheet(
     onEnableUnlockRippleToggled: (Boolean) -> Unit = {},
     unlockRippleSensorY: Float = 0.83f,
     onUnlockRippleSensorYChanged: (Float) -> Unit = {},
+    unlockRippleStrength: Float = 1.0f,
+    onUnlockRippleStrengthChanged: (Float) -> Unit = {},
+    unlockRippleSpeed: Float = 1.0f,
+    onUnlockRippleSpeedChanged: (Float) -> Unit = {},
     onTestUnlockRipple: () -> Unit = {},
+    themeAccentPreset: com.freelauncher.app.ui.theme.ThemeAccentPreset = com.freelauncher.app.ui.theme.ThemeAccentPreset.DEFAULT,
+    onThemeAccentPresetChanged: (com.freelauncher.app.ui.theme.ThemeAccentPreset) -> Unit = {},
+    themeContrastMode: com.freelauncher.app.ui.theme.ThemeContrastMode = com.freelauncher.app.ui.theme.ThemeContrastMode.BALANCED,
+    onThemeContrastModeChanged: (com.freelauncher.app.ui.theme.ThemeContrastMode) -> Unit = {},
+    finderButtonOffsetYDp: Int = 44,
+    onFinderButtonOffsetYDpChanged: (Int) -> Unit = {},
+    finderButtonOffsetXDp: Int = 24,
+    onFinderButtonOffsetXDpChanged: (Int) -> Unit = {},
+    aiIconRecipesCount: Int = 0,
+    isAnalyzingAiIcons: Boolean = false,
+    aiIconStatus: String? = null,
+    onRunGeminiIconAssistant: () -> Unit = {},
+    onClearAiIcons: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -649,14 +666,14 @@ fun SettingsSheet(
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Row(
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
                                                         Box(
                                                             modifier = Modifier
-                                                                .size(34.dp)
-                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .size(30.dp)
+                                                                .clip(RoundedCornerShape(9.dp))
                                                                 .background(tile.tint.copy(alpha = 0.16f)),
                                                             contentAlignment = Alignment.Center
                                                         ) {
@@ -664,21 +681,21 @@ fun SettingsSheet(
                                                                 imageVector = tile.icon,
                                                                 contentDescription = null,
                                                                 tint = tile.tint,
-                                                                modifier = Modifier.size(18.dp)
+                                                                modifier = Modifier.size(16.dp)
                                                             )
                                                         }
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(
                                                                 text = tile.title,
-                                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
                                                                 color = MaterialTheme.colorScheme.onSurface,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
                                                             )
                                                             Text(
                                                                 text = tile.value,
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = MaterialTheme.colorScheme.secondary,
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
                                                             )
@@ -855,12 +872,12 @@ fun SettingsSheet(
                                                             .padding(horizontal = 14.dp, vertical = 13.dp)
                                                             .testTag("settings_category_${item.key}"),
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(13.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                     ) {
                                                         Box(
                                                             modifier = Modifier
-                                                                .size(40.dp)
-                                                                .clip(RoundedCornerShape(12.dp))
+                                                                .size(38.dp)
+                                                                .clip(RoundedCornerShape(11.dp))
                                                                 .background(item.tint.copy(alpha = 0.14f)),
                                                             contentAlignment = Alignment.Center
                                                         ) {
@@ -868,14 +885,16 @@ fun SettingsSheet(
                                                                 imageVector = item.icon,
                                                                 contentDescription = null,
                                                                 tint = item.tint,
-                                                                modifier = Modifier.size(20.dp)
+                                                                modifier = Modifier.size(19.dp)
                                                             )
                                                         }
                                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                             Text(
                                                                 text = item.title,
-                                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                                color = MaterialTheme.colorScheme.onSurface
+                                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
                                                             )
                                                             Text(
                                                                 text = item.description,
@@ -888,13 +907,15 @@ fun SettingsSheet(
                                                         if (!item.statusChip.isNullOrBlank()) {
                                                             Surface(
                                                                 shape = RoundedCornerShape(8.dp),
-                                                                color = item.tint.copy(alpha = 0.12f)
+                                                                color = item.tint.copy(alpha = 0.12f),
+                                                                modifier = Modifier.widthIn(max = 108.dp)
                                                             ) {
                                                                 Text(
                                                                     text = item.statusChip,
                                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 10.sp),
                                                                     color = item.tint,
                                                                     maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
                                                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                                                 )
                                                             }
@@ -945,183 +966,18 @@ fun SettingsSheet(
                 if (selectedCategory == "personalization") {
                     item(key = "page_personalization") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            // Section: Themes
-                            MetroSectionHeader(title = "COLOR SCHEME & THEME")
-                            MaterialYouCard {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    LauncherThemeMode.entries.forEach { mode ->
-                                        val isSelected = mode == currentTheme
-                                        val cardBg by animateColorAsState(
-                                            targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                            animationSpec = tween(200),
-                                            label = "cardBg"
-                                        )
-                                        val textColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-
-                                        Surface(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .clickable {
-                                                    LauncherHaptics.playClick(context)
-                                                    onThemeChanged(mode)
-                                                }
-                                                .testTag("theme_mode_${mode.name.lowercase(Locale.ROOT)}"),
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = cardBg
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(32.dp)
-                                                            .clip(CircleShape)
-                                                            .background(
-                                                                when (mode) {
-                                                                    LauncherThemeMode.OLED_BLACK -> Color(0xFF000000)
-                                                                    LauncherThemeMode.MATERIAL_YOU -> MaterialTheme.colorScheme.primary
-                                                                    LauncherThemeMode.MATERIAL_3_EXPRESSIVE -> Color(0xFF1B3A6B)
-                                                                    LauncherThemeMode.GLASSMORPHISM -> Color(0xFF005662)
-                                                                    LauncherThemeMode.CHARCOAL -> Color(0xFF1E1E24)
-                                                                    LauncherThemeMode.CATPPUCCIN_MOCHA -> Color(0xFFCBA6F7)
-                                                                    LauncherThemeMode.CATPPUCCIN_MACCHIATO -> Color(0xFF8AADF4)
-                                                                    LauncherThemeMode.NORD -> Color(0xFF88C0D0)
-                                                                    LauncherThemeMode.TOKYO_NIGHT -> Color(0xFF7AA2F7)
-                                                                    LauncherThemeMode.GRUVBOX_DARK -> Color(0xFFFABD2F)
-                                                                    LauncherThemeMode.ROSE_PINE -> Color(0xFFEBBCBA)
-                                                                    LauncherThemeMode.DRACULA -> Color(0xFFBD93F9)
-                                                                    LauncherThemeMode.EVERFOREST -> Color(0xFFA7C080)
-                                                                }
-                                                            )
-                                                            .border(
-                                                                1.5.dp,
-                                                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                                                CircleShape
-                                                            )
-                                                    )
-                                                    Column {
-                                                        Text(
-                                                            text = mode.displayName,
-                                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                                            ),
-                                                            color = textColor
-                                                        )
-                                                        Text(
-                                                            text = when (mode) {
-                                                                LauncherThemeMode.MATERIAL_YOU -> "Dynamic palette extracted from wallpaper"
-                                                                LauncherThemeMode.MATERIAL_3_EXPRESSIVE -> "Material 3 Expressive tonal palette"
-                                                                LauncherThemeMode.GLASSMORPHISM -> "Liquid Glass translucent cyan & frosted surfaces"
-                                                                else -> if (mode.isDark) "Dark Surface • High Contrast" else "Light Surface • Soft Tone"
-                                                            },
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = textColor.copy(alpha = 0.75f),
-                                                            fontSize = 11.sp
-                                                        )
-                                                    }
-                                                }
-                                                if (isSelected) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Check,
-                                                        contentDescription = "Selected",
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Section: Material 3 & Glassmorphism Design Element Style
-                            MetroSectionHeader(title = "DESIGN ELEMENTS (MATERIAL 3 & LIQUID GLASS)")
-                            MaterialYouCard {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    DesignElementStyle.entries.forEach { styleOption ->
-                                        val isStyleSelected = designElementStyle == styleOption
-                                        Surface(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .clickable {
-                                                    LauncherHaptics.playClick(context)
-                                                    onDesignElementStyleChanged(styleOption)
-                                                },
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = if (isStyleSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = styleOption.displayName,
-                                                        style = MaterialTheme.typography.titleMedium.copy(
-                                                            fontWeight = if (isStyleSelected) FontWeight.Bold else FontWeight.Medium
-                                                        ),
-                                                        color = if (isStyleSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                    Text(
-                                                        text = styleOption.subtitle,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = (if (isStyleSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.78f),
-                                                        fontSize = 11.sp
-                                                    )
-                                                }
-                                                if (isStyleSelected) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Check,
-                                                        contentDescription = "Selected",
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (designElementStyle == DesignElementStyle.GLASSMORPHISM) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "LIQUID GLASS SHADER PRESET",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = 1.1.sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            LiquidGlassPreset.entries.forEach { preset ->
-                                                FilterChip(
-                                                    selected = liquidGlassPreset == preset,
-                                                    onClick = { onLiquidGlassPresetChanged(preset) },
-                                                    label = { Text(preset.displayName, fontSize = 12.sp) },
-                                                    shape = RoundedCornerShape(10.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            ThemesStudioPanel(
+                                currentTheme = currentTheme,
+                                accentPreset = themeAccentPreset,
+                                contrastMode = themeContrastMode,
+                                designElementStyle = designElementStyle,
+                                liquidGlassPreset = liquidGlassPreset,
+                                onThemeChanged = onThemeChanged,
+                                onAccentPresetChanged = onThemeAccentPresetChanged,
+                                onContrastModeChanged = onThemeContrastModeChanged,
+                                onDesignElementStyleChanged = onDesignElementStyleChanged,
+                                onLiquidGlassPresetChanged = onLiquidGlassPresetChanged
+                            )
 
                             // Section: Wallpaper Selector
                             MetroSectionHeader(title = "WALLPAPER & BACKGROUND")
@@ -1544,6 +1400,51 @@ fun SettingsSheet(
                                             )
                                         }
                                     }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Height From Bottom",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            text = "${finderButtonOffsetYDp} dp",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Slider(
+                                        value = finderButtonOffsetYDp.toFloat(),
+                                        onValueChange = { onFinderButtonOffsetYDpChanged(it.toInt()) },
+                                        valueRange = 16f..140f
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Side Margin Offset",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            text = "${finderButtonOffsetXDp} dp",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Slider(
+                                        value = finderButtonOffsetXDp.toFloat(),
+                                        onValueChange = { onFinderButtonOffsetXDpChanged(it.toInt()) },
+                                        valueRange = 8f..64f
+                                    )
                                 }
                             }
 
@@ -1734,7 +1635,15 @@ fun SettingsSheet(
                                         sensorYFraction = unlockRippleSensorY,
                                         replayKey = animReplayKey,
                                         onTapPreview = { onTestUnlockRipple() },
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aetherUnlockRippleEffect(
+                                                triggerCount = animReplayKey,
+                                                enabled = enableUnlockRipple,
+                                                sensorYFraction = unlockRippleSensorY,
+                                                strength = unlockRippleStrength,
+                                                speed = unlockRippleSpeed
+                                            )
                                     )
 
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1746,6 +1655,28 @@ fun SettingsSheet(
                                         onValueChange = onUnlockRippleSensorYChanged,
                                         onValueChangeFinished = { animReplayKey++ },
                                         valueRange = 0.68f..0.92f
+                                    )
+
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Refraction Strength", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Text("${String.format("%.1fx", unlockRippleStrength)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Slider(
+                                        value = unlockRippleStrength,
+                                        onValueChange = onUnlockRippleStrengthChanged,
+                                        onValueChangeFinished = { animReplayKey++ },
+                                        valueRange = 0.4f..1.8f
+                                    )
+
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Wave Propagation Speed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                        Text("${String.format("%.1fx", unlockRippleSpeed)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Slider(
+                                        value = unlockRippleSpeed,
+                                        onValueChange = onUnlockRippleSpeedChanged,
+                                        onValueChangeFinished = { animReplayKey++ },
+                                        valueRange = 0.6f..1.6f
                                     )
 
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3441,6 +3372,14 @@ fun SettingsSheet(
             onIconDisplayModeChanged = onIconDisplayModeChanged,
             onSelectedIconPackChanged = onSelectedIconPackChanged,
             onOpenMinimalIconPackCreator = onOpenMinimalIconPackCreator,
+            installedApps = installedApps,
+            iconPackManager = iconPackManager,
+            geminiApiKey = geminiApiKey,
+            aiIconRecipesCount = aiIconRecipesCount,
+            isAnalyzingAiIcons = isAnalyzingAiIcons,
+            aiIconStatus = aiIconStatus,
+            onRunGeminiIconAssistant = onRunGeminiIconAssistant,
+            onClearAiIcons = onClearAiIcons,
             onDismiss = { showIconPackSheet = false }
         )
     }

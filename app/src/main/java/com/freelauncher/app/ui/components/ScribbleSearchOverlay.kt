@@ -224,42 +224,7 @@ fun ScribbleSearchOverlay(
                     }
                 }
 
-                // Tappable candidate disambiguation pills + quick gesture hint
-                if (candidateSuggestions.size > 1) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "Did you mean:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        val activeLast = recognizedText.lastOrNull()?.uppercaseChar()?.toString() ?: ""
-                        candidateSuggestions.forEach { cand ->
-                            val isSelected = cand.equals(activeLast, ignoreCase = true) || cand.equals(recognizedText, ignoreCase = true)
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    LauncherHaptics.playClick(context)
-                                    onSelectCandidate(cand)
-                                },
-                                label = {
-                                    Text(
-                                        text = cand.uppercase(Locale.ROOT),
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                modifier = Modifier.height(30.dp)
-                            )
-                        }
-                    }
-                }
-
+                // Keep underlying candidate suggestions for internal fuzzy matching without cluttered UI prompt
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Draw another letter to narrow • Swipe left to backspace",

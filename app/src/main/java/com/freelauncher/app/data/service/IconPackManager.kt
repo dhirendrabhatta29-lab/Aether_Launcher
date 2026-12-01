@@ -43,9 +43,19 @@ class IconPackManager(private val context: Context) {
     private val _customOverrides = MutableStateFlow<Map<String, CustomAppIconOverride>>(emptyMap())
     val customOverrides: StateFlow<Map<String, CustomAppIconOverride>> = _customOverrides.asStateFlow()
 
+    private val _aiIconRecipes = MutableStateFlow<Map<String, AiIconStyleRecipe>>(emptyMap())
+    val aiIconRecipes: StateFlow<Map<String, AiIconStyleRecipe>> = _aiIconRecipes.asStateFlow()
+
     fun setCustomOverrides(overrides: Map<String, CustomAppIconOverride>) {
         if (_customOverrides.value != overrides) {
             _customOverrides.value = overrides
+            iconCache.evictAll()
+        }
+    }
+
+    fun setAiIconRecipes(recipes: Map<String, AiIconStyleRecipe>) {
+        if (_aiIconRecipes.value != recipes) {
+            _aiIconRecipes.value = recipes
             iconCache.evictAll()
         }
     }
@@ -146,12 +156,54 @@ class IconPackManager(private val context: Context) {
         return list.sortedBy { it.name.lowercase(Locale.ROOT) }
     }
 
+    fun isAppThemedInPack(appPackageName: String, iconPackPackage: String): Boolean {
+        if (appPackageName.isBlank() || iconPackPackage.isBlank()) return false
+        val appFilterMap = getOrParseAppFilter(iconPackPackage)
+        val drawableName = appFilterMap[appPackageName] ?: appPackageName.replace(".", "_")
+        return loadDrawableFromIconPack(iconPackPackage, drawableName) != null ||
+            loadDrawableFromIconPack(iconPackPackage, appPackageName) != null
+    }
+
+    fun countThemedApps(apps: List<com.freelauncher.app.data.models.AppItem>, iconPackPackage: String): Pair<Int, Int> {
+        if (apps.isEmpty() || iconPackPackage.isBlank()) return 0 to apps.size
+        val appFilterMap = getOrParseAppFilter(iconPackPackage)
+        var themed = 0
+        for (app in apps) {
+            if (appFilterMap.containsKey(app.packageName)) themed++
+        }
+        return themed to apps.size
+    }
+
     /**
-     * Loads the icon for a specific app from a selected icon pack.
+     * Loads the icon for a specific app from a selected icon pack, applying custom overrides
+     * first and Gemini AI-generated cohesive icon recipes for unthemed apps when present.
      */
     fun getIconForApp(appPackageName: String, activityName: String = "", iconPackPackage: String = ""): Drawable? {
         if (appPackageName.isBlank()) return null
-        if (iconPackPackage.isBlank()) return getOriginalAppIcon(appPackageName, activityName)
+
+        val override = _customOverrides.value[appPackageName]
+        if (override != null) {
+            val ovKey = "ov:${override.iconPackPackage}:${override.drawableName}:$appPackageName"
+            iconCache.get(ovKey)?.let { return it }
+            val loaded = loadDrawableFromIconPack(override.iconPackPackage, override.drawableName)
+            if (loaded != null) {
+                iconCache.put(ovKey, loaded)
+                return loaded
+            }
+        }
+
+        if (iconPackPackage.isBlank()) {
+            val aiRecipe = _aiIconRecipes.value[appPackageName]
+            if (aiRecipe != null) {
+                val aiKey = "ai:$appPackageName:${aiRecipe.bgHex}:${aiRecipe.shape}"
+                iconCache.get(aiKey)?.let { return it }
+                val orig = getOriginalAppIcon(appPackageName, activityName)
+                val rendered = GeminiIconAssistant.renderAiStyledIconDrawable(context, aiRecipe, orig)
+                iconCache.put(aiKey, rendered)
+                return rendered
+            }
+            return getOriginalAppIcon(appPackageName, activityName)
+        }
 
         val cacheKey = "$iconPackPackage:$appPackageName:$activityName"
         iconCache.get(cacheKey)?.let { return it }
@@ -159,15 +211,28 @@ class IconPackManager(private val context: Context) {
         val appFilterMap = getOrParseAppFilter(iconPackPackage)
         val drawableName = appFilterMap[appPackageName] ?: appPackageName.replace(".", "_")
 
-        val drawable = loadDrawableFromIconPack(iconPackPackage, drawableName)
+        val packDrawable = loadDrawableFromIconPack(iconPackPackage, drawableName)
             ?: loadDrawableFromIconPack(iconPackPackage, appPackageName)
-            ?: getOriginalAppIcon(appPackageName, activityName)
 
-        if (drawable != null) {
-            iconCache.put(cacheKey, drawable)
+        if (packDrawable != null) {
+            iconCache.put(cacheKey, packDrawable)
+            return packDrawable
         }
 
-        return drawable
+        // Unthemed in this pack: check Gemini Icon Assistant cohesive recipe before raw original fallback
+        val aiRecipe = _aiIconRecipes.value[appPackageName]
+        if (aiRecipe != null) {
+            val orig = getOriginalAppIcon(appPackageName, activityName)
+            val rendered = GeminiIconAssistant.renderAiStyledIconDrawable(context, aiRecipe, orig)
+            iconCache.put(cacheKey, rendered)
+            return rendered
+        }
+
+        val fallback = getOriginalAppIcon(appPackageName, activityName)
+        if (fallback != null) {
+            iconCache.put(cacheKey, fallback)
+        }
+        return fallback
     }
 
     /**

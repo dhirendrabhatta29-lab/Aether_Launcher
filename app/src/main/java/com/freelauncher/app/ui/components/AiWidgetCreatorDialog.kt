@@ -4,7 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,26 +38,40 @@ fun AiWidgetCreatorDialog(
     hasApiKey: Boolean,
     isGenerating: Boolean,
     onGenerate: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onGenerateAdvanced: ((prompt: String, widgetType: String, pinToHome: Boolean) -> Unit)? = null
 ) {
     var prompt by remember { mutableStateOf("") }
+    var selectedType by remember { mutableStateOf("auto") }
+    var pinToHome by remember { mutableStateOf(false) }
+
+    val typeOptions = listOf(
+        "auto" to "Auto",
+        "checklist" to "Checklist",
+        "counter" to "Counter",
+        "timer" to "Timer",
+        "habit_grid" to "7-Day Grid",
+        "quote" to "Quote"
+    )
     val presets = listOf(
-        "Daily Nepali proverb with English meaning",
-        "Stoic focus quote + 3 mindful intentions",
-        "Rare literary word of the day + usage"
+        "Hydration tracker counter goal 8 glasses daily" to "counter",
+        "25 min deep focus Pomodoro sprint timer" to "timer",
+        "Morning focus 3-step checklist" to "checklist",
+        "7-day reading & meditation habit streak" to "habit_grid",
+        "Daily Nepali proverb with English meaning" to "quote"
     )
 
     AlertDialog(
         onDismissRequest = { if (!isGenerating) onDismiss() },
-        icon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color(0xFF8AB4F8)) },
+        icon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text("Gemini AI Widget Creator") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = if (hasApiKey) {
-                        "Describe a lightweight Liquid Glass widget and Gemini will craft it natively for your Home Screen."
+                        "Describe any interactive Liquid Glass widget (counter, timer, 7-day habit grid, checklist, or card)."
                     } else {
-                        "Add your Gemini API key in Settings → Layout for live AI generation, or create a local glass widget right away."
+                        "Add your Gemini API key in Widgets & Glass for live AI crafting, or create a smart local interactive widget right away."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
@@ -63,15 +79,39 @@ fun AiWidgetCreatorDialog(
                 OutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it },
-                    placeholder = { Text("e.g. Daily Murakami quote + 3 focus goals") },
+                    placeholder = { Text("e.g. Daily water counter goal 8 glasses") },
                     singleLine = false,
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Quick Ideas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                presets.forEach { suggestion ->
+                Text("Widget Type", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    typeOptions.forEach { (tKey, tLabel) ->
+                        FilterChip(
+                            selected = selectedType == tKey,
+                            onClick = { selectedType = tKey },
+                            label = { Text(tLabel, fontSize = 11.sp) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Also Pin to Home Screen", style = MaterialTheme.typography.labelMedium)
+                    Switch(checked = pinToHome, onCheckedChange = { pinToHome = it })
+                }
+                Text("Quick Templates", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                presets.forEach { (suggestion, presetType) ->
                     Surface(
-                        onClick = { prompt = suggestion },
+                        onClick = {
+                            prompt = suggestion
+                            selectedType = presetType
+                        },
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
@@ -90,14 +130,23 @@ fun AiWidgetCreatorDialog(
                         modifier = Modifier.padding(top = 4.dp)
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("Crafting native glass widget...", style = MaterialTheme.typography.labelSmall)
+                        Text("Crafting interactive widget...", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = { if (prompt.isNotBlank()) onGenerate(prompt.trim()) },
+                onClick = {
+                    val trimmed = prompt.trim()
+                    if (trimmed.isNotBlank()) {
+                        if (onGenerateAdvanced != null) {
+                            onGenerateAdvanced(trimmed, selectedType, pinToHome)
+                        } else {
+                            onGenerate(trimmed)
+                        }
+                    }
+                },
                 enabled = prompt.isNotBlank() && !isGenerating
             ) {
                 Text("Create Widget")
@@ -130,20 +179,24 @@ fun LiquidGlassAiWidgetCard(
     var isExpanded by remember(spec.id) { mutableStateOf(true) }
     var showManageMenu by remember(spec.id) { mutableStateOf(false) }
 
-    // Detect functional intents from Gemini's generated text
+    // Detect functional intents from explicit widgetType or Gemini's generated text
     val combinedLower = remember(spec) {
         "${spec.title} ${spec.subtitle} ${spec.footer} ${spec.items.joinToString(" ")}".lowercase(Locale.ROOT)
     }
-    val hasTimerIntent = remember(combinedLower) {
-        listOf("timer", "pomodoro", "countdown", "meditat", "breath", "tap to start", "focus session", "stopwatch")
-            .any { combinedLower.contains(it) }
+    val hasHabitGridIntent = remember(spec.widgetType, combinedLower) {
+        spec.widgetType == "habit_grid" || listOf("7-day", "7 day", "streak", "habit grid").any { combinedLower.contains(it) }
     }
-    val hasCounterIntent = remember(combinedLower) {
-        !hasTimerIntent && listOf("counter", "habit", "water", "glasses", "reps", "tally", "streak", "track")
-            .any { combinedLower.contains(it) }
+    val hasTimerIntent = remember(spec.widgetType, combinedLower) {
+        !hasHabitGridIntent && (spec.widgetType == "timer" || listOf("timer", "pomodoro", "countdown", "meditat", "breath", "tap to start", "focus session", "stopwatch")
+            .any { combinedLower.contains(it) })
     }
-    val defaultMinutes = remember(combinedLower) {
-        Regex("(\\d{1,2})\\s*(min|m\\b)").find(combinedLower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 90) ?: 15
+    val hasCounterIntent = remember(spec.widgetType, combinedLower) {
+        !hasHabitGridIntent && !hasTimerIntent && (spec.widgetType == "counter" || listOf("counter", "water", "glasses", "reps", "tally", "track")
+            .any { combinedLower.contains(it) })
+    }
+    val defaultMinutes = remember(spec.timerMinutes, combinedLower) {
+        if (spec.timerMinutes in 1..120 && spec.widgetType == "timer") spec.timerMinutes
+        else Regex("(\\d{1,2})\\s*(min|m\\b)").find(combinedLower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 90) ?: spec.timerMinutes.coerceIn(1, 90)
     }
     var timerSeconds by remember(spec.id, defaultMinutes) { mutableIntStateOf(defaultMinutes * 60) }
     var timerRunning by remember(spec.id) { mutableStateOf(false) }
@@ -156,38 +209,30 @@ fun LiquidGlassAiWidgetCard(
     }
 
     var counterValue by remember(spec.id) { mutableIntStateOf(prefs.getInt("counter_${spec.id}", 0)) }
+    val targetGoal = remember(spec.targetCount) { spec.targetCount.coerceIn(1, 100) }
+
+    var customItems by remember(spec.id) {
+        val raw = prefs.getString("extra_items_${spec.id}", "") ?: ""
+        mutableStateOf(raw.split("\n").filter { it.isNotBlank() })
+    }
+    var showAddTaskDialog by remember(spec.id) { mutableStateOf(false) }
+    val allChecklistItems = remember(spec.items, customItems) { spec.items + customItems }
 
     fun openExploreWeb() {
         try {
-            val q = Uri.encode("${spec.title} ${spec.subtitle}".trim())
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$q")).apply {
+            val targetUrl = spec.actionUrl.takeIf { it.startsWith("http") }
+                ?: "https://www.google.com/search?q=${Uri.encode("${spec.title} ${spec.subtitle}".trim())}"
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
         } catch (_: Exception) {}
     }
 
-    val glassFill = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = (0.14f + 0.08f * frostIntensity).coerceAtMost(0.26f)),
-            Color(0xFF0E1422).copy(alpha = (0.34f + 0.36f * frostIntensity).coerceIn(0.25f, 0.78f))
-        )
-    )
-    val rimBrush = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.42f),
-            Color.White.copy(alpha = 0.08f),
-            Color(0xFF8AB4F8).copy(alpha = 0.28f)
-        )
-    )
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        border = androidx.compose.foundation.BorderStroke(1.dp, rimBrush),
-        modifier = modifier
-            .fillMaxWidth()
-            .background(glassFill, RoundedCornerShape(22.dp))
+    LiquidGlassCard(
+        cornerRadius = 22.dp,
+        forceGlass = true,
+        modifier = modifier.fillMaxWidth()
     ) {
         Box(modifier = Modifier.padding(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,7 +244,7 @@ fun LiquidGlassAiWidgetCard(
                     Text(
                         text = spec.title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .weight(1f)
                             .clickable {
@@ -213,14 +258,29 @@ fun LiquidGlassAiWidgetCard(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF8AB4F8).copy(alpha = 0.20f)
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
                         ) {
                             Text(
                                 text = spec.badge,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                                color = Color(0xFFD3E3FD),
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
+                        }
+                        if (spec.widgetType == "checklist" || spec.items.isNotEmpty() && !hasHabitGridIntent) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                    .clickable {
+                                        com.freelauncher.app.ui.util.LauncherHaptics.playClick(context)
+                                        showAddTaskDialog = true
+                                    }
+                            ) {
+                                Text("+", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
                         }
                         Box(
                             contentAlignment = Alignment.Center,
@@ -236,7 +296,7 @@ fun LiquidGlassAiWidgetCard(
                             Icon(
                                 imageVector = Icons.Outlined.MoreHoriz,
                                 contentDescription = "Widget Options",
-                                tint = Color.White.copy(alpha = 0.85f),
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -247,129 +307,183 @@ fun LiquidGlassAiWidgetCard(
                         Text(
                             text = spec.subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.82f)
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f)
                         )
                     }
-                    if (hasTimerIntent) {
+                    if (hasHabitGridIntent) {
+                        val dayLabels = (spec.items.takeIf { it.isNotEmpty() } ?: listOf("M", "T", "W", "T", "F", "S", "S")).take(7)
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = String.format(Locale.US, "%02d:%02d", timerSeconds / 60, timerSeconds % 60),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = Color.White
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        com.freelauncher.app.ui.util.LauncherHaptics.playClick(context)
-                                        timerRunning = !timerRunning
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(30.dp)
-                                ) {
-                                    Text(if (timerRunning) "Pause" else "Start", fontSize = 11.sp)
-                                }
-                                OutlinedButton(
-                                    onClick = {
+                            dayLabels.forEachIndexed { idx, lbl ->
+                                val done = idx in checkedIndices
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.clickable {
                                         com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
-                                        timerRunning = false
-                                        timerSeconds = defaultMinutes * 60
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(30.dp)
+                                        val next = if (done) checkedIndices - idx else checkedIndices + idx
+                                        checkedIndices = next
+                                        prefs.edit().putStringSet("checked_${spec.id}", next.map { it.toString() }.toSet()).apply()
+                                    }
                                 ) {
-                                    Text("Reset", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(if (done) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f))
+                                    ) {
+                                        Text(
+                                            text = if (done) "✓" else lbl.take(2),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Text(lbl.take(3), fontSize = 9.sp, color = MaterialTheme.colorScheme.secondary)
                                 }
                             }
+                        }
+                    }
+                    if (hasTimerIntent) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = String.format(Locale.US, "%02d:%02d", timerSeconds / 60, timerSeconds % 60),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            com.freelauncher.app.ui.util.LauncherHaptics.playClick(context)
+                                            timerRunning = !timerRunning
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text(if (timerRunning) "Pause" else "Start", fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
+                                            timerRunning = false
+                                            timerSeconds = defaultMinutes * 60
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("Reset", fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { (1f - timerSeconds.toFloat() / (defaultMinutes * 60).coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = Color.White.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                            )
                         }
                     }
                     if (hasCounterIntent) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Count: $counterValue",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Surface(
-                                    onClick = {
-                                        com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
-                                        counterValue = (counterValue - 1).coerceAtLeast(0)
-                                        prefs.edit().putInt("counter_${spec.id}", counterValue).apply()
-                                    },
-                                    shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.14f),
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("-", color = Color.White, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$counterValue / $targetGoal",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Surface(
+                                        onClick = {
+                                            com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
+                                            counterValue = (counterValue - 1).coerceAtLeast(0)
+                                            prefs.edit().putInt("counter_${spec.id}", counterValue).apply()
+                                        },
+                                        shape = CircleShape,
+                                        color = Color.White.copy(alpha = 0.14f),
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("-", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                        }
                                     }
-                                }
-                                Surface(
-                                    onClick = {
-                                        com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
-                                        counterValue++
-                                        prefs.edit().putInt("counter_${spec.id}", counterValue).apply()
-                                    },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("+", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                                    Surface(
+                                        onClick = {
+                                            com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
+                                            counterValue++
+                                            prefs.edit().putInt("counter_${spec.id}", counterValue).apply()
+                                        },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("+", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
+                            LinearProgressIndicator(
+                                progress = { (counterValue.toFloat() / targetGoal.toFloat()).coerceIn(0f, 1f) },
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = Color.White.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape)
+                            )
                         }
                     }
-                    spec.items.forEachIndexed { idx, line ->
-                        val isDone = idx in checkedIndices
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
-                                    val next = if (isDone) checkedIndices - idx else checkedIndices + idx
-                                    checkedIndices = next
-                                    prefs.edit().putStringSet("checked_${spec.id}", next.map { it.toString() }.toSet()).apply()
-                                }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = if (isDone) "☑" else "☐",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                color = if (isDone) Color(0xFF81C784) else Color(0xFF8AB4F8)
-                            )
-                            Text(
-                                text = line,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 12.sp,
-                                    textDecoration = if (isDone) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
-                                ),
-                                color = if (isDone) Color.White.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.92f)
-                            )
+                    if (!hasHabitGridIntent) {
+                        allChecklistItems.forEachIndexed { idx, line ->
+                            val isDone = idx in checkedIndices
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
+                                        val next = if (isDone) checkedIndices - idx else checkedIndices + idx
+                                        checkedIndices = next
+                                        prefs.edit().putStringSet("checked_${spec.id}", next.map { it.toString() }.toSet()).apply()
+                                    }
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = if (isDone) "☑" else "☐",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                    color = if (isDone) Color(0xFF81C784) else MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.sp,
+                                        textDecoration = if (isDone) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
+                                    ),
+                                    color = if (isDone) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+                                )
+                            }
                         }
                     }
                     if (spec.footer.isNotBlank()) {
@@ -397,7 +511,7 @@ fun LiquidGlassAiWidgetCard(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 ),
-                                color = Color(0xFFD3E3FD),
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
@@ -405,6 +519,37 @@ fun LiquidGlassAiWidgetCard(
                 }
             }
         }
+    }
+
+    if (showAddTaskDialog) {
+        var newTaskDraft by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddTaskDialog = false },
+            title = { Text("Add Step to ${spec.title}") },
+            text = {
+                OutlinedTextField(
+                    value = newTaskDraft,
+                    onValueChange = { newTaskDraft = it },
+                    placeholder = { Text("Enter item or sub-goal...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val trimmed = newTaskDraft.trim()
+                    if (trimmed.isNotBlank()) {
+                        val updated = customItems + trimmed
+                        customItems = updated
+                        prefs.edit().putString("extra_items_${spec.id}", updated.joinToString("\n")).apply()
+                    }
+                    showAddTaskDialog = false
+                }) { Text("Add") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddTaskDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     // Finished Material 3 Action Sheet Dialog for Gemini AI Widgets

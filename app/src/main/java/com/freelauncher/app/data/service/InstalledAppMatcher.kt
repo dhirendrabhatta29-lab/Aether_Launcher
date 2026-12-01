@@ -108,7 +108,8 @@ object InstalledAppMatcher {
         installedApps: List<AppItem>,
         query: String,
         limit: Int = 100,
-        isScribbleSearch: Boolean = false
+        isScribbleSearch: Boolean = false,
+        learnedBoosts: Map<String, Int> = emptyMap()
     ): List<AppMatchResult> {
         val cleanQuery = query.trim().lowercase(Locale.ROOT)
         if (cleanQuery.isBlank()) return emptyList()
@@ -223,12 +224,16 @@ object InstalledAppMatcher {
             }
 
             if (bestScore > 0) {
+                val boostCount = learnedBoosts[app.packageName] ?: 0
+                val boostedScore = if (boostCount > 0) {
+                    bestScore + 280 + (boostCount.coerceAtMost(20) * 35)
+                } else bestScore
                 scoredList.add(
                     AppMatchResult(
                         app = app,
                         highlightStart = bestHighlightStart,
                         highlightEnd = bestHighlightEnd,
-                        score = bestScore
+                        score = boostedScore
                     )
                 )
             }
@@ -256,9 +261,10 @@ object InstalledAppMatcher {
         installedApps: List<AppItem>,
         query: String,
         limit: Int = 100,
-        isScribbleSearch: Boolean = false
+        isScribbleSearch: Boolean = false,
+        learnedBoosts: Map<String, Int> = emptyMap()
     ): List<AppItem> {
-        return matchAppsWithHighlight(installedApps, query, limit, isScribbleSearch)
+        return matchAppsWithHighlight(installedApps, query, limit, isScribbleSearch, learnedBoosts)
             .map { it.app }
     }
 

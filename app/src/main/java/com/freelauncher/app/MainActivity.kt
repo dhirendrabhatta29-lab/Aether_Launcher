@@ -596,14 +596,26 @@ class MainActivity : FragmentActivity() {
                 themeMode = state.themeMode,
                 launcherFont = state.fontFamily,
                 designElementStyle = state.designElementStyle,
-                liquidGlassPreset = state.liquidGlassPreset
+                liquidGlassPreset = state.liquidGlassPreset,
+                accentPreset = state.themeAccentPreset,
+                contrastMode = state.themeContrastMode
             ) {
+                LaunchedEffect(state.aiIconRecipes) {
+                    viewModel.iconPackManager.setAiIconRecipes(state.aiIconRecipes)
+                }
                 // Outer Fullscreen Canvas: Transparent when showing native System/Live Wallpaper,
                 // opaque Black when rendering built-in or custom wallpapers on top.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isSystemWallpaper) Color.Transparent else Color.Black),
+                        .background(if (isSystemWallpaper) Color.Transparent else Color.Black)
+                        .aetherUnlockRippleEffect(
+                            triggerCount = state.unlockRippleTriggerCount,
+                            enabled = state.enableUnlockRipple,
+                            sensorYFraction = state.unlockRippleSensorY,
+                            strength = state.unlockRippleStrength,
+                            speed = state.unlockRippleSpeed
+                        ),
                 ) {
                     // Biometric Authentication Handler (Direct System Prompt)
                     LaunchedEffect(state.pendingBiometricUnlock, state.biometricAuthTrigger) {
@@ -844,7 +856,8 @@ class MainActivity : FragmentActivity() {
                                     scribbleRecognizer = viewModel.scribbleRecognizer,
                                     onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
                                     onScribbleTouchDown = { viewModel.onScribbleTouchDown() },
-                                    onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) }
+                                    onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) },
+                                    onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) }
                                 )
                             } else {
                                 when (state.currentScreen) {
@@ -1161,7 +1174,8 @@ class MainActivity : FragmentActivity() {
                                     scribbleRecognizer = viewModel.scribbleRecognizer,
                                     onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
                                     onScribbleTouchDown = { viewModel.onScribbleTouchDown() },
-                                    onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) }
+                                    onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) },
+                                    onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) }
                                 )
                             }
                             LauncherScreen.SIX_APPS -> {
@@ -1289,315 +1303,15 @@ class MainActivity : FragmentActivity() {
                     }
                     }
 
-                    // Dialog 1.5: Multi-App Selection Dialog
-                    if (state.showMultiPinDialog) {
-                        MultiAppPinDialog(
-                            installedApps = state.installedApps,
-                            initiallyPinnedIds = state.pinnedApps.map { it.id },
-                            onDismiss = { viewModel.setMultiPinDialogVisible(false) },
-                            onConfirm = { ids ->
-                                viewModel.updatePinnedApps(ids)
-                                viewModel.setMultiPinDialogVisible(false)
-                            }
-                        )
-                    }
-
-                    // Dialog 1.7: Rearrange Pinned Apps Dialog
-                    if (state.showRearrangePinnedDialog) {
-                        RearrangePinnedDialog(
-                            pinnedApps = state.pinnedApps,
-                            currentAlignment = state.sixAppsAlignment,
-                            onSixAppsAlignmentChanged = { viewModel.setSixAppsAlignment(it) },
-                            onMoveUp = { viewModel.movePinnedAppUp(it) },
-                            onMoveDown = { viewModel.movePinnedAppDown(it) },
-                            onUnpin = { viewModel.unpinApp(it) },
-                            onDismiss = { viewModel.setRearrangePinnedDialogVisible(false) }
-                        )
-                    }
-
-                    // Dialog 1.6: Single App Pin & Category Customization Dialog
-                    if (state.selectedAppForPinning != null) {
-                        val selectedApp = state.selectedAppForPinning!!
-                        PinAppDialog(
-                            app = selectedApp,
-                            isAlreadyPinned = selectedApp.isPinned,
-                            pinnedCount = state.pinnedApps.size,
-                            maxSlots = 6,
-                            categories = state.categories,
-                            allAppsAlignment = state.allAppsAlignment,
-                            onAllAppsAlignmentChanged = { viewModel.setAllAppsAlignment(it) },
-                            isAppLocked = selectedApp.packageName in state.lockedAppPackages,
-                            onToggleAppLocked = { viewModel.toggleAppLocked(selectedApp.packageName) },
-                            iconPackManager = viewModel.iconPackManager,
-                            iconDisplayMode = state.iconDisplayMode,
-                            selectedIconPackPackage = state.selectedIconPackPackage,
-                            minimalConfig = state.minimalIconPackConfig,
-                            hasCustomIcon = selectedApp.packageName in state.customAppIcons,
-                            onCustomizeIcon = { appToCustomize -> viewModel.openAppIconPicker(appToCustomize) },
-                            onDismiss = { viewModel.closePinDialog() },
-                            onConfirmPin = { viewModel.pinApp(it) },
-                            onConfirmUnpin = { viewModel.unpinApp(it) },
-                            onSetCategory = onSetAppCategory
-                        )
-                    }
-
-                    // Per-App Custom Icon Picker Sheet
-                    if (state.appPendingIconPicker != null) {
-                        val pickerApp = state.appPendingIconPicker!!
-                        com.freelauncher.app.ui.components.AppIconPickerDialog(
-                            app = pickerApp,
-                            installedIconPacks = state.installedIconPacks,
-                            defaultIconPackPackage = state.selectedIconPackPackage,
-                            currentOverride = state.customAppIcons[pickerApp.packageName],
-                            iconPackManager = viewModel.iconPackManager,
-                            onSelectIcon = { packPkg, drawableName ->
-                                viewModel.setCustomAppIcon(pickerApp.packageName, packPkg, drawableName)
-                            },
-                            onResetIcon = {
-                                viewModel.clearCustomAppIcon(pickerApp.packageName)
-                            },
-                            onOpenIconPackSheet = {
-                                viewModel.closeAppIconPicker()
-                                viewModel.setShowIconPackSheetFromDrawer(true)
-                            },
-                            onDismiss = { viewModel.closeAppIconPicker() }
-                        )
-                    }
-
-                    // Quick Icon Pack & Styles Sheet opened directly from Apps Screen
-                    if (state.showIconPackSheetFromDrawer) {
-                        IconPackSheet(
-                            iconDisplayMode = state.iconDisplayMode,
-                            selectedIconPackPackage = state.selectedIconPackPackage,
-                            installedIconPacks = state.installedIconPacks,
-                            minimalIconPackConfig = state.minimalIconPackConfig,
-                            onIconDisplayModeChanged = { viewModel.setIconDisplayMode(it) },
-                            onSelectedIconPackChanged = { viewModel.setSelectedIconPack(it) },
-                            onOpenMinimalIconPackCreator = {
-                                viewModel.setShowIconPackSheetFromDrawer(false)
-                                viewModel.setShowMinimalIconPackCreator(true)
-                            },
-                            onDismiss = { viewModel.setShowIconPackSheetFromDrawer(false) }
-                        )
-                    }
-
-                    // Dialog 2: RSS Manager Dialog
-                    if (state.showRssManagerDialog) {
-                        RssManagerDialog(
-                            feeds = state.feeds,
-                            onAddFeed = { title, url -> viewModel.addFeed(title, url) },
-                            onToggleFeed = { viewModel.toggleFeed(it) },
-                            onDeleteFeed = { viewModel.deleteFeed(it) },
-                            onManualRefresh = onManualRefresh,
-                        ) { viewModel.setRssManagerVisible(visible = false) }
-                    }
-
-                    // Dialog 3: Add Custom Category Dialog
-                    if (state.showAddCategoryDialog) {
-                        AddCategoryDialog(
-                            existingCategories = state.categories,
-                            onDismiss = { viewModel.setAddCategoryDialogVisible(visible = false) },
-                        ) { title ->
-                            viewModel.addCategory(title)
-                        }
-                    }
-
-                    // Sheet 1: Comprehensive Launcher Settings Sheet
-                    if (state.showSettingsSheet) {
-                        SettingsSheet(
-                            currentClockStyle = state.clockStyle,
-                            currentFont = state.fontFamily,
-                            currentTheme = state.themeMode,
-                            currentWallpaperId = state.wallpaperId,
-                            customWallpaperUri = state.customWallpaperUri,
-                            userWallpapers = state.customWallpapers,
-                            showGestureHints = state.showGestureHints,
-                            showNewsFeed = state.showNewsFeed,
-                            showTimeAway = state.showTimeAway,
-                            showWeatherBatteryGlance = state.showWeatherBatteryGlance,
-                            enableScribbleSearch = state.enableScribbleSearch,
-                            scribbleSpeedMs = state.scribbleSpeedMs,
-                            enableMindfulPause = state.enableMindfulPause,
-                            mindfulPauseDurationSec = state.mindfulPauseDurationSec,
-                            onMindfulPauseDurationChanged = { viewModel.setMindfulPauseDurationSec(it) },
-                            sixAppsScale = state.sixAppsScale,
-                            temperatureUnit = state.temperatureUnit,
-                            currentGreeting = state.customGreeting,
-                            isBiometricLockEnabled = state.isBiometricLockEnabled,
-                            lockMethod = state.lockMethod,
-                            customPin = state.customPin,
-                            lockedAppPackages = state.lockedAppPackages,
-                            onToggleAppLocked = { viewModel.toggleAppLocked(it) },
-                            onClockStyleChanged = onClockStyleChanged,
-                            onFontChanged = { viewModel.setFontFamily(it) },
-                            onThemeChanged = { viewModel.setThemeMode(it) },
-                            onOpenWallpaperPicker = onOpenWallpaperPicker,
-                            onGestureHintsToggled = { viewModel.setShowGestureHints(it) },
-                            onScribbleSearchToggled = { viewModel.setScribbleSearchEnabled(it) },
-                            onScribbleSpeedChanged = { viewModel.setScribbleSpeedMs(it) },
-                            onMindfulPauseToggled = { viewModel.setMindfulPauseEnabled(it) },
-                            onSixAppsScaleChanged = { viewModel.setSixAppsScale(it) },
-                            onNewsFeedToggled = { viewModel.setShowNewsFeed(it) },
-                            onTimeAwayToggled = { viewModel.setShowTimeAway(it) },
-                            onWeatherBatteryGlanceToggled = { viewModel.toggleWeatherBatteryGlance(it) },
-                            onTemperatureUnitChanged = { viewModel.setTemperatureUnit(it) },
-                            onGreetingChanged = { viewModel.setCustomGreeting(it) },
-                            onBiometricLockToggled = { viewModel.setBiometricLockEnabled(it) },
-                            onLockMethodChanged = { viewModel.setLockMethod(it) },
-                            onOpenSetPinDialog = { viewModel.setSetPinDialogVisible(true) },
-                            onOpenCategoryManager = onOpenCategoryManager,
-                            onOpenRssManager = onOpenRssManager,
-                            onOpenOnboardingGuide = { viewModel.setOnboardingGuideVisible(true) },
-                            onOpenAboutSheet = { viewModel.setAboutSheetVisible(true) },
-                            onOpenBackupSheet = { viewModel.setBackupSheetVisible(true) },
-                            enableLandscapeMode = state.enableLandscapeMode,
-                            onLandscapeModeToggled = { viewModel.setLandscapeModeEnabled(it) },
-                            appDrawerStyle = state.appDrawerStyle,
-                            onAppDrawerStyleChanged = { viewModel.setAppDrawerStyle(it) },
-                            iconDisplayMode = state.iconDisplayMode,
-                            selectedIconPackPackage = state.selectedIconPackPackage,
-                            installedIconPacks = state.installedIconPacks,
-                            minimalIconPackConfig = state.minimalIconPackConfig,
-                            onIconDisplayModeChanged = { viewModel.setIconDisplayMode(it) },
-                            onSelectedIconPackChanged = { viewModel.setSelectedIconPack(it) },
-                            onOpenMinimalIconPackCreator = { viewModel.setShowMinimalIconPackCreator(true) },
-                            hideEverythingOnHome = state.hideEverythingOnHome,
-                            onHideEverythingOnHomeToggled = { viewModel.setHideEverythingOnHome(it) },
-                            disableSixAppsView = state.disableSixAppsView,
-                            onDisableSixAppsViewToggled = { viewModel.setDisableSixAppsView(it) },
-                            installedApps = state.installedApps,
-                            iconPackManager = viewModel.iconPackManager,
-                            designElementStyle = state.designElementStyle,
-                            liquidGlassPreset = state.liquidGlassPreset,
-                            onDesignElementStyleChanged = { viewModel.setDesignElementStyle(it) },
-                            onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
-                            autoShowKeyboardInAllApps = state.autoShowKeyboardInAllApps,
-                            onAutoShowKeyboardInAllAppsToggled = { viewModel.setAutoShowKeyboardInAllApps(it) },
-                            smartSwipeFilterEnabled = state.scribbleTunerConfig.smartSwipeFilter,
-                            onSmartSwipeFilterToggled = {
-                                viewModel.updateScribbleTunerConfig(state.scribbleTunerConfig.copy(smartSwipeFilter = it))
-                            },
-                            onOpenScribbleTuner = { viewModel.setScribbleTunerSheetVisible(true) },
-                            onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) },
-                            onOpenWidgetsSection = { viewModel.navigateTo(LauncherScreen.WIDGETS) },
-                            onRequestFinderPermissions = { requestAllFinderPermissions() },
-                            onRequestRootAccess = {
-                                viewModel.requestRootForFinder { granted ->
-                                    val msg = if (granted) "Root Access (su) Granted for OneUI Finder" else "Root Access Unavailable or Denied"
-                                    android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            isRootSearchEnabled = state.isRootSearchEnabled,
-                            forceLiquidGlassWidgets = state.forceLiquidGlassWidgets,
-                            onForceLiquidGlassWidgetsToggled = { viewModel.setForceLiquidGlassWidgets(it) },
-                            finderButtonPlacement = state.finderButtonPlacement,
-                            onFinderButtonPlacementChanged = { viewModel.setFinderButtonPlacement(it) },
-                            autoRecommendQuickApps = state.autoRecommendQuickApps,
-                            onAutoRecommendQuickAppsToggled = { viewModel.setAutoRecommendQuickApps(it) },
-                            onApplyMostUsedToQuickAccess = { viewModel.applyMostUsedToQuickAccess() },
-                            frostedSectionBackgrounds = state.frostedSectionBackgrounds,
-                            onFrostedSectionBackgroundsToggled = { viewModel.setFrostedSectionBackgrounds(it) },
-                            frostIntensity = state.frostIntensity,
-                            onFrostIntensityChanged = { viewModel.setFrostIntensity(it) },
-                            onAddHomeWidget = { launchHomeWidgetPicker() },
-                            autoLaunchSingleScribbleMatch = state.autoLaunchSingleScribbleMatch,
-                            onAutoLaunchSingleScribbleMatchToggled = { viewModel.setAutoLaunchSingleScribbleMatch(it) },
-                            enableSplitNotificationSwipe = state.enableSplitNotificationSwipe,
-                            onEnableSplitNotificationSwipeToggled = { viewModel.setEnableSplitNotificationSwipe(it) },
-                            notificationSplitRatio = state.notificationSplitRatio,
-                            onNotificationSplitRatioChanged = { viewModel.setNotificationSplitRatio(it) },
-                            scribbleZoneTopRatio = state.scribbleZoneTopRatio,
-                            onScribbleZoneTopRatioChanged = { viewModel.setScribbleZoneTopRatio(it) },
-                            geminiApiKey = state.geminiApiKey,
-                            geminiKeyStatus = state.geminiKeyStatus,
-                            onGeminiApiKeyChanged = { viewModel.setGeminiApiKey(it) },
-                            onVerifyGeminiKey = { viewModel.verifyCurrentGeminiKey() },
-                            onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
-                            enableNiagaraAlphabetSlider = state.enableNiagaraAlphabetSlider,
-                            onEnableNiagaraAlphabetSliderToggled = { viewModel.setEnableNiagaraAlphabetSlider(it) },
-                            enableRootDoubleTapSleep = state.enableRootDoubleTapSleep,
-                            onEnableRootDoubleTapSleepToggled = { viewModel.setEnableRootDoubleTapSleep(it) },
-                            showTelemetryHomeWidget = state.showTelemetryHomeWidget,
-                            onShowTelemetryHomeWidgetToggled = { viewModel.setShowTelemetryHomeWidget(it) },
-                            enableWallpaperZoom = state.enableWallpaperZoom,
-                            onEnableWallpaperZoomToggled = { viewModel.setEnableWallpaperZoom(it) },
-                            clockBackgroundStyle = state.clockBackgroundStyle,
-                            onClockBackgroundStyleChanged = { viewModel.setClockBackgroundStyle(it) },
-                            homeQuickIconsStyle = state.homeQuickIconsStyle,
-                            onHomeQuickIconsStyleChanged = { viewModel.setHomeQuickIconsStyle(it) },
-                            homeQuickIconsSizeDp = state.homeQuickIconsSizeDp,
-                            onHomeQuickIconsSizeDpChanged = { viewModel.setHomeQuickIconsSizeDp(it) },
-                            homeQuickIconKeys = state.homeQuickIconKeys,
-                            onToggleHomeQuickIcon = { viewModel.toggleHomeQuickIcon(it) },
-                            showHomeStickyNote = state.showHomeStickyNote,
-                            onShowHomeStickyNoteToggled = { viewModel.setShowHomeStickyNote(it) },
-                            stickyNoteStyle = state.stickyNoteStyle,
-                            onStickyNoteStyleChanged = { viewModel.setStickyNoteStyle(it) },
-                            stickyNoteFontPath = state.stickyNoteFontPath,
-                            onPickStickyNoteFont = {
-                                try {
-                                    stickyFontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*"))
-                                } catch (_: Exception) {}
-                            },
-                            onResetStickyNoteFont = { viewModel.setStickyNoteFontPath("") },
-                            enableLoopingHomeSwipes = state.enableLoopingHomeSwipes,
-                            onEnableLoopingHomeSwipesToggled = { viewModel.setEnableLoopingHomeSwipes(it) },
-                            pageTransitionPreset = state.pageTransitionPreset,
-                            onPageTransitionPresetChanged = { viewModel.setPageTransitionPreset(it) },
-                            animSlideEnabled = state.animSlideEnabled,
-                            onAnimSlideEnabledToggled = { viewModel.setAnimSlideEnabled(it) },
-                            animSlideDurationMs = state.animSlideDurationMs,
-                            onAnimSlideDurationMsChanged = { viewModel.setAnimSlideDurationMs(it) },
-                            animSlideDistanceFraction = state.animSlideDistanceFraction,
-                            onAnimSlideDistanceFractionChanged = { viewModel.setAnimSlideDistanceFraction(it) },
-                            animFadeEnabled = state.animFadeEnabled,
-                            onAnimFadeEnabledToggled = { viewModel.setAnimFadeEnabled(it) },
-                            animFadeDurationMs = state.animFadeDurationMs,
-                            onAnimFadeDurationMsChanged = { viewModel.setAnimFadeDurationMs(it) },
-                            animScaleEnabled = state.animScaleEnabled,
-                            onAnimScaleEnabledToggled = { viewModel.setAnimScaleEnabled(it) },
-                            animScaleFactor = state.animScaleFactor,
-                            onAnimScaleFactorChanged = { viewModel.setAnimScaleFactor(it) },
-                            animUseSpringPhysics = state.animUseSpringPhysics,
-                            onAnimUseSpringPhysicsToggled = { viewModel.setAnimUseSpringPhysics(it) },
-                            animSpringDamping = state.animSpringDamping,
-                            onAnimSpringDampingChanged = { viewModel.setAnimSpringDamping(it) },
-                            animSpringStiffness = state.animSpringStiffness,
-                            onAnimSpringStiffnessChanged = { viewModel.setAnimSpringStiffness(it) },
-                            animWallpaperDurationMs = state.animWallpaperDurationMs,
-                            onAnimWallpaperDurationMsChanged = { viewModel.setAnimWallpaperDurationMs(it) },
-                            uniformSwipeToHomeAnim = state.uniformSwipeToHomeAnim,
-                            onUniformSwipeToHomeAnimToggled = { viewModel.setUniformSwipeToHomeAnim(it) },
-                            uniformHomeAnimStyle = state.uniformHomeAnimStyle,
-                            onUniformHomeAnimStyleChanged = { viewModel.setUniformHomeAnimStyle(it) },
-                            enableSamsungPagerCanvas = state.enableSamsungPagerCanvas,
-                            onEnableSamsungPagerCanvasToggled = { viewModel.setEnableSamsungPagerCanvas(it) },
-                            onResetAnimationsToDefaults = { viewModel.resetAnimationsToDefaults() },
-                            hapticsConfig = state.hapticsConfig,
-                            onUpdateHapticsConfig = { viewModel.updateHapticsConfig(it) },
-                            onResetHapticsToDefaults = { viewModel.resetHapticsToDefaults() },
-                            selectedTelemetryMetrics = state.selectedTelemetryMetrics,
-                            onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
-                            autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,
-                            onAutoLaunchSingleAllAppsMatchToggled = { viewModel.setAutoLaunchSingleAllAppsMatch(it) },
-                            isAiCategorizingApps = state.isAiCategorizingApps,
-                            aiCategorizationStatus = state.aiCategorizationStatus,
-                            autoAiCategorizeNewApps = state.autoAiCategorizeNewApps,
-                            onRunGeminiSmartCategorization = { onlyUncat -> viewModel.runGeminiSmartCategorization(onlyUncat) },
-                            onAutoAiCategorizeNewAppsToggled = { viewModel.setAutoAiCategorizeNewApps(it) },
-                            geminiGreetingIntervalMin = state.geminiGreetingIntervalMin,
-                            isRefreshingGeminiGreeting = state.isRefreshingGeminiGreeting,
-                            onGeminiGreetingIntervalChanged = { viewModel.setGeminiGreetingIntervalMin(it) },
-                            onRefreshGeminiGreetingNow = { viewModel.refreshGeminiGreeting(force = true) },
-                            homeElementsConfig = state.homeElementsConfig,
-                            onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
-                            enableUnlockRipple = state.enableUnlockRipple,
-                            onEnableUnlockRippleToggled = { viewModel.setEnableUnlockRipple(it) },
-                            unlockRippleSensorY = state.unlockRippleSensorY,
-                            onUnlockRippleSensorYChanged = { viewModel.setUnlockRippleSensorY(it) },
-                            onTestUnlockRipple = { viewModel.triggerUnlockRipple() },
-                        ) { viewModel.setSettingsSheetVisible(visible = false) }
-                    }
+                    LauncherPrimaryOverlays(
+                        state = state,
+                        onSetAppCategory = onSetAppCategory,
+                        onClockStyleChanged = onClockStyleChanged,
+                        onOpenWallpaperPicker = onOpenWallpaperPicker,
+                        onOpenCategoryManager = onOpenCategoryManager,
+                        onOpenRssManager = onOpenRssManager,
+                        onManualRefresh = onManualRefresh
+                    )
 
                     LauncherSecondaryOverlays(
                         state = state,
@@ -1609,12 +1323,14 @@ class MainActivity : FragmentActivity() {
                         onDeleteTheme = onDeleteTheme
                     )
 
-                    com.freelauncher.app.ui.components.UnlockRippleOverlay(
-                        triggerCount = state.unlockRippleTriggerCount,
-                        enabled = state.enableUnlockRipple,
-                        sensorYFraction = state.unlockRippleSensorY,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                        com.freelauncher.app.ui.components.UnlockRippleOverlay(
+                            triggerCount = state.unlockRippleTriggerCount,
+                            enabled = state.enableUnlockRipple,
+                            sensorYFraction = state.unlockRippleSensorY,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
         }
@@ -1670,6 +1386,352 @@ class MainActivity : FragmentActivity() {
     }
 
     @Composable
+    private fun LauncherPrimaryOverlays(
+        state: com.freelauncher.app.ui.viewmodel.LauncherUiState,
+        onSetAppCategory: (String, String) -> Unit,
+        onClockStyleChanged: (ClockStyle) -> Unit,
+        onOpenWallpaperPicker: () -> Unit,
+        onOpenCategoryManager: () -> Unit,
+        onOpenRssManager: () -> Unit,
+        onManualRefresh: () -> Unit
+    ) {
+        // Dialog 1.5: Multi-App Selection Dialog
+        if (state.showMultiPinDialog) {
+            MultiAppPinDialog(
+                installedApps = state.installedApps,
+                initiallyPinnedIds = state.pinnedApps.map { it.id },
+                onDismiss = { viewModel.setMultiPinDialogVisible(false) },
+                onConfirm = { ids ->
+                    viewModel.updatePinnedApps(ids)
+                    viewModel.setMultiPinDialogVisible(false)
+                }
+            )
+        }
+
+        // Dialog 1.7: Rearrange Pinned Apps Dialog
+        if (state.showRearrangePinnedDialog) {
+            RearrangePinnedDialog(
+                pinnedApps = state.pinnedApps,
+                currentAlignment = state.sixAppsAlignment,
+                onSixAppsAlignmentChanged = { viewModel.setSixAppsAlignment(it) },
+                onMoveUp = { viewModel.movePinnedAppUp(it) },
+                onMoveDown = { viewModel.movePinnedAppDown(it) },
+                onUnpin = { viewModel.unpinApp(it) },
+                onDismiss = { viewModel.setRearrangePinnedDialogVisible(false) }
+            )
+        }
+
+        // Dialog 1.6: Single App Pin & Category Customization Dialog
+        if (state.selectedAppForPinning != null) {
+            val selectedApp = state.selectedAppForPinning!!
+            PinAppDialog(
+                app = selectedApp,
+                isAlreadyPinned = selectedApp.isPinned,
+                pinnedCount = state.pinnedApps.size,
+                maxSlots = 6,
+                categories = state.categories,
+                allAppsAlignment = state.allAppsAlignment,
+                onAllAppsAlignmentChanged = { viewModel.setAllAppsAlignment(it) },
+                isAppLocked = selectedApp.packageName in state.lockedAppPackages,
+                onToggleAppLocked = { viewModel.toggleAppLocked(selectedApp.packageName) },
+                iconPackManager = viewModel.iconPackManager,
+                iconDisplayMode = state.iconDisplayMode,
+                selectedIconPackPackage = state.selectedIconPackPackage,
+                minimalConfig = state.minimalIconPackConfig,
+                hasCustomIcon = selectedApp.packageName in state.customAppIcons,
+                onCustomizeIcon = { appToCustomize -> viewModel.openAppIconPicker(appToCustomize) },
+                onDismiss = { viewModel.closePinDialog() },
+                onConfirmPin = { viewModel.pinApp(it) },
+                onConfirmUnpin = { viewModel.unpinApp(it) },
+                onSetCategory = onSetAppCategory
+            )
+        }
+
+        // Per-App Custom Icon Picker Sheet
+        if (state.appPendingIconPicker != null) {
+            val pickerApp = state.appPendingIconPicker!!
+            com.freelauncher.app.ui.components.AppIconPickerDialog(
+                app = pickerApp,
+                installedIconPacks = state.installedIconPacks,
+                defaultIconPackPackage = state.selectedIconPackPackage,
+                currentOverride = state.customAppIcons[pickerApp.packageName],
+                iconPackManager = viewModel.iconPackManager,
+                onSelectIcon = { packPkg, drawableName ->
+                    viewModel.setCustomAppIcon(pickerApp.packageName, packPkg, drawableName)
+                },
+                onResetIcon = {
+                    viewModel.clearCustomAppIcon(pickerApp.packageName)
+                },
+                onOpenIconPackSheet = {
+                    viewModel.closeAppIconPicker()
+                    viewModel.setShowIconPackSheetFromDrawer(true)
+                },
+                onDismiss = { viewModel.closeAppIconPicker() }
+            )
+        }
+
+        // Quick Icon Pack & Styles Sheet opened directly from Apps Screen
+        if (state.showIconPackSheetFromDrawer) {
+            IconPackSheet(
+                iconDisplayMode = state.iconDisplayMode,
+                selectedIconPackPackage = state.selectedIconPackPackage,
+                installedIconPacks = state.installedIconPacks,
+                minimalIconPackConfig = state.minimalIconPackConfig,
+                onIconDisplayModeChanged = { viewModel.setIconDisplayMode(it) },
+                onSelectedIconPackChanged = { viewModel.setSelectedIconPack(it) },
+                onOpenMinimalIconPackCreator = {
+                    viewModel.setShowIconPackSheetFromDrawer(false)
+                    viewModel.setShowMinimalIconPackCreator(true)
+                },
+                installedApps = state.installedApps,
+                iconPackManager = viewModel.iconPackManager,
+                geminiApiKey = state.geminiApiKey,
+                aiIconRecipesCount = state.aiIconRecipes.size,
+                isAnalyzingAiIcons = state.isAnalyzingAiIcons,
+                aiIconStatus = state.aiIconStatus,
+                onRunGeminiIconAssistant = { viewModel.runGeminiIconPackAssistant() },
+                onClearAiIcons = { viewModel.clearAiIconRecipes() },
+                onDismiss = { viewModel.setShowIconPackSheetFromDrawer(false) }
+            )
+        }
+
+        // Dialog 2: RSS Manager Dialog
+        if (state.showRssManagerDialog) {
+            RssManagerDialog(
+                feeds = state.feeds,
+                onAddFeed = { title, url -> viewModel.addFeed(title, url) },
+                onToggleFeed = { viewModel.toggleFeed(it) },
+                onDeleteFeed = { viewModel.deleteFeed(it) },
+                onManualRefresh = onManualRefresh,
+            ) { viewModel.setRssManagerVisible(visible = false) }
+        }
+
+        // Dialog 3: Add Custom Category Dialog
+        if (state.showAddCategoryDialog) {
+            AddCategoryDialog(
+                existingCategories = state.categories,
+                onDismiss = { viewModel.setAddCategoryDialogVisible(visible = false) },
+            ) { title ->
+                viewModel.addCategory(title)
+            }
+        }
+
+        // Sheet 1: Comprehensive Launcher Settings Sheet
+        if (state.showSettingsSheet) {
+            SettingsSheet(
+                currentClockStyle = state.clockStyle,
+                currentFont = state.fontFamily,
+                currentTheme = state.themeMode,
+                currentWallpaperId = state.wallpaperId,
+                customWallpaperUri = state.customWallpaperUri,
+                userWallpapers = state.customWallpapers,
+                showGestureHints = state.showGestureHints,
+                showNewsFeed = state.showNewsFeed,
+                showTimeAway = state.showTimeAway,
+                showWeatherBatteryGlance = state.showWeatherBatteryGlance,
+                enableScribbleSearch = state.enableScribbleSearch,
+                scribbleSpeedMs = state.scribbleSpeedMs,
+                enableMindfulPause = state.enableMindfulPause,
+                mindfulPauseDurationSec = state.mindfulPauseDurationSec,
+                onMindfulPauseDurationChanged = { viewModel.setMindfulPauseDurationSec(it) },
+                sixAppsScale = state.sixAppsScale,
+                temperatureUnit = state.temperatureUnit,
+                currentGreeting = state.customGreeting,
+                isBiometricLockEnabled = state.isBiometricLockEnabled,
+                lockMethod = state.lockMethod,
+                customPin = state.customPin,
+                lockedAppPackages = state.lockedAppPackages,
+                onToggleAppLocked = { viewModel.toggleAppLocked(it) },
+                onClockStyleChanged = onClockStyleChanged,
+                onFontChanged = { viewModel.setFontFamily(it) },
+                onThemeChanged = { viewModel.setThemeMode(it) },
+                onOpenWallpaperPicker = onOpenWallpaperPicker,
+                onGestureHintsToggled = { viewModel.setShowGestureHints(it) },
+                onScribbleSearchToggled = { viewModel.setScribbleSearchEnabled(it) },
+                onScribbleSpeedChanged = { viewModel.setScribbleSpeedMs(it) },
+                onMindfulPauseToggled = { viewModel.setMindfulPauseEnabled(it) },
+                onSixAppsScaleChanged = { viewModel.setSixAppsScale(it) },
+                onNewsFeedToggled = { viewModel.setShowNewsFeed(it) },
+                onTimeAwayToggled = { viewModel.setShowTimeAway(it) },
+                onWeatherBatteryGlanceToggled = { viewModel.toggleWeatherBatteryGlance(it) },
+                onTemperatureUnitChanged = { viewModel.setTemperatureUnit(it) },
+                onGreetingChanged = { viewModel.setCustomGreeting(it) },
+                onBiometricLockToggled = { viewModel.setBiometricLockEnabled(it) },
+                onLockMethodChanged = { viewModel.setLockMethod(it) },
+                onOpenSetPinDialog = { viewModel.setSetPinDialogVisible(true) },
+                onOpenCategoryManager = onOpenCategoryManager,
+                onOpenRssManager = onOpenRssManager,
+                onOpenOnboardingGuide = { viewModel.setOnboardingGuideVisible(true) },
+                onOpenAboutSheet = { viewModel.setAboutSheetVisible(true) },
+                onOpenBackupSheet = { viewModel.setBackupSheetVisible(true) },
+                enableLandscapeMode = state.enableLandscapeMode,
+                onLandscapeModeToggled = { viewModel.setLandscapeModeEnabled(it) },
+                appDrawerStyle = state.appDrawerStyle,
+                onAppDrawerStyleChanged = { viewModel.setAppDrawerStyle(it) },
+                iconDisplayMode = state.iconDisplayMode,
+                selectedIconPackPackage = state.selectedIconPackPackage,
+                installedIconPacks = state.installedIconPacks,
+                minimalIconPackConfig = state.minimalIconPackConfig,
+                onIconDisplayModeChanged = { viewModel.setIconDisplayMode(it) },
+                onSelectedIconPackChanged = { viewModel.setSelectedIconPack(it) },
+                onOpenMinimalIconPackCreator = { viewModel.setShowMinimalIconPackCreator(true) },
+                hideEverythingOnHome = state.hideEverythingOnHome,
+                onHideEverythingOnHomeToggled = { viewModel.setHideEverythingOnHome(it) },
+                disableSixAppsView = state.disableSixAppsView,
+                onDisableSixAppsViewToggled = { viewModel.setDisableSixAppsView(it) },
+                installedApps = state.installedApps,
+                iconPackManager = viewModel.iconPackManager,
+                designElementStyle = state.designElementStyle,
+                liquidGlassPreset = state.liquidGlassPreset,
+                onDesignElementStyleChanged = { viewModel.setDesignElementStyle(it) },
+                onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
+                autoShowKeyboardInAllApps = state.autoShowKeyboardInAllApps,
+                onAutoShowKeyboardInAllAppsToggled = { viewModel.setAutoShowKeyboardInAllApps(it) },
+                smartSwipeFilterEnabled = state.scribbleTunerConfig.smartSwipeFilter,
+                onSmartSwipeFilterToggled = {
+                    viewModel.updateScribbleTunerConfig(state.scribbleTunerConfig.copy(smartSwipeFilter = it))
+                },
+                onOpenScribbleTuner = { viewModel.setScribbleTunerSheetVisible(true) },
+                onOpenPageManager = { viewModel.setPageManagerSheetVisible(true) },
+                onOpenWidgetsSection = { viewModel.navigateTo(LauncherScreen.WIDGETS) },
+                onRequestFinderPermissions = { requestAllFinderPermissions() },
+                onRequestRootAccess = {
+                    viewModel.requestRootForFinder { granted ->
+                        val msg = if (granted) "Root Access (su) Granted for OneUI Finder" else "Root Access Unavailable or Denied"
+                        android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
+                isRootSearchEnabled = state.isRootSearchEnabled,
+                forceLiquidGlassWidgets = state.forceLiquidGlassWidgets,
+                onForceLiquidGlassWidgetsToggled = { viewModel.setForceLiquidGlassWidgets(it) },
+                finderButtonPlacement = state.finderButtonPlacement,
+                onFinderButtonPlacementChanged = { viewModel.setFinderButtonPlacement(it) },
+                autoRecommendQuickApps = state.autoRecommendQuickApps,
+                onAutoRecommendQuickAppsToggled = { viewModel.setAutoRecommendQuickApps(it) },
+                onApplyMostUsedToQuickAccess = { viewModel.applyMostUsedToQuickAccess() },
+                frostedSectionBackgrounds = state.frostedSectionBackgrounds,
+                onFrostedSectionBackgroundsToggled = { viewModel.setFrostedSectionBackgrounds(it) },
+                frostIntensity = state.frostIntensity,
+                onFrostIntensityChanged = { viewModel.setFrostIntensity(it) },
+                onAddHomeWidget = { launchHomeWidgetPicker() },
+                autoLaunchSingleScribbleMatch = state.autoLaunchSingleScribbleMatch,
+                onAutoLaunchSingleScribbleMatchToggled = { viewModel.setAutoLaunchSingleScribbleMatch(it) },
+                enableSplitNotificationSwipe = state.enableSplitNotificationSwipe,
+                onEnableSplitNotificationSwipeToggled = { viewModel.setEnableSplitNotificationSwipe(it) },
+                notificationSplitRatio = state.notificationSplitRatio,
+                onNotificationSplitRatioChanged = { viewModel.setNotificationSplitRatio(it) },
+                scribbleZoneTopRatio = state.scribbleZoneTopRatio,
+                onScribbleZoneTopRatioChanged = { viewModel.setScribbleZoneTopRatio(it) },
+                geminiApiKey = state.geminiApiKey,
+                geminiKeyStatus = state.geminiKeyStatus,
+                onGeminiApiKeyChanged = { viewModel.setGeminiApiKey(it) },
+                onVerifyGeminiKey = { viewModel.verifyCurrentGeminiKey() },
+                onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
+                enableNiagaraAlphabetSlider = state.enableNiagaraAlphabetSlider,
+                onEnableNiagaraAlphabetSliderToggled = { viewModel.setEnableNiagaraAlphabetSlider(it) },
+                enableRootDoubleTapSleep = state.enableRootDoubleTapSleep,
+                onEnableRootDoubleTapSleepToggled = { viewModel.setEnableRootDoubleTapSleep(it) },
+                showTelemetryHomeWidget = state.showTelemetryHomeWidget,
+                onShowTelemetryHomeWidgetToggled = { viewModel.setShowTelemetryHomeWidget(it) },
+                enableWallpaperZoom = state.enableWallpaperZoom,
+                onEnableWallpaperZoomToggled = { viewModel.setEnableWallpaperZoom(it) },
+                clockBackgroundStyle = state.clockBackgroundStyle,
+                onClockBackgroundStyleChanged = { viewModel.setClockBackgroundStyle(it) },
+                homeQuickIconsStyle = state.homeQuickIconsStyle,
+                onHomeQuickIconsStyleChanged = { viewModel.setHomeQuickIconsStyle(it) },
+                homeQuickIconsSizeDp = state.homeQuickIconsSizeDp,
+                onHomeQuickIconsSizeDpChanged = { viewModel.setHomeQuickIconsSizeDp(it) },
+                homeQuickIconKeys = state.homeQuickIconKeys,
+                onToggleHomeQuickIcon = { viewModel.toggleHomeQuickIcon(it) },
+                showHomeStickyNote = state.showHomeStickyNote,
+                onShowHomeStickyNoteToggled = { viewModel.setShowHomeStickyNote(it) },
+                stickyNoteStyle = state.stickyNoteStyle,
+                onStickyNoteStyleChanged = { viewModel.setStickyNoteStyle(it) },
+                stickyNoteFontPath = state.stickyNoteFontPath,
+                onPickStickyNoteFont = {
+                    try {
+                        stickyFontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*"))
+                    } catch (_: Exception) {}
+                },
+                onResetStickyNoteFont = { viewModel.setStickyNoteFontPath("") },
+                enableLoopingHomeSwipes = state.enableLoopingHomeSwipes,
+                onEnableLoopingHomeSwipesToggled = { viewModel.setEnableLoopingHomeSwipes(it) },
+                pageTransitionPreset = state.pageTransitionPreset,
+                onPageTransitionPresetChanged = { viewModel.setPageTransitionPreset(it) },
+                animSlideEnabled = state.animSlideEnabled,
+                onAnimSlideEnabledToggled = { viewModel.setAnimSlideEnabled(it) },
+                animSlideDurationMs = state.animSlideDurationMs,
+                onAnimSlideDurationMsChanged = { viewModel.setAnimSlideDurationMs(it) },
+                animSlideDistanceFraction = state.animSlideDistanceFraction,
+                onAnimSlideDistanceFractionChanged = { viewModel.setAnimSlideDistanceFraction(it) },
+                animFadeEnabled = state.animFadeEnabled,
+                onAnimFadeEnabledToggled = { viewModel.setAnimFadeEnabled(it) },
+                animFadeDurationMs = state.animFadeDurationMs,
+                onAnimFadeDurationMsChanged = { viewModel.setAnimFadeDurationMs(it) },
+                animScaleEnabled = state.animScaleEnabled,
+                onAnimScaleEnabledToggled = { viewModel.setAnimScaleEnabled(it) },
+                animScaleFactor = state.animScaleFactor,
+                onAnimScaleFactorChanged = { viewModel.setAnimScaleFactor(it) },
+                animUseSpringPhysics = state.animUseSpringPhysics,
+                onAnimUseSpringPhysicsToggled = { viewModel.setAnimUseSpringPhysics(it) },
+                animSpringDamping = state.animSpringDamping,
+                onAnimSpringDampingChanged = { viewModel.setAnimSpringDamping(it) },
+                animSpringStiffness = state.animSpringStiffness,
+                onAnimSpringStiffnessChanged = { viewModel.setAnimSpringStiffness(it) },
+                animWallpaperDurationMs = state.animWallpaperDurationMs,
+                onAnimWallpaperDurationMsChanged = { viewModel.setAnimWallpaperDurationMs(it) },
+                uniformSwipeToHomeAnim = state.uniformSwipeToHomeAnim,
+                onUniformSwipeToHomeAnimToggled = { viewModel.setUniformSwipeToHomeAnim(it) },
+                uniformHomeAnimStyle = state.uniformHomeAnimStyle,
+                onUniformHomeAnimStyleChanged = { viewModel.setUniformHomeAnimStyle(it) },
+                enableSamsungPagerCanvas = state.enableSamsungPagerCanvas,
+                onEnableSamsungPagerCanvasToggled = { viewModel.setEnableSamsungPagerCanvas(it) },
+                onResetAnimationsToDefaults = { viewModel.resetAnimationsToDefaults() },
+                hapticsConfig = state.hapticsConfig,
+                onUpdateHapticsConfig = { viewModel.updateHapticsConfig(it) },
+                onResetHapticsToDefaults = { viewModel.resetHapticsToDefaults() },
+                selectedTelemetryMetrics = state.selectedTelemetryMetrics,
+                onToggleTelemetryMetric = { viewModel.toggleTelemetryMetric(it) },
+                autoLaunchSingleAllAppsMatch = state.autoLaunchSingleAllAppsMatch,
+                onAutoLaunchSingleAllAppsMatchToggled = { viewModel.setAutoLaunchSingleAllAppsMatch(it) },
+                isAiCategorizingApps = state.isAiCategorizingApps,
+                aiCategorizationStatus = state.aiCategorizationStatus,
+                autoAiCategorizeNewApps = state.autoAiCategorizeNewApps,
+                onRunGeminiSmartCategorization = { onlyUncat -> viewModel.runGeminiSmartCategorization(onlyUncat) },
+                onAutoAiCategorizeNewAppsToggled = { viewModel.setAutoAiCategorizeNewApps(it) },
+                geminiGreetingIntervalMin = state.geminiGreetingIntervalMin,
+                isRefreshingGeminiGreeting = state.isRefreshingGeminiGreeting,
+                onGeminiGreetingIntervalChanged = { viewModel.setGeminiGreetingIntervalMin(it) },
+                onRefreshGeminiGreetingNow = { viewModel.refreshGeminiGreeting(force = true) },
+                homeElementsConfig = state.homeElementsConfig,
+                onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
+                enableUnlockRipple = state.enableUnlockRipple,
+                onEnableUnlockRippleToggled = { viewModel.setEnableUnlockRipple(it) },
+                unlockRippleSensorY = state.unlockRippleSensorY,
+                onUnlockRippleSensorYChanged = { viewModel.setUnlockRippleSensorY(it) },
+                unlockRippleStrength = state.unlockRippleStrength,
+                onUnlockRippleStrengthChanged = { viewModel.setUnlockRippleStrength(it) },
+                unlockRippleSpeed = state.unlockRippleSpeed,
+                onUnlockRippleSpeedChanged = { viewModel.setUnlockRippleSpeed(it) },
+                onTestUnlockRipple = { viewModel.triggerUnlockRipple() },
+                themeAccentPreset = state.themeAccentPreset,
+                onThemeAccentPresetChanged = { viewModel.setThemeAccentPreset(it) },
+                themeContrastMode = state.themeContrastMode,
+                onThemeContrastModeChanged = { viewModel.setThemeContrastMode(it) },
+                finderButtonOffsetYDp = state.finderButtonOffsetYDp,
+                onFinderButtonOffsetYDpChanged = { viewModel.setFinderButtonOffsetYDp(it) },
+                finderButtonOffsetXDp = state.finderButtonOffsetXDp,
+                onFinderButtonOffsetXDpChanged = { viewModel.setFinderButtonOffsetXDp(it) },
+                aiIconRecipesCount = state.aiIconRecipes.size,
+                isAnalyzingAiIcons = state.isAnalyzingAiIcons,
+                aiIconStatus = state.aiIconStatus,
+                onRunGeminiIconAssistant = { viewModel.runGeminiIconPackAssistant() },
+                onClearAiIcons = { viewModel.clearAiIconRecipes() },
+            ) { viewModel.setSettingsSheetVisible(visible = false) }
+        }
+    }
+
+    @Composable
     private fun LauncherSecondaryOverlays(
         state: com.freelauncher.app.ui.viewmodel.LauncherUiState,
         onSelectWallpaper: (String) -> Unit,
@@ -1685,6 +1747,9 @@ class MainActivity : FragmentActivity() {
                 hasApiKey = state.geminiApiKey.isNotBlank(),
                 isGenerating = state.isGeneratingAiWidget,
                 onGenerate = { prompt -> viewModel.createAiWidget(prompt) },
+                onGenerateAdvanced = { prompt, type, pinToHome ->
+                    viewModel.createAiWidgetAdvanced(prompt, type, pinToHome)
+                },
                 onDismiss = { viewModel.setShowAiWidgetCreator(false) }
             )
         }

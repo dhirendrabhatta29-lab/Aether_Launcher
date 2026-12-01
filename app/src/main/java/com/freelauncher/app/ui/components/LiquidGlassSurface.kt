@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -27,13 +28,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.freelauncher.app.ui.theme.DesignElementStyle
 import com.freelauncher.app.ui.theme.LiquidGlassPreset
+import com.freelauncher.app.ui.theme.LocalAetherSurfaceTokens
 import com.freelauncher.app.ui.theme.LocalDesignElementStyle
 import com.freelauncher.app.ui.theme.LocalLiquidGlassPreset
 
 /**
- * Applies a Liquid Glass / Material 3 / Minimal Flat surface treatment inspired by AurelioMo/glass-ui.
- * Supports Liquid, Frosted, Opaque, and Plain presets with diagonal specular rim lighting,
- * inner refraction glow, and translucent glass fill.
+ * Optical Liquid Glass / Frosted / Crystal / Smoke / Opaque / M3 / Minimal Flat card surface
+ * backed by [LocalAetherSurfaceTokens] and cached gradient brushes for high-FPS scrolling.
  */
 @Composable
 fun LiquidGlassCard(
@@ -46,61 +47,112 @@ fun LiquidGlassCard(
 ) {
     val style = if (forceGlass) DesignElementStyle.GLASSMORPHISM else LocalDesignElementStyle.current
     val preset = presetOverride ?: LocalLiquidGlassPreset.current
-    val shape = RoundedCornerShape(cornerRadius)
+    val tokens = LocalAetherSurfaceTokens.current
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     when (style) {
         DesignElementStyle.GLASSMORPHISM -> {
             val baseSurface = MaterialTheme.colorScheme.surfaceVariant
-            val fillBrush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = (preset.fillAlpha * 0.72f).coerceIn(0.06f, 0.55f)),
-                    baseSurface.copy(alpha = (preset.fillAlpha * 1.15f).coerceIn(0.10f, 0.78f)),
-                    accentColor.copy(alpha = (preset.fillAlpha * 0.35f).coerceIn(0.04f, 0.28f))
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(900f, 900f)
-            )
-            val rimBrush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = preset.borderAlpha.coerceIn(0.12f, 0.75f)),
-                    accentColor.copy(alpha = (preset.borderAlpha * 0.55f).coerceIn(0.08f, 0.45f)),
-                    Color.White.copy(alpha = (preset.borderAlpha * 0.18f).coerceIn(0.04f, 0.25f)),
-                    Color.White.copy(alpha = (preset.borderAlpha * 0.48f).coerceIn(0.08f, 0.50f))
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(800f, 800f)
-            )
+            val fillBrush = remember(preset, baseSurface, accentColor, tokens) {
+                when (preset) {
+                    LiquidGlassPreset.OPAQUE -> Brush.verticalGradient(
+                        colors = listOf(
+                            tokens.glassFillTop,
+                            tokens.glassFillBottom
+                        )
+                    )
+                    LiquidGlassPreset.SMOKE -> Brush.linearGradient(
+                        colors = listOf(
+                            tokens.glassFillTop,
+                            tokens.glassFillBottom,
+                            accentColor.copy(alpha = 0.14f)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(850f, 950f)
+                    )
+                    LiquidGlassPreset.CRYSTAL -> Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.24f),
+                            baseSurface.copy(alpha = 0.18f),
+                            accentColor.copy(alpha = 0.20f)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(900f, 900f)
+                    )
+                    else -> Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (preset.fillAlpha * 0.56f).coerceIn(0.05f, 0.42f)),
+                            baseSurface.copy(alpha = (preset.fillAlpha * 1.18f).coerceIn(0.10f, 0.84f)),
+                            accentColor.copy(alpha = (preset.tintStrength * 0.45f).coerceIn(0.03f, 0.26f))
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(900f, 900f)
+                    )
+                }
+            }
+            val rimBrush = remember(preset, accentColor, tokens) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = preset.borderAlpha.coerceIn(0.10f, 0.80f)),
+                        accentColor.copy(alpha = (preset.borderAlpha * 0.62f).coerceIn(0.06f, 0.52f)),
+                        Color.White.copy(alpha = (preset.borderAlpha * 0.16f).coerceIn(0.03f, 0.24f)),
+                        tokens.rimEnd
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(800f, 800f)
+                )
+            }
 
             Box(
                 modifier = modifier
                     .clip(shape)
                     .background(brush = fillBrush, shape = shape)
-                    .border(width = 1.15.dp, brush = rimBrush, shape = shape)
+                    .border(
+                        width = if (preset == LiquidGlassPreset.CRYSTAL || preset == LiquidGlassPreset.LIQUID) 1.15.dp else 0.9.dp,
+                        brush = rimBrush,
+                        shape = shape
+                    )
                     .drawWithContent {
                         drawContent()
+                        val cr = cornerRadius.toPx()
                         if (preset.specularIntensity > 0.02f) {
-                            // Top-left specular highlight sheen inspired by glass-ui tilt & edge lighting
+                            // Top caustic highlight sheen
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = preset.specularIntensity * 0.38f),
+                                        Color.White.copy(alpha = preset.specularIntensity * 0.34f),
                                         Color.Transparent
                                     ),
                                     startY = 0f,
-                                    endY = size.height * 0.42f
+                                    endY = size.height * 0.40f
                                 ),
-                                cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
+                                cornerRadius = CornerRadius(cr, cr)
                             )
+                            // Diagonal inner specular rim
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = preset.specularIntensity * 0.55f),
+                                        Color.White.copy(alpha = preset.specularIntensity * 0.48f),
                                         Color.Transparent,
-                                        accentColor.copy(alpha = preset.specularIntensity * 0.25f)
+                                        accentColor.copy(alpha = preset.specularIntensity * 0.26f)
                                     )
                                 ),
-                                cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx()),
+                                cornerRadius = CornerRadius(cr, cr),
                                 style = Stroke(width = 1.dp.toPx())
+                            )
+                        }
+                        if (preset.innerShadowAlpha > 0.05f) {
+                            // Subtle bottom inner depth shadow
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = preset.innerShadowAlpha * 0.35f)
+                                    ),
+                                    startY = size.height * 0.68f,
+                                    endY = size.height
+                                ),
+                                cornerRadius = CornerRadius(cr, cr)
                             )
                         }
                     },
@@ -112,9 +164,9 @@ fun LiquidGlassCard(
             Surface(
                 modifier = modifier,
                 shape = RoundedCornerShape(cornerRadius + 4.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.84f),
                 tonalElevation = 8.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.32f))
             ) {
                 Box(content = content)
             }
@@ -124,8 +176,8 @@ fun LiquidGlassCard(
             Surface(
                 modifier = modifier,
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
             ) {
                 Box(content = content)
             }
@@ -134,9 +186,8 @@ fun LiquidGlassCard(
 }
 
 /**
- * Recursively transforms any Android AppWidgetHostView hierarchy so that even opaque third-party
- * widget defaults adopt the translucent Liquid Glass aesthetic (stripping opaque container backgrounds
- * and harmonizing text contrast for legibility over glass).
+ * Recursively transforms any Android AppWidgetHostView hierarchy so that opaque third-party
+ * widget defaults adopt Aether's translucent glass surface and crisp legibility.
  */
 object LiquidGlassWidgetTransformer {
 
@@ -149,19 +200,17 @@ object LiquidGlassWidgetTransformer {
 
     private fun transformViewHierarchy(view: View, depth: Int) {
         try {
-            // Strip opaque backgrounds on root and intermediate container ViewGroups
             if (view is ViewGroup) {
                 if (depth <= 3) {
                     val bg = view.background
                     if (bg != null) {
                         if (bg is ColorDrawable) {
-                            // Make solid container backgrounds translucent glass
                             val alpha = android.graphics.Color.alpha(bg.color)
                             if (alpha > 45) {
-                                view.setBackgroundColor(android.graphics.Color.argb(28, 255, 255, 255))
+                                view.setBackgroundColor(android.graphics.Color.argb(26, 255, 255, 255))
                             }
                         } else {
-                            bg.alpha = 38
+                            bg.alpha = 36
                         }
                     }
                 }
@@ -169,21 +218,18 @@ object LiquidGlassWidgetTransformer {
                     transformViewHierarchy(view.getChildAt(i), depth + 1)
                 }
             } else if (view is TextView) {
-                // Ensure crisp white/luminous typography with subtle drop shadow over liquid glass
-                view.setTextColor(android.graphics.Color.argb(242, 245, 250, 255))
-                view.setShadowLayer(4f, 0f, 1.5f, android.graphics.Color.argb(110, 0, 0, 0))
+                view.setTextColor(android.graphics.Color.argb(242, 246, 250, 255))
+                view.setShadowLayer(4f, 0f, 1.5f, android.graphics.Color.argb(115, 0, 0, 0))
                 val bg = view.background
                 if (bg != null && depth <= 2) {
-                    bg.alpha = 40
+                    bg.alpha = 38
                 }
             } else if (view is ImageView) {
-                // If an ImageView is used purely as a full-bleed background plate at depth 1, soften its opacity
                 if (depth == 1 && (view.width > 300 || view.layoutParams?.width == ViewGroup.LayoutParams.MATCH_PARENT)) {
-                    view.imageAlpha = 75
+                    view.imageAlpha = 72
                 }
             }
         } catch (_: Exception) {
-            // Ignore any custom remote view reflection restriction
         }
     }
 }

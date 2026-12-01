@@ -397,27 +397,34 @@ private fun BikramSambatCalendarWidgetContent(context: Context) {
                     )
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Year: $bsYearDraft BS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Year: $bsYearDraft BS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilledTonalButton(onClick = { bsYearDraft = (bsYearDraft - 1).coerceIn(2000, 2099) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("-") }
-                            FilledTonalButton(onClick = { bsYearDraft = (bsYearDraft + 1).coerceIn(2000, 2099) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("+") }
+                            FilledTonalButton(onClick = { bsYearDraft = (bsYearDraft - 1).coerceIn(2000, 2099) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 44.dp)) { Text("-", maxLines = 1, softWrap = false) }
+                            FilledTonalButton(onClick = { bsYearDraft = (bsYearDraft + 1).coerceIn(2000, 2099) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 44.dp)) { Text("+", maxLines = 1, softWrap = false) }
                         }
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Month: ${BikramSambatCalendar.MONTH_NAMES[bsMonthDraft - 1]}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Month: ${BikramSambatCalendar.MONTH_NAMES[bsMonthDraft - 1]}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilledTonalButton(onClick = { bsMonthDraft = if (bsMonthDraft > 1) bsMonthDraft - 1 else 12 }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("<") }
-                            FilledTonalButton(onClick = { bsMonthDraft = if (bsMonthDraft < 12) bsMonthDraft + 1 else 1 }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(">") }
+                            FilledTonalButton(onClick = { bsMonthDraft = if (bsMonthDraft > 1) bsMonthDraft - 1 else 12 }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 44.dp)) { Text("<", maxLines = 1, softWrap = false) }
+                            FilledTonalButton(onClick = { bsMonthDraft = if (bsMonthDraft < 12) bsMonthDraft + 1 else 1 }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 44.dp)) { Text(">", maxLines = 1, softWrap = false) }
                         }
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Day: $clampedDay / Time: ${String.format(Locale.US, "%02d:00", hourDraft)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Day: $clampedDay", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilledTonalButton(onClick = { bsDayDraft = if (clampedDay > 1) clampedDay - 1 else maxDayInDraft }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("-D") }
-                            FilledTonalButton(onClick = { bsDayDraft = if (clampedDay < maxDayInDraft) clampedDay + 1 else 1 }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+D") }
-                            FilledTonalButton(onClick = { hourDraft = (hourDraft + 1) % 24 }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+1h") }
+                            FilledTonalButton(onClick = { bsDayDraft = if (clampedDay > 1) clampedDay - 1 else maxDayInDraft }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 48.dp)) { Text("-1d", maxLines = 1, softWrap = false) }
+                            FilledTonalButton(onClick = { bsDayDraft = if (clampedDay < maxDayInDraft) clampedDay + 1 else 1 }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 48.dp)) { Text("+1d", maxLines = 1, softWrap = false) }
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(String.format(Locale.US, "Time: %02d:00", hourDraft), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilledTonalButton(onClick = { hourDraft = (hourDraft + 23) % 24 }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 48.dp)) { Text("-1h", maxLines = 1, softWrap = false) }
+                            FilledTonalButton(onClick = { hourDraft = (hourDraft + 1) % 24 }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 48.dp)) { Text("+1h", maxLines = 1, softWrap = false) }
                         }
                     }
 

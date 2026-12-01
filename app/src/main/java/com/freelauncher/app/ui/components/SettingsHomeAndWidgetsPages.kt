@@ -59,7 +59,7 @@ fun HomeElementsIndependentCustomizer(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Independent Home Elements", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                    Text("Tune size, style & spacing per element", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("Detach elements onto free grid or tune each independently", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
                 TextButton(
                     onClick = {
@@ -67,6 +67,52 @@ fun HomeElementsIndependentCustomizer(
                         onConfigChanged(HomeElementsConfig())
                     }
                 ) { Text("Reset", fontSize = 12.sp) }
+            }
+
+            // Detached Free-Placement 6x12 Home Grid Toggle + One-Tap Layout Presets
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable {
+                    LauncherHaptics.playClick(context)
+                    onConfigChanged(config.copy(freeGridEnabled = !config.freeGridEnabled))
+                },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Detached Free-Grid Placement", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                    Text("Move Clock, Date, Weather, Actions & Greeting anywhere independently", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+                Switch(
+                    checked = config.freeGridEnabled,
+                    onCheckedChange = { onConfigChanged(config.copy(freeGridEnabled = it)) }
+                )
+            }
+
+            if (config.freeGridEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "Top Clock + Bottom Greet" to {
+                            config.copy(clockPosX = 0.50f, clockPosY = 0.18f, datePosX = 0.50f, datePosY = 0.28f, weatherPosX = 0.50f, weatherPosY = 0.34f, quickActionsPosX = 0.50f, quickActionsPosY = 0.72f, greetingPosX = 0.50f, greetingPosY = 0.80f)
+                        },
+                        "Centered Stack" to {
+                            config.copy(clockPosX = 0.50f, clockPosY = 0.28f, datePosX = 0.50f, datePosY = 0.42f, weatherPosX = 0.50f, weatherPosY = 0.48f, quickActionsPosX = 0.50f, quickActionsPosY = 0.56f, greetingPosX = 0.50f, greetingPosY = 0.65f)
+                        },
+                        "Editorial Left" to {
+                            config.copy(clockPosX = 0.30f, clockPosY = 0.20f, datePosX = 0.30f, datePosY = 0.30f, weatherPosX = 0.72f, weatherPosY = 0.22f, quickActionsPosX = 0.50f, quickActionsPosY = 0.74f, greetingPosX = 0.50f, greetingPosY = 0.82f)
+                        }
+                    ).forEach { (presetName, applyFn) ->
+                        AssistChip(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                onConfigChanged(applyFn())
+                            },
+                            label = { Text(presetName, fontSize = 11.sp) }
+                        )
+                    }
+                }
             }
 
             Row(
@@ -121,6 +167,14 @@ fun HomeElementsIndependentCustomizer(
                     LabeledFloatSlider("Clock Opacity", "${(config.clockOpacity * 100).toInt()}%", config.clockOpacity, 0.25f..1.0f) {
                         onConfigChanged(config.copy(clockOpacity = it))
                     }
+                    if (config.freeGridEnabled) {
+                        LabeledFloatSlider("Horizontal Position (X)", "${(config.clockPosX * 100).toInt()}%", config.clockPosX, 0.10f..0.90f) {
+                            onConfigChanged(config.copy(clockPosX = it))
+                        }
+                        LabeledFloatSlider("Vertical Position (Y)", "${(config.clockPosY * 100).toInt()}%", config.clockPosY, 0.12f..0.88f) {
+                            onConfigChanged(config.copy(clockPosY = it))
+                        }
+                    }
                 }
 
                 "date" -> {
@@ -143,6 +197,14 @@ fun HomeElementsIndependentCustomizer(
                     }
                     LabeledFloatSlider("Top Gap Above Date", "${config.dateTopGapDp}dp", config.dateTopGapDp.toFloat(), 0f..28f) {
                         onConfigChanged(config.copy(dateTopGapDp = it.toInt()))
+                    }
+                    if (config.freeGridEnabled) {
+                        LabeledFloatSlider("Horizontal Position (X)", "${(config.datePosX * 100).toInt()}%", config.datePosX, 0.10f..0.90f) {
+                            onConfigChanged(config.copy(datePosX = it))
+                        }
+                        LabeledFloatSlider("Vertical Position (Y)", "${(config.datePosY * 100).toInt()}%", config.datePosY, 0.12f..0.88f) {
+                            onConfigChanged(config.copy(datePosY = it))
+                        }
                     }
                 }
 
@@ -196,6 +258,14 @@ fun HomeElementsIndependentCustomizer(
                         LabeledFloatSlider("Top Gap", "${config.weatherBatteryTopGapDp}dp", config.weatherBatteryTopGapDp.toFloat(), 0f..24f) {
                             onConfigChanged(config.copy(weatherBatteryTopGapDp = it.toInt()))
                         }
+                        if (config.freeGridEnabled) {
+                            LabeledFloatSlider("Horizontal Position (X)", "${(config.weatherPosX * 100).toInt()}%", config.weatherPosX, 0.10f..0.90f) {
+                                onConfigChanged(config.copy(weatherPosX = it))
+                            }
+                            LabeledFloatSlider("Vertical Position (Y)", "${(config.weatherPosY * 100).toInt()}%", config.weatherPosY, 0.12f..0.88f) {
+                                onConfigChanged(config.copy(weatherPosY = it))
+                            }
+                        }
                     }
                 }
 
@@ -225,6 +295,14 @@ fun HomeElementsIndependentCustomizer(
                     LabeledFloatSlider("Quick Actions Opacity", "${(config.quickActionsOpacity * 100).toInt()}%", config.quickActionsOpacity, 0.3f..1.0f) {
                         onConfigChanged(config.copy(quickActionsOpacity = it))
                     }
+                    if (config.freeGridEnabled) {
+                        LabeledFloatSlider("Horizontal Position (X)", "${(config.quickActionsPosX * 100).toInt()}%", config.quickActionsPosX, 0.10f..0.90f) {
+                            onConfigChanged(config.copy(quickActionsPosX = it))
+                        }
+                        LabeledFloatSlider("Vertical Position (Y)", "${(config.quickActionsPosY * 100).toInt()}%", config.quickActionsPosY, 0.12f..0.88f) {
+                            onConfigChanged(config.copy(quickActionsPosY = it))
+                        }
+                    }
                 }
 
                 "greeting" -> {
@@ -243,6 +321,14 @@ fun HomeElementsIndependentCustomizer(
                         Switch(checked = config.showGreeting, onCheckedChange = { onConfigChanged(config.copy(showGreeting = it)) })
                     }
                     if (config.showGreeting) {
+                        if (config.freeGridEnabled) {
+                            LabeledFloatSlider("Horizontal Position (X)", "${(config.greetingPosX * 100).toInt()}%", config.greetingPosX, 0.10f..0.90f) {
+                                onConfigChanged(config.copy(greetingPosX = it))
+                            }
+                            LabeledFloatSlider("Vertical Position (Y)", "${(config.greetingPosY * 100).toInt()}%", config.greetingPosY, 0.12f..0.88f) {
+                                onConfigChanged(config.copy(greetingPosY = it))
+                            }
+                        }
                         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("plain" to "Minimal", "italic" to "Italic Serif", "pill" to "Soft Pill", "frosted" to "Frosted").forEach { (sKey, sLbl) ->
                                 FilterChip(

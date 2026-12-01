@@ -357,7 +357,13 @@ fun IosAppLibraryDrawer(
 
     val matchingApps = remember(state.installedApps, state.searchQuery) {
         if (state.searchQuery.isBlank()) emptyList()
-        else InstalledAppMatcher.matchApps(state.installedApps, state.searchQuery, limit = 100, isScribbleSearch = false)
+        else InstalledAppMatcher.matchApps(
+            state.installedApps,
+            state.searchQuery,
+            limit = 100,
+            isScribbleSearch = false,
+            learnedBoosts = com.freelauncher.app.data.service.SearchLearningStore.getBoostsForQuery(context, state.searchQuery)
+        )
     }
 
     LaunchedEffect(state.autoLaunchSingleAllAppsMatch, state.searchQuery, matchingApps) {
@@ -963,7 +969,13 @@ fun PixelAppDrawer(
     }
     val matchingApps = remember(state.installedApps, state.searchQuery) {
         if (state.searchQuery.isBlank()) emptyList()
-        else InstalledAppMatcher.matchApps(state.installedApps, state.searchQuery, limit = 100, isScribbleSearch = false)
+        else InstalledAppMatcher.matchApps(
+            state.installedApps,
+            state.searchQuery,
+            limit = 100,
+            isScribbleSearch = false,
+            learnedBoosts = com.freelauncher.app.data.service.SearchLearningStore.getBoostsForQuery(context, state.searchQuery)
+        )
     }
 
     LaunchedEffect(state.autoLaunchSingleAllAppsMatch, state.searchQuery, matchingApps) {

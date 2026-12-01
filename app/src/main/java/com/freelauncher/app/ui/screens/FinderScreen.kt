@@ -149,13 +149,20 @@ fun FinderScreen(
         }
     }
 
-    val matchingApps = remember(state.installedApps, state.finderQuery) {
+    val learnedBoosts = remember(state.finderQuery) {
+        if (state.finderQuery.isNotBlank()) {
+            com.freelauncher.app.data.service.SearchLearningStore.getBoostsForQuery(context, state.finderQuery)
+        } else emptyMap()
+    }
+
+    val matchingApps = remember(state.installedApps, state.finderQuery, learnedBoosts) {
         if (state.finderQuery.isNotBlank()) {
             InstalledAppMatcher.matchApps(
                 installedApps = state.installedApps,
                 query = state.finderQuery,
                 limit = 100,
-                isScribbleSearch = false
+                isScribbleSearch = false,
+                learnedBoosts = learnedBoosts
             )
         } else {
             emptyList()
@@ -567,6 +574,13 @@ fun FinderScreen(
                                         .combinedClickable(
                                             onClick = {
                                                 LauncherHaptics.playClick(context)
+                                                if (state.finderQuery.isNotBlank()) {
+                                                    com.freelauncher.app.data.service.SearchLearningStore.recordSelection(
+                                                        context,
+                                                        state.finderQuery,
+                                                        app.packageName
+                                                    )
+                                                }
                                                 keyboardController?.hide()
                                                 onLaunchApp(app)
                                             },
@@ -610,6 +624,23 @@ fun FinderScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        if ((learnedBoosts[app.packageName] ?: 0) > 0 && matchingApps.size > 1) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                            ) {
+                                                Text(
+                                                    text = "Preferred",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
 
                                         if (showIcon && state.allAppsAlignment == AllAppsAlignment.RIGHT) {
                                             Spacer(modifier = Modifier.width(12.dp))
@@ -1190,6 +1221,16 @@ fun FinderScreen(
                                             LauncherHaptics.playClick(context)
                                             keyboardController?.hide()
                                             UniversalSearchManager.openGoogleSearchInChrome(context, clean)
+                                        } else {
+                                            val topApp = matchingApps.first()
+                                            com.freelauncher.app.data.service.SearchLearningStore.recordSelection(
+                                                context,
+                                                trimmed,
+                                                topApp.packageName
+                                            )
+                                            LauncherHaptics.playClick(context)
+                                            keyboardController?.hide()
+                                            onLaunchApp(topApp)
                                         }
                                     }
                                 }

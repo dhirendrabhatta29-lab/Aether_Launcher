@@ -183,14 +183,15 @@ fun NeoMinimalAppDrawer(
 
     val pagerState = rememberPagerState(pageCount = { categoryIds.size })
 
-    // Fuzzy App Filter for All Apps Search
+    // Fuzzy App Filter for All Apps Search (with learned preference boosts)
     val matchingApps = remember(state.installedApps, state.searchQuery) {
         if (state.searchQuery.isNotBlank()) {
             com.freelauncher.app.data.service.InstalledAppMatcher.matchApps(
                 installedApps = state.installedApps,
                 query = state.searchQuery,
                 limit = 100,
-                isScribbleSearch = false
+                isScribbleSearch = false,
+                learnedBoosts = com.freelauncher.app.data.service.SearchLearningStore.getBoostsForQuery(context, state.searchQuery)
             )
         } else {
             emptyList()

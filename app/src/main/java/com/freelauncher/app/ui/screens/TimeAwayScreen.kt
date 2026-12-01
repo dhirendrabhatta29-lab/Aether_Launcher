@@ -239,21 +239,23 @@ fun TimeAwayScreen(
                     )
                 }
 
-                // Stat Grid: Current Off-Screen Streak vs Longest Break
+                // Stat Grid: Current Off-Screen Streak vs Longest Break (equal height!)
                 item {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         LastBreakCard(
                             hasPerm = hasPerm,
                             stats = stats,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                         LongestBreakCard(
                             hasPerm = hasPerm,
                             stats = stats,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                     }
                 }
@@ -261,6 +263,11 @@ fun TimeAwayScreen(
                 // Mindful Insights Row (Focus Score, Avg Session, First Pickup)
                 item {
                     MindfulInsightsRow(hasPerm = hasPerm, stats = stats)
+                }
+
+                // Pickup Cadence, Late-Night Wind-Down & Daily Streak Card
+                item {
+                    PickupCadenceAndWindDownCard(hasPerm = hasPerm, stats = stats)
                 }
 
                 // Daily Screen-Time Goal Tracker
@@ -271,6 +278,15 @@ fun TimeAwayScreen(
                 // 24-Hour Activity Rhythm Chart
                 item {
                     HourlyActivityRhythmCard(hasPerm = hasPerm, stats = stats)
+                }
+
+                // App Category Time Share
+                item {
+                    CategoryTimeBreakdownCard(
+                        hasPerm = hasPerm,
+                        stats = stats,
+                        installedApps = state.installedApps
+                    )
                 }
 
                 // Offline Focus Detox Timer
@@ -513,14 +529,19 @@ private fun TodayHeroCard(
                     )
                 }
                 if (deltaText.isNotBlank()) {
+                    val tokens = com.freelauncher.app.ui.theme.LocalAetherSurfaceTokens.current
                     Surface(
                         shape = CircleShape,
-                        color = if (deltaMins <= 0) Color(0xFF10B981).copy(alpha = 0.16f) else Color(0xFFF59E0B).copy(alpha = 0.16f)
+                        color = if (deltaMins <= 0) tokens.positiveContainer else tokens.negativeContainer,
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.75.dp,
+                            (if (deltaMins <= 0) tokens.positiveOnContainer else tokens.negativeOnContainer).copy(alpha = 0.35f)
+                        )
                     ) {
                         Text(
                             text = deltaText,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                            color = if (deltaMins <= 0) Color(0xFF10B981) else Color(0xFFF59E0B),
+                            color = if (deltaMins <= 0) tokens.positiveOnContainer else tokens.negativeOnContainer,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
@@ -603,13 +624,15 @@ private fun MindfulInsightsRow(
     val pickupText = if (hasPerm && stats != null) stats.firstPickupTimeLabel else "--"
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         listOf(
-            Triple("Focus Score", scoreText, "Screen time + unlocks"),
-            Triple("Avg Session", avgText, "Per phone pickup"),
-            Triple("First Pickup", pickupText, "First active today")
+            Triple("Focus Score", scoreText, "Balance index"),
+            Triple("Avg Session", avgText, "Per unlock"),
+            Triple("First Pickup", pickupText, "First active")
         ).forEach { (title, value, subtitle) ->
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -618,7 +641,7 @@ private fun MindfulInsightsRow(
                     1.dp,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                 ),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -641,7 +664,7 @@ private fun MindfulInsightsRow(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f),
+                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.80f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -837,9 +860,11 @@ private fun LastBreakCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Current Idle Streak",
+                    text = "Idle Streak",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.secondary
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
@@ -848,10 +873,12 @@ private fun LastBreakCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Idle since last lock",
+                text = "Since last screen lock",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
-                fontSize = 10.sp
+                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f),
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -896,9 +923,11 @@ private fun LongestBreakCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Longest Break Today",
+                    text = "Longest Break",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.secondary
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
@@ -907,10 +936,12 @@ private fun LongestBreakCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Longest screen-off gap today",
+                text = "Longest gap today",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
-                fontSize = 10.sp
+                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f),
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1347,6 +1378,123 @@ private fun FocusDetoxTimerCard(modifier: Modifier = Modifier) {
                         },
                         label = { Text("${m}m", fontSize = 11.sp) },
                         modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickupCadenceAndWindDownCard(
+    hasPerm: Boolean,
+    stats: TimeAwayStats?,
+    modifier: Modifier = Modifier
+) {
+    val tokens = com.freelauncher.app.ui.theme.LocalAetherSurfaceTokens.current
+    val unlocks = if (hasPerm && stats != null) stats.todayUnlocks else 0
+    val elapsed = if (hasPerm && stats != null) stats.elapsedMinutesToday else 0
+    val cadenceText = if (hasPerm && unlocks > 1 && elapsed > 0) "Every ${elapsed / unlocks}m" else "--"
+
+    val hourly = if (hasPerm && stats != null && stats.hourlyScreenMinutes.size == 24) stats.hourlyScreenMinutes else emptyList()
+    val lateNightMins = if (hourly.size == 24) hourly[23] + hourly.subList(0, 6).sum() else 0
+    val goodWindDown = lateNightMins <= 20
+
+    val streakDays = if (hasPerm && stats != null) {
+        stats.weeklyHistory.count { it.focusScore >= 65 }
+    } else 0
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("CADENCE & WIND-DOWN HEALTH", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary)
+                Surface(
+                    shape = CircleShape,
+                    color = if (goodWindDown) tokens.positiveContainer else tokens.negativeContainer
+                ) {
+                    Text(
+                        text = if (!hasPerm) "No access" else if (goodWindDown) "Clean sleep window" else "${lateNightMins}m late-night",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                        color = if (goodWindDown) tokens.positiveOnContainer else tokens.negativeOnContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(
+                    Triple("Pickup Interval", cadenceText, "Avg gap between checks"),
+                    Triple("Late Night (11p–6a)", if (hasPerm) "${lateNightMins}m" else "--", "Sleep hygiene screen time"),
+                    Triple("Mindful Days (7d)", if (hasPerm) "$streakDays / 7" else "--", "Days with Focus >= 65")
+                ).forEach { (title, valStr, sub) ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(title, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(valStr, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                            Text(sub, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryTimeBreakdownCard(
+    hasPerm: Boolean,
+    stats: TimeAwayStats?,
+    installedApps: List<com.freelauncher.app.data.models.AppItem>,
+    modifier: Modifier = Modifier
+) {
+    val categoryTotals = remember(hasPerm, stats, installedApps) {
+        if (!hasPerm || stats == null || stats.topAppsToday.isEmpty()) emptyList()
+        else {
+            val appByPkg = installedApps.associateBy { it.packageName }
+            stats.topAppsToday
+                .groupBy { breakdown -> appByPkg[breakdown.packageName]?.categoryTitle ?: "OTHER" }
+                .map { (catTitle, list) -> catTitle to list.sumOf { it.minutes } }
+                .sortedByDescending { it.second }
+                .take(4)
+        }
+    }
+    if (categoryTotals.isEmpty()) return
+
+    val totalMins = categoryTotals.sumOf { it.second }.coerceAtLeast(1)
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("CATEGORY ATTENTION MIX", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary)
+            categoryTotals.forEach { (catTitle, mins) ->
+                val pct = ((mins * 100f) / totalMins).toInt().coerceIn(1, 100)
+                val hrs = mins / 60
+                val rem = mins % 60
+                val lbl = if (hrs > 0) "${hrs}h ${rem}m" else "${rem}m"
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(catTitle, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                        Text("$lbl • $pct%", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                    }
+                    LinearProgressIndicator(
+                        progress = { (mins.toFloat() / totalMins.toFloat()).coerceIn(0.05f, 1f) },
+                        color = MaterialTheme.colorScheme.tertiary,
+                        trackColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape)
                     )
                 }
             }
