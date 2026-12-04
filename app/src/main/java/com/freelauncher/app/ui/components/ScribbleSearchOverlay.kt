@@ -326,9 +326,9 @@ fun ScribbleSearchOverlay(
                     // Matching System Settings Cards (as seen in Noma Search Results)
                     if (matchingSettings.isNotEmpty()) {
                         items(
-                            items = matchingSettings,
-                            key = { "scribble_setting_${it.intentAction}" }
-                        ) { setting ->
+                            items = matchingSettings.withIndex().toList(),
+                            key = { (idx, item) -> "scribble_setting_${item.intentAction}_$idx" }
+                        ) { (_, setting) ->
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),

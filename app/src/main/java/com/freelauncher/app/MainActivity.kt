@@ -1464,14 +1464,12 @@ class MainActivity : FragmentActivity() {
         if (unlockAt > 0L && (android.os.SystemClock.elapsedRealtime() - unlockAt) in 0L..900L) {
             viewModel.triggerUnlockRipple()
         }
-        // Re-assert translucent wallpaper surface on unlock/return so live/system wallpaper never flashes black
-        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
         com.freelauncher.app.ui.util.SystemPanelHelper.pingLsposedBridge(this)
-        viewModel.refreshApps(forceRefresh = true)
+        if (viewModel.uiState.value.installedApps.isEmpty()) {
+            viewModel.refreshApps(forceRefresh = false)
+        }
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()
         if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {

@@ -1118,31 +1118,17 @@ fun FinderScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
-            val pillFill = Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                )
-            )
-            val pillBorder = Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                )
-            )
-            Box(
+            com.freelauncher.app.ui.components.LiveBlurCapsule(
+                blurRadiusPx = 76,
+                tonalAlpha = 0.48f,
+                onClick = {
+                    isInputFocused = true
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(pillFill, RoundedCornerShape(28.dp))
-                    .border(1.2.dp, pillBorder, RoundedCornerShape(28.dp))
-                    .clickable {
-                        isInputFocused = true
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
-                    }
+                    .height(58.dp)
             ) {
                 Row(
                     modifier = Modifier

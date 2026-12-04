@@ -233,3 +233,118 @@ object LiquidGlassWidgetTransformer {
         }
     }
 }
+
+
+/**
+ * Material 3 Expressive + Samsung OneUI Hardware Live Blur Capsule.
+ * Renders real-time GPU backdrop blur behind floating search bars/pills with an
+ * ultra-subtle, non-obtrusive hairline border and M3 Expressive tonal container tint.
+ */
+@Composable
+fun LiveBlurCapsule(
+    modifier: Modifier = Modifier,
+    blurRadiusPx: Int = 64,
+    tonalAlpha: Float = 0.44f,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val tonalBase = MaterialTheme.colorScheme.surfaceContainerHigh
+    val accentTint = MaterialTheme.colorScheme.secondaryContainer
+    val outlineHairline = MaterialTheme.colorScheme.outlineVariant
+
+    val fillBrush = remember(tonalBase, accentTint, tonalAlpha) {
+        Brush.linearGradient(
+            colors = listOf(
+                tonalBase.copy(alpha = tonalAlpha.coerceIn(0.18f, 0.72f)),
+                accentTint.copy(alpha = (tonalAlpha * 0.65f).coerceIn(0.10f, 0.48f))
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(700f, 300f)
+        )
+    }
+    val subtleBorderBrush = remember(outlineHairline) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.22f),
+                outlineHairline.copy(alpha = 0.20f),
+                Color.White.copy(alpha = 0.08f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(600f, 200f)
+        )
+    }
+
+    val clickableModifier = if (onClick != null) {
+        Modifier.then(androidx.compose.foundation.clickable(Modifier, onClick = onClick))
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .then(clickableModifier)
+    ) {
+        // Hardware OneUI SemBlurInfo backdrop view (no-op on AOSP, falls back to M3 tonal translucency)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    View(ctx).apply {
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+                            val h = (bottom - top).toFloat()
+                            if (h > 0f && right > left) {
+                                applyViewSemBlur(v, blurRadiusPx, h / 2f)
+                            }
+                        }
+                    }
+                },
+                update = { v ->
+                    val h = v.height.toFloat()
+                    if (h > 0f) {
+                        applyViewSemBlur(v, blurRadiusPx, h / 2f)
+                    }
+                },
+                modifier = Modifier.matchParentSize()
+            )
+        }
+
+        // M3 Expressive tonal glass tint + non-obtrusive 0.55dp hairline border
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(brush = fillBrush, shape = androidx.compose.foundation.shape.CircleShape)
+                .border(
+                    width = 0.55.dp,
+                    brush = subtleBorderBrush,
+                    shape = androidx.compose.foundation.shape.CircleShape
+                )
+        )
+
+        Box(
+            modifier = Modifier.matchParentSize(),
+            content = content
+        )
+    }
+}
+
+private fun applyViewSemBlur(view: View, radiusPx: Int, cornerRadiusPx: Float) {
+    try {
+        val semBlurInfoClass = Class.forName("android.view.SemBlurInfo")
+        val builderClass = Class.forName("android.view.SemBlurInfo\$Builder")
+        val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(0)
+        builderClass.getMethod("setRadius", Int::class.javaPrimitiveType).invoke(builder, radiusPx.coerceIn(0, 160))
+        try {
+            builderClass.getMethod("setBackgroundCornerRadius", Float::class.javaPrimitiveType)
+                .invoke(builder, cornerRadiusPx)
+        } catch (_: Throwable) {}
+        try {
+            builderClass.getMethod("setBackgroundColor", Int::class.javaPrimitiveType)
+                .invoke(builder, 0x00000000)
+        } catch (_: Throwable) {}
+        val blurInfo = builderClass.getMethod("build").invoke(builder)
+        View::class.java.getMethod("semSetBlurInfo", semBlurInfoClass).invoke(view, blurInfo)
+    } catch (_: Throwable) {
+    }
+}

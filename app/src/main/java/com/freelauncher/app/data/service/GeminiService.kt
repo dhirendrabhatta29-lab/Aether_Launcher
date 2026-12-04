@@ -168,17 +168,12 @@ object GeminiService {
             else -> "late night"
         }
         val dayName = calendar.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, java.util.Locale.ENGLISH) ?: "today"
-        val themes = listOf(
-            "a real, rare or evocative English/classical dictionary word with its accurate concise definition formatted as 'Word — brief meaning'",
-            "an authentic, verified quote from a renowned classical or modern writer, poet, or philosopher formatted cleanly as '“Exact Quote” — Author Name'"
-        )
-        val themeIdx = ((calendar.get(Calendar.MINUTE) + hour + calendar.get(Calendar.DAY_OF_YEAR)) and 0x7FFFFFFF) % themes.size
         val avoidClause = if (previousGreeting.isNotBlank()) {
-            " Do NOT repeat or paraphrase: \"$previousGreeting\"."
+            " Do NOT repeat or reuse key words from: \"$previousGreeting\"."
         } else {
             ""
         }
-        val prompt = "Give ONE real literary greeting (max 20 words): ${themes[themeIdx]}. IMPORTANT: NEVER invent your own quotes, proverbs, fake attributions, or original AI poems—ONLY return a well-documented existing quote by a real writer or a genuine dictionary word & meaning.$avoidClause Output ONLY the single line, no markdown."
+        val prompt = "Write ONE calm, grounded, minimal $timeOfDay greeting for $dayName (8 to 14 words max). Keep it natural, modern, and understated—like a quiet personal companion. NEVER include author names, quotation marks, 'Hello world', clichés, or fake quotes.$avoidClause Output ONLY the single line."
         val raw = callGeminiText(apiKey, prompt)?.trim()?.trim('"')
         if (raw.isNullOrBlank() || raw.startsWith("AI Error:")) null else raw
     }
@@ -391,6 +386,9 @@ object GeminiService {
         val models = (discovered + fallback).distinct().take(6)
 
         val payload = JSONObject().apply {
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.95)
+            })
             put("contents", JSONArray().apply {
                 put(JSONObject().apply {
                     put("parts", JSONArray().apply {

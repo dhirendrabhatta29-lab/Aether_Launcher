@@ -1696,17 +1696,13 @@ fun HomeScreen(
                 "bottom_center" -> Alignment.BottomCenter
                 else -> Alignment.BottomEnd
             }
-            Surface(
+            LiveBlurCapsule(
+                blurRadiusPx = 56,
+                tonalAlpha = 0.36f,
                 onClick = {
                     LauncherHaptics.playClick(context)
                     onOpenSearch()
                 },
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
-                border = androidx.compose.foundation.BorderStroke(
-                    width = 0.8.dp,
-                    color = Color.White.copy(alpha = 0.24f)
-                ),
                 modifier = Modifier
                     .align(finderAlignment)
                     .padding(
@@ -1714,27 +1710,32 @@ fun HomeScreen(
                         end = state.finderButtonOffsetXDp.coerceIn(8, 64).dp,
                         bottom = state.finderButtonOffsetYDp.coerceIn(12, 160).dp
                     )
+                    .height(42.dp)
+                    .width(114.dp)
                     .testTag("home_finder_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Finder Search",
-                        tint = Color.White.copy(alpha = 0.92f),
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
                         modifier = Modifier.size(16.dp)
                     )
+                    Spacer(modifier = Modifier.width(7.dp))
                     Text(
                         text = "Search",
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            letterSpacing = 0.2.sp
+                            fontSize = 13.5.sp,
+                            letterSpacing = 0.15.sp
                         ),
-                        color = Color.White.copy(alpha = 0.92f)
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
                     )
                 }
             }
