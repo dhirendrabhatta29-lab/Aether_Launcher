@@ -83,6 +83,121 @@ import kotlin.time.Duration.Companion.milliseconds
  * and automatically pops up the soft keyboard.
  */
 @Composable
+fun AetherSearchBarPill(
+    query: String,
+    placeholder: String,
+    focusRequester: FocusRequester,
+    onQueryChange: (String) -> Unit,
+    onClearOrClose: () -> Unit,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+    clearContentDescription: String = "Clear search",
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val pillFill = Brush.linearGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f),
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+        )
+    )
+    val pillBorder = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.24f),
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.36f),
+            Color.White.copy(alpha = 0.14f)
+        )
+    )
+
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = Color.Transparent,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(pillFill, RoundedCornerShape(26.dp))
+            .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
+            .clickable {
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = "Search",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = 0.15.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    singleLine = true,
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                )
+            }
+
+            Surface(
+                onClick = {
+                    LauncherHaptics.playClick(context)
+                    onClearOrClose()
+                },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(28.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = clearContentDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun BoxScope.ExpandableBottomRightSearchDock(
     query: String,
     isExpanded: Boolean,
@@ -153,100 +268,18 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                     }
                 }
             } else {
-                val pillFill = Brush.linearGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-                    )
+                AetherSearchBarPill(
+                    query = query,
+                    placeholder = "Search $appCount apps...",
+                    focusRequester = focusRequester,
+                    onQueryChange = onQueryChange,
+                    onClearOrClose = {
+                        onQueryChange("")
+                        keyboardController?.hide()
+                        onCollapse()
+                    },
+                    clearContentDescription = "Collapse search"
                 )
-                val pillBorder = Brush.linearGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.62f),
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-                    )
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(pillFill, RoundedCornerShape(28.dp))
-                        .border(1.2.dp, pillBorder, RoundedCornerShape(28.dp))
-                        .clickable {
-                            focusRequester.requestFocus()
-                            keyboardController?.show()
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = 10.dp, end = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search apps",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    text = "Search $appCount apps...",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f),
-                                    maxLines = 1
-                                )
-                            }
-                            BasicTextField(
-                                value = query,
-                                onValueChange = onQueryChange,
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(focusRequester)
-                            )
-                        }
-
-                        Surface(
-                            onClick = {
-                                LauncherHaptics.playClick(context)
-                                onQueryChange("")
-                                keyboardController?.hide()
-                                onCollapse()
-                            },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Collapse search",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }

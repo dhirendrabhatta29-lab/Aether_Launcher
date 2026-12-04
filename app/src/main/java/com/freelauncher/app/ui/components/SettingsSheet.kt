@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -170,6 +171,13 @@ fun SettingsSheet(
     onEnableNiagaraAlphabetSliderToggled: (Boolean) -> Unit = {},
     enableRootDoubleTapSleep: Boolean = true,
     onEnableRootDoubleTapSleepToggled: (Boolean) -> Unit = {},
+    enableBottomGestureBar: Boolean = false,
+    onEnableBottomGestureBarToggled: (Boolean) -> Unit = {},
+    showGestureBarPill: Boolean = true,
+    onShowGestureBarPillToggled: (Boolean) -> Unit = {},
+    gestureBarSensitivity: Float = 1.0f,
+    onGestureBarSensitivityChanged: (Float) -> Unit = {},
+    onOpenRecents: () -> Unit = {},
     showTelemetryHomeWidget: Boolean = false,
     onShowTelemetryHomeWidgetToggled: (Boolean) -> Unit = {},
     enableWallpaperZoom: Boolean = true,
@@ -1505,6 +1513,84 @@ fun SettingsSheet(
                                             Text("Double-tap empty Home space for biometric-safe sleep", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(checked = enableRootDoubleTapSleep, onCheckedChange = onEnableRootDoubleTapSleepToggled)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    // Custom Bottom Gesture Bar & Root Recents
+                                    var rootCheckStatus by remember { mutableStateOf<String?>(null) }
+                                    val rootCheckScope = rememberCoroutineScope()
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
+                                            onEnableBottomGestureBarToggled(!enableBottomGestureBar)
+                                        }.padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Custom Bottom Gesture Bar", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Swipe up = Home, hold = Recents, swipe sides = Quick-Switch", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(checked = enableBottomGestureBar, onCheckedChange = onEnableBottomGestureBarToggled)
+                                    }
+
+                                    if (enableBottomGestureBar) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().clickable {
+                                                LauncherHaptics.playClick(context)
+                                                onShowGestureBarPillToggled(!showGestureBarPill)
+                                            }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Show Pill Indicator", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                                                Text("Display subtle translucent gesture bar at bottom center", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            Switch(checked = showGestureBarPill, onCheckedChange = onShowGestureBarPillToggled)
+                                        }
+
+                                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Bar Height & Sensitivity", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(String.format(Locale.US, "%.1fx", gestureBarSensitivity), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarSensitivity,
+                                                onValueChange = onGestureBarSensitivityChanged,
+                                                valueRange = 0.6f..1.5f
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                rootCheckStatus = "Checking..."
+                                                rootCheckScope.launch {
+                                                    val ok = com.freelauncher.app.data.service.PrivilegedRecentsManager.testRootAccess()
+                                                    rootCheckStatus = if (ok) "Root Granted (uid=0)" else "Root Unavailable"
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(rootCheckStatus ?: "Test Root Access", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Button(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onOpenRecents()
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Open Recents", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))

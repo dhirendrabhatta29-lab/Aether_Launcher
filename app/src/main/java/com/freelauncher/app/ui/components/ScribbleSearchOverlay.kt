@@ -14,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -325,10 +326,12 @@ fun ScribbleSearchOverlay(
 
                     // Matching System Settings Cards (as seen in Noma Search Results)
                     if (matchingSettings.isNotEmpty()) {
-                        items(
+                        itemsIndexed(
                             items = matchingSettings,
-                            key = { "scribble_setting_${it.intentAction}" }
-                        ) { setting ->
+                            key = { index, setting ->
+                                "scribble_setting_${setting.intentAction}_${setting.title}_$index"
+                            }
+                        ) { _, setting ->
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),

@@ -154,33 +154,65 @@ object GeminiService {
         return (nowMs - lastUpdatedMs) >= thresholdMs
     }
 
+    private val BLOCKED_GREETING_PHRASES = listOf(
+        "hello world",
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "good night",
+        "welcome back",
+        "greetings"
+    )
+
+    private fun isValidLiteraryLine(candidate: String, recentHistory: List<String>): Boolean {
+        val clean = candidate.trim()
+        if (clean.length < 10 || clean.length > 140) return false
+        if (clean.startsWith("AI Error:", ignoreCase = true)) return false
+        val lower = clean.lowercase(Locale.ROOT)
+        if (BLOCKED_GREETING_PHRASES.any { lower.contains(it) }) return false
+        val tokens = lower.split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }.toSet()
+        for (prev in recentHistory) {
+            val prevLower = prev.trim().lowercase(Locale.ROOT)
+            if (prevLower == lower) return false
+            val prevTokens = prevLower.split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }.toSet()
+            if (tokens.isNotEmpty() && prevTokens.isNotEmpty()) {
+                val overlap = tokens.intersect(prevTokens).size.toFloat() / minOf(tokens.size, prevTokens.size).toFloat()
+                if (overlap >= 0.6f) return false
+            }
+        }
+        return true
+    }
+
     suspend fun fetchGeminiLiteraryGreeting(
         apiKey: String,
         previousGreeting: String = "",
+        recentGreetings: List<String> = emptyList(),
         calendar: Calendar = Calendar.getInstance()
     ): String? = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) return@withContext null
-        val hour = calendar.get(Calendar.HOUR_OF_DAY)
-        val timeOfDay = when (hour) {
-            in 5..11 -> "morning"
-            in 12..16 -> "afternoon"
-            in 17..21 -> "evening"
-            else -> "late night"
-        }
-        val dayName = calendar.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, java.util.Locale.ENGLISH) ?: "today"
+        val history = (listOf(previousGreeting) + recentGreetings)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(8)
         val themes = listOf(
-            "a real, rare or evocative English/classical dictionary word with its accurate concise definition formatted as 'Word — brief meaning'",
-            "an authentic, verified quote from a renowned classical or modern writer, poet, or philosopher formatted cleanly as '“Exact Quote” — Author Name'"
+            "a real, uncommon English dictionary word with its concise definition formatted strictly as 'Word — brief meaning'",
+            "an authentic, verified quote from a renowned classical or modern writer, poet, or philosopher (e.g. Rilke, Camus, Woolf, Borges, Tagore, Seneca) formatted strictly as '“Exact Quote” — Author Name'"
         )
-        val themeIdx = ((calendar.get(Calendar.MINUTE) + hour + calendar.get(Calendar.DAY_OF_YEAR)) and 0x7FFFFFFF) % themes.size
-        val avoidClause = if (previousGreeting.isNotBlank()) {
-            " Do NOT repeat or paraphrase: \"$previousGreeting\"."
+        val themeIdx = ((calendar.get(Calendar.MINUTE) * 7 + calendar.get(Calendar.HOUR_OF_DAY) + calendar.get(Calendar.DAY_OF_YEAR) + history.size) and 0x7FFFFFFF) % themes.size
+        val avoidClause = if (history.isNotEmpty()) {
+            " Do NOT repeat, reuse words from, or paraphrase any of: ${history.joinToString(" | ") { "\"$it\"" }}."
         } else {
             ""
         }
-        val prompt = "Give ONE real literary greeting (max 20 words): ${themes[themeIdx]}. IMPORTANT: NEVER invent your own quotes, proverbs, fake attributions, or original AI poems—ONLY return a well-documented existing quote by a real writer or a genuine dictionary word & meaning.$avoidClause Output ONLY the single line, no markdown."
+        val prompt = "Return ONE real literary line (max 20 words): ${themes[themeIdx]}. IMPORTANT: NEVER output salutations or generic phrases like 'Hello world', 'Good morning', 'Good afternoon', or 'Good evening', and NEVER invent fake quotes or attributions.$avoidClause Output ONLY the single plain line, no markdown."
         val raw = callGeminiText(apiKey, prompt)?.trim()?.trim('"')
-        if (raw.isNullOrBlank() || raw.startsWith("AI Error:")) null else raw
+        if (!raw.isNullOrBlank() && isValidLiteraryLine(raw, history)) {
+            return@withContext raw
+        }
+        // Fallback to a fresh, non-repeating curated literary line instead of showing junk/repeats
+        LITERARY_BANK.firstOrNull { isValidLiteraryLine(it, history) }
+            ?: getOfflineLiteraryGreeting(calendar)
     }
 
     suspend fun generateAiWidget(

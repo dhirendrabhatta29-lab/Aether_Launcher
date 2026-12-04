@@ -1118,138 +1118,49 @@ fun FinderScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
-            val pillFill = Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                )
-            )
-            val pillBorder = Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                )
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(pillFill, RoundedCornerShape(28.dp))
-                    .border(1.2.dp, pillBorder, RoundedCornerShape(28.dp))
-                    .clickable {
-                        isInputFocused = true
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
+            AetherSearchBarPill(
+                query = state.finderQuery,
+                placeholder = "Finder: apps, contacts, files, web...",
+                focusRequester = focusRequester,
+                onQueryChange = {
+                    onFinderQueryChange(it)
+                    isInputFocused = true
+                },
+                onClearOrClose = {
+                    if (state.finderQuery.isNotBlank()) {
+                        onFinderQueryChange("")
+                    } else {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        onNavigate(LauncherScreen.HOME)
                     }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 10.dp, end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Finder",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (state.finderQuery.isEmpty() && !isInputFocused) {
-                            Text(
-                                text = "Finder: apps, contacts, files, web...",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    letterSpacing = 0.2.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        BasicTextField(
-                            value = state.finderQuery,
-                            onValueChange = {
-                                onFinderQueryChange(it)
-                                isInputFocused = true
-                            },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    val trimmed = state.finderQuery.trim()
-                                    if (trimmed.isNotBlank()) {
-                                        val clean = if (trimmed.endsWith("?")) trimmed.dropLast(1).trim().ifBlank { trimmed } else trimmed
-                                        if (trimmed.endsWith("?") || matchingApps.isEmpty()) {
-                                            LauncherHaptics.playClick(context)
-                                            keyboardController?.hide()
-                                            UniversalSearchManager.openGoogleSearchInChrome(context, clean)
-                                        } else {
-                                            val topApp = matchingApps.first()
-                                            com.freelauncher.app.data.service.SearchLearningStore.recordSelection(
-                                                context,
-                                                trimmed,
-                                                topApp.packageName
-                                            )
-                                            LauncherHaptics.playClick(context)
-                                            keyboardController?.hide()
-                                            onLaunchApp(topApp)
-                                        }
-                                    }
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                        )
-                    }
-
-                    Surface(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            if (state.finderQuery.isNotBlank()) {
-                                onFinderQueryChange("")
-                            } else {
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        val trimmed = state.finderQuery.trim()
+                        if (trimmed.isNotBlank()) {
+                            val clean = if (trimmed.endsWith("?")) trimmed.dropLast(1).trim().ifBlank { trimmed } else trimmed
+                            if (trimmed.endsWith("?") || matchingApps.isEmpty()) {
+                                LauncherHaptics.playClick(context)
                                 keyboardController?.hide()
-                                focusManager.clearFocus()
-                                onNavigate(LauncherScreen.HOME)
+                                UniversalSearchManager.openGoogleSearchInChrome(context, clean)
+                            } else {
+                                val topApp = matchingApps.first()
+                                com.freelauncher.app.data.service.SearchLearningStore.recordSelection(
+                                    context,
+                                    trimmed,
+                                    topApp.packageName
+                                )
+                                LauncherHaptics.playClick(context)
+                                keyboardController?.hide()
+                                onLaunchApp(topApp)
                             }
-                        },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = if (state.finderQuery.isNotBlank()) "Clear query" else "Close Finder",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
                         }
                     }
-                }
-            }
+                ),
+                clearContentDescription = if (state.finderQuery.isNotBlank()) "Clear query" else "Close Finder"
+            )
         }
     }
 }

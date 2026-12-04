@@ -436,6 +436,16 @@ class MainActivity : FragmentActivity() {
 
             var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
             var predictiveBackEdge by remember { mutableIntStateOf(0) }
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                        predictiveBackProgress = 0f
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+            }
 
             fun slotNameToScreen(slotKey: String?): LauncherScreen? = when (slotKey) {
                 "SIX_APPS" -> LauncherScreen.SIX_APPS
@@ -586,6 +596,15 @@ class MainActivity : FragmentActivity() {
             }
 
             // Always keep status bar clock visible (hide-clock toggle removed)
+
+            LaunchedEffect(state.enableBottomGestureBar, state.showGestureBarPill, state.gestureBarSensitivity) {
+                com.freelauncher.app.service.GestureBarService.syncService(
+                    context = this@MainActivity,
+                    enabled = state.enableBottomGestureBar,
+                    showPill = state.showGestureBarPill,
+                    sensitivity = state.gestureBarSensitivity
+                )
+            }
 
             // Refresh daily Gemini AI literary greeting if enabled
             LaunchedEffect(state.customGreeting, state.geminiApiKey) {
@@ -1464,14 +1483,15 @@ class MainActivity : FragmentActivity() {
         if (unlockAt > 0L && (android.os.SystemClock.elapsedRealtime() - unlockAt) in 0L..900L) {
             viewModel.triggerUnlockRipple()
         }
-        // Re-assert translucent wallpaper surface on unlock/return so live/system wallpaper never flashes black
-        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        // Keep wallpaper visible without calling window.setFormat() on resume (calling setFormat
+        // recreates the SurfaceFlinger surface and causes a black flash when swiping back from Settings).
+        if ((window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER) == 0) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        }
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
         com.freelauncher.app.ui.util.SystemPanelHelper.pingLsposedBridge(this)
-        viewModel.refreshApps(forceRefresh = true)
+        viewModel.refreshAppsIfStale()
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()
         if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {
@@ -1750,7 +1770,14 @@ class MainActivity : FragmentActivity() {
                 enableNiagaraAlphabetSlider = state.enableNiagaraAlphabetSlider,
                 onEnableNiagaraAlphabetSliderToggled = { viewModel.setEnableNiagaraAlphabetSlider(it) },
                 enableRootDoubleTapSleep = state.enableRootDoubleTapSleep,
-                onEnableRootDoubleTapSleepToggled = { viewModel.setEnableRootDoubleTapSleep(it) },
+                onEnableRootDoubleTapSleepToggled = viewModel::setEnableRootDoubleTapSleep,
+                enableBottomGestureBar = state.enableBottomGestureBar,
+                onEnableBottomGestureBarToggled = ::toggleBottomGestureBar,
+                showGestureBarPill = state.showGestureBarPill,
+                onShowGestureBarPillToggled = viewModel::setShowGestureBarPill,
+                gestureBarSensitivity = state.gestureBarSensitivity,
+                onGestureBarSensitivityChanged = viewModel::setGestureBarSensitivity,
+                onOpenRecents = ::openRecentsActivity,
                 showTelemetryHomeWidget = state.showTelemetryHomeWidget,
                 onShowTelemetryHomeWidgetToggled = { viewModel.setShowTelemetryHomeWidget(it) },
                 enableWallpaperZoom = state.enableWallpaperZoom,
@@ -1826,36 +1853,61 @@ class MainActivity : FragmentActivity() {
                 homeElementsConfig = state.homeElementsConfig,
                 onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
                 enableUnlockRipple = state.enableUnlockRipple,
-                onEnableUnlockRippleToggled = { viewModel.setEnableUnlockRipple(it) },
+                onEnableUnlockRippleToggled = viewModel::setEnableUnlockRipple,
                 unlockRippleSensorY = state.unlockRippleSensorY,
-                onUnlockRippleSensorYChanged = { viewModel.setUnlockRippleSensorY(it) },
+                onUnlockRippleSensorYChanged = viewModel::setUnlockRippleSensorY,
                 unlockRippleStrength = state.unlockRippleStrength,
-                onUnlockRippleStrengthChanged = { viewModel.setUnlockRippleStrength(it) },
+                onUnlockRippleStrengthChanged = viewModel::setUnlockRippleStrength,
                 unlockRippleSpeed = state.unlockRippleSpeed,
-                onUnlockRippleSpeedChanged = { viewModel.setUnlockRippleSpeed(it) },
-                onTestUnlockRipple = { viewModel.triggerUnlockRipple() },
+                onUnlockRippleSpeedChanged = viewModel::setUnlockRippleSpeed,
+                onTestUnlockRipple = viewModel::triggerUnlockRipple,
                 themeAccentPreset = state.themeAccentPreset,
-                onThemeAccentPresetChanged = { viewModel.setThemeAccentPreset(it) },
+                onThemeAccentPresetChanged = viewModel::setThemeAccentPreset,
                 themeContrastMode = state.themeContrastMode,
-                onThemeContrastModeChanged = { viewModel.setThemeContrastMode(it) },
+                onThemeContrastModeChanged = viewModel::setThemeContrastMode,
                 finderButtonOffsetYDp = state.finderButtonOffsetYDp,
-                onFinderButtonOffsetYDpChanged = { viewModel.setFinderButtonOffsetYDp(it) },
+                onFinderButtonOffsetYDpChanged = viewModel::setFinderButtonOffsetYDp,
                 finderButtonOffsetXDp = state.finderButtonOffsetXDp,
-                onFinderButtonOffsetXDpChanged = { viewModel.setFinderButtonOffsetXDp(it) },
+                onFinderButtonOffsetXDpChanged = viewModel::setFinderButtonOffsetXDp,
                 aiIconRecipesCount = state.aiIconRecipes.size,
                 isAnalyzingAiIcons = state.isAnalyzingAiIcons,
                 aiIconStatus = state.aiIconStatus,
-                onRunGeminiIconAssistant = { viewModel.runGeminiIconPackAssistant() },
-                onClearAiIcons = { viewModel.clearAiIconRecipes() },
+                onRunGeminiIconAssistant = viewModel::runGeminiIconPackAssistant,
+                onClearAiIcons = viewModel::clearAiIconRecipes,
                 rssCompactMode = state.rssCompactMode,
-                onRssCompactModeToggled = { viewModel.setRssCompactMode(it) },
+                onRssCompactModeToggled = viewModel::setRssCompactMode,
                 rssShowThumbnails = state.rssShowThumbnails,
-                onRssShowThumbnailsToggled = { viewModel.setRssShowThumbnails(it) },
+                onRssShowThumbnailsToggled = viewModel::setRssShowThumbnails,
                 rssFontScale = state.rssFontScale,
-                onRssFontScaleChanged = { viewModel.setRssFontScale(it) },
+                onRssFontScaleChanged = viewModel::setRssFontScale,
                 onManualRefreshRss = onManualRefresh,
             ) { viewModel.setSettingsSheetVisible(visible = false) }
         }
+    }
+
+    private fun toggleBottomGestureBar(enabled: Boolean) {
+        if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
+            try {
+                startActivity(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Throwable) {}
+        }
+        viewModel.setEnableBottomGestureBar(enabled)
+    }
+
+    private fun openRecentsActivity() {
+        try {
+            startActivity(
+                android.content.Intent(RecentsActivity.ACTION_OPEN_RECENTS).apply {
+                    setPackage(packageName)
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        } catch (_: Throwable) {}
     }
 
     @Composable

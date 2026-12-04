@@ -243,7 +243,10 @@ data class LauncherUiState(
     val aiIconStatus: String? = null,
     val rssCompactMode: Boolean = false,
     val rssShowThumbnails: Boolean = true,
-    val rssFontScale: Float = 1.0f
+    val rssFontScale: Float = 1.0f,
+    val enableBottomGestureBar: Boolean = false,
+    val showGestureBarPill: Boolean = true,
+    val gestureBarSensitivity: Float = 1.0f
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -253,7 +256,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val repository = LauncherRepository(application)
 
-    private val _uiState = MutableStateFlow(LauncherUiState())
+    private val _uiState = MutableStateFlow(buildBootSnapshotUiState(application))
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     private val _scribbleSearchState = MutableStateFlow(com.freelauncher.app.ui.util.ScribbleSearchState())
@@ -265,6 +268,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var metroMigrationTriggered = false
     private var v710MigrationTriggered = false
     private val autoAiCheckedPackages = mutableSetOf<String>()
+    private val recentGeminiGreetings = ArrayDeque<String>()
+    @Volatile private var lastAppsRefreshMs: Long = 0L
 
     private val _currentTime = MutableStateFlow(Date())
     val currentTime: StateFlow<Date> = _currentTime.asStateFlow()
@@ -460,6 +465,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     ?.filter { it.isNotBlank() }
                     ?.ifEmpty { listOf("music", "phone") }
                     ?: listOf("music", "phone")
+                val enableBottomGestureBar = settingsMap["enable_bottom_gesture_bar"] == "true"
+                val showGestureBarPill = settingsMap["show_gesture_bar_pill"] != "false"
+                val gestureBarSensitivity = settingsMap["gesture_bar_sensitivity"]?.toFloatOrNull()?.coerceIn(0.6f, 1.5f) ?: 1.0f
                 val showHomeStickyNote = settingsMap["show_home_sticky_note"] == "true"
                 val homeStickyNoteText = settingsMap["home_sticky_note_text"] ?: ""
                 val stickyNoteStyle = settingsMap["sticky_note_style"] ?: "liquid"
@@ -715,11 +723,117 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         aiIconRecipes = aiIconRecipes,
                         rssCompactMode = rssCompactMode,
                         rssShowThumbnails = rssShowThumbnails,
-                        rssFontScale = rssFontScale
+                        rssFontScale = rssFontScale,
+                        enableBottomGestureBar = enableBottomGestureBar,
+                        showGestureBarPill = showGestureBarPill,
+                        gestureBarSensitivity = gestureBarSensitivity
                     )
                 }
+                saveBootSnapshot(_uiState.value)
             }
         }
+    }
+
+    private fun buildBootSnapshotUiState(app: Application): LauncherUiState {
+        return try {
+            val prefs = app.getSharedPreferences("aether_boot_snapshot", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("has_snapshot", false)) return LauncherUiState()
+            val quickKeys = prefs.getString("home_quick_icon_keys", null)
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.ifEmpty { listOf("music", "phone") }
+                ?: listOf("music", "phone")
+            val clockStyleId = prefs.getString("clock_style", "large_digital") ?: "large_digital"
+            val themeModeName = prefs.getString("theme_mode", LauncherThemeMode.OLED_BLACK.name) ?: LauncherThemeMode.OLED_BLACK.name
+            val accentName = prefs.getString("theme_accent", com.freelauncher.app.ui.theme.ThemeAccentPreset.DEFAULT.name)
+                ?: com.freelauncher.app.ui.theme.ThemeAccentPreset.DEFAULT.name
+            val contrastName = prefs.getString("theme_contrast", com.freelauncher.app.ui.theme.ThemeContrastMode.BALANCED.name)
+                ?: com.freelauncher.app.ui.theme.ThemeContrastMode.BALANCED.name
+            val rawElem = prefs.getString("home_elements_config", null)
+            val elemCfg = HomeElementsConfig.deserialize(rawElem)
+            LauncherUiState(
+                homeQuickIconKeys = quickKeys,
+                clockStyle = ClockStyle.entries.find { it.id == clockStyleId } ?: ClockStyle.LARGE_DIGITAL,
+                wallpaperId = prefs.getString("wallpaper_id", "system_live") ?: "system_live",
+                customWallpaperUri = prefs.getString("custom_wallpaper_uri", null),
+                wallpaperDim = prefs.getFloat("wallpaper_dim", 0.35f),
+                themeMode = runCatching { LauncherThemeMode.valueOf(themeModeName) }.getOrDefault(LauncherThemeMode.OLED_BLACK),
+                themeAccentPreset = runCatching { com.freelauncher.app.ui.theme.ThemeAccentPreset.valueOf(accentName) }
+                    .getOrDefault(com.freelauncher.app.ui.theme.ThemeAccentPreset.DEFAULT),
+                themeContrastMode = runCatching { com.freelauncher.app.ui.theme.ThemeContrastMode.valueOf(contrastName) }
+                    .getOrDefault(com.freelauncher.app.ui.theme.ThemeContrastMode.BALANCED),
+                showOnboardingGuide = prefs.getBoolean("show_onboarding_guide", true),
+                customGreeting = prefs.getString("custom_greeting", "literary") ?: "literary",
+                cachedGeminiGreeting = prefs.getString("cached_gemini_greeting", "") ?: "",
+                showWeatherBatteryGlance = prefs.getBoolean("show_weather_glance", false),
+                enableSamsungPagerCanvas = prefs.getBoolean("enable_samsung_pager", true),
+                finderButtonPlacement = prefs.getString("finder_placement", "bottom_right") ?: "bottom_right",
+                finderButtonOffsetXDp = prefs.getInt("finder_offset_x", 24),
+                finderButtonOffsetYDp = prefs.getInt("finder_offset_y", 44),
+                hideEverythingOnHome = prefs.getBoolean("hide_everything_on_home", false),
+                showHomeStickyNote = prefs.getBoolean("show_home_sticky_note", false),
+                homeStickyNoteText = prefs.getString("home_sticky_note_text", "") ?: "",
+                homeElementsConfig = elemCfg,
+                enableBottomGestureBar = prefs.getBoolean("enable_bottom_gesture_bar", false),
+                showGestureBarPill = prefs.getBoolean("show_gesture_bar_pill", true),
+                gestureBarSensitivity = prefs.getFloat("gesture_bar_sensitivity", 1.0f)
+            )
+        } catch (_: Throwable) {
+            LauncherUiState()
+        }
+    }
+
+    private fun saveBootSnapshot(state: LauncherUiState) {
+        try {
+            getApplication<Application>()
+                .getSharedPreferences("aether_boot_snapshot", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("has_snapshot", true)
+                .putString("home_quick_icon_keys", state.homeQuickIconKeys.joinToString(","))
+                .putString("clock_style", state.clockStyle.id)
+                .putString("wallpaper_id", state.wallpaperId)
+                .putString("custom_wallpaper_uri", state.customWallpaperUri)
+                .putFloat("wallpaper_dim", state.wallpaperDim)
+                .putString("theme_mode", state.themeMode.name)
+                .putString("theme_accent", state.themeAccentPreset.name)
+                .putString("theme_contrast", state.themeContrastMode.name)
+                .putBoolean("show_onboarding_guide", state.showOnboardingGuide)
+                .putString("custom_greeting", state.customGreeting)
+                .putString("cached_gemini_greeting", state.cachedGeminiGreeting)
+                .putBoolean("show_weather_glance", state.showWeatherBatteryGlance)
+                .putBoolean("enable_samsung_pager", state.enableSamsungPagerCanvas)
+                .putString("finder_placement", state.finderButtonPlacement)
+                .putInt("finder_offset_x", state.finderButtonOffsetXDp)
+                .putInt("finder_offset_y", state.finderButtonOffsetYDp)
+                .putBoolean("hide_everything_on_home", state.hideEverythingOnHome)
+                .putBoolean("show_home_sticky_note", state.showHomeStickyNote)
+                .putString("home_sticky_note_text", state.homeStickyNoteText)
+                .putString("home_elements_config", HomeElementsConfig.serialize(state.homeElementsConfig))
+                .putBoolean("enable_bottom_gesture_bar", state.enableBottomGestureBar)
+                .putBoolean("show_gesture_bar_pill", state.showGestureBarPill)
+                .putFloat("gesture_bar_sensitivity", state.gestureBarSensitivity)
+                .apply()
+        } catch (_: Throwable) {}
+    }
+
+    fun setEnableBottomGestureBar(enabled: Boolean) {
+        _uiState.update { it.copy(enableBottomGestureBar = enabled) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("enable_bottom_gesture_bar", enabled.toString()) }
+    }
+
+    fun setShowGestureBarPill(show: Boolean) {
+        _uiState.update { it.copy(showGestureBarPill = show) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("show_gesture_bar_pill", show.toString()) }
+    }
+
+    fun setGestureBarSensitivity(sensitivity: Float) {
+        val clamped = sensitivity.coerceIn(0.6f, 1.5f)
+        _uiState.update { it.copy(gestureBarSensitivity = clamped) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("gesture_bar_sensitivity", clamped.toString()) }
     }
 
     fun updateHomeElementsConfig(cfg: HomeElementsConfig) {
@@ -959,7 +1073,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val categorizedApps: Map<AppCategory, List<AppItem>>
     )
 
+    fun refreshAppsIfStale(maxAgeMs: Long = 600_000L) {
+        val now = System.currentTimeMillis()
+        if (_uiState.value.installedApps.isNotEmpty() && (now - lastAppsRefreshMs) < maxAgeMs) {
+            return
+        }
+        refreshApps(forceRefresh = false)
+    }
+
     fun refreshApps(forceRefresh: Boolean = false) {
+        lastAppsRefreshMs = System.currentTimeMillis()
         viewModelScope.launch {
             val apps = repository.getInstalledApps(forceRefresh)
             val pinnedIds = repository.getPinnedIds()
@@ -3035,9 +3158,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             try {
                 val fresh = com.freelauncher.app.data.service.GeminiService.fetchGeminiLiteraryGreeting(
                     apiKey = key,
-                    previousGreeting = currentState.cachedGeminiGreeting
+                    previousGreeting = currentState.cachedGeminiGreeting,
+                    recentGreetings = recentGeminiGreetings.toList()
                 )
                 if (!fresh.isNullOrBlank()) {
+                    recentGeminiGreetings.addFirst(fresh)
+                    while (recentGeminiGreetings.size > 8) recentGeminiGreetings.removeLast()
                     val savedTs = System.currentTimeMillis()
                     _uiState.update {
                         it.copy(
