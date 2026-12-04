@@ -53,6 +53,7 @@ import com.freelauncher.app.data.service.IconPackManager
 import com.freelauncher.app.data.service.ScribbleRecognizer
 import com.freelauncher.app.ui.components.ClockStyle
 import com.freelauncher.app.ui.components.MinimalistClock
+import com.freelauncher.app.ui.components.LiveBlurCapsule
 import com.freelauncher.app.ui.components.ScribbleSearchOverlay
 import com.freelauncher.app.ui.components.getContextualGreeting
 import com.freelauncher.app.ui.util.DateTimeUtils
