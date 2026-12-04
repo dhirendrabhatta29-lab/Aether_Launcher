@@ -228,8 +228,8 @@ fun PinAppDialog(
                         try {
                             context.startActivity(
                                 Intent(
-                                    Intent.ACTION_UNINSTALL_PACKAGE,
-                                    Uri.parse("package:${app.packageName}")
+                                    Intent.ACTION_DELETE,
+                                    Uri.fromParts("package", app.packageName, null)
                                 )
                             )
                         } catch (_: Exception) {}

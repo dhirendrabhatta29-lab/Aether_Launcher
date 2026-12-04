@@ -131,6 +131,7 @@ class RecentsOverlayHost(
         recomposer = null
         recomposerJob = null
         lifecycleOwner = null
+        EphemeralForegroundPreview.clear()
     }
 
     private class OverlayLifecycleOwner :

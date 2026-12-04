@@ -215,7 +215,7 @@ fun DrawableImageIcon(
                 drawable.setBounds(0, 0, canvas.width, canvas.height)
                 drawable.draw(canvas)
                 bitmap.asImageBitmap()
-            }).also { bitmap -> if (bitmap != null) drawableBitmapCache.put(drawable, bitmap) }
+            }).also { bitmap -> drawableBitmapCache.put(drawable, bitmap) }
         } catch (_: Exception) {
             null
         }

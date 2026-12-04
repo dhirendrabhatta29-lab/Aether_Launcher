@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
@@ -101,6 +102,7 @@ import com.freelauncher.app.data.service.RecentsSelectResult
 import com.freelauncher.app.data.service.RecentsSessionCache
 import com.freelauncher.app.data.service.computeLeftCascadeDeckTransform
 import com.freelauncher.app.data.service.openInCompactPopupView
+import com.freelauncher.app.service.AetherGestureAccessibilityService
 import com.freelauncher.app.ui.theme.FreeLauncherTheme
 import com.freelauncher.app.ui.theme.LauncherFont
 import com.freelauncher.app.ui.theme.LauncherThemeMode
@@ -136,6 +138,11 @@ class RecentsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action == ACTION_OPEN_RECENTS && AetherGestureAccessibilityService.isRunning()) {
+            AetherGestureAccessibilityService.openRecentsFromExternal()
+            finish()
+            return
+        }
         enableEdgeToEdge()
         window.setFormat(PixelFormat.TRANSLUCENT)
         window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
@@ -182,6 +189,10 @@ class RecentsActivity : ComponentActivity() {
                     snapshotSyncEpoch = snapshotSyncEpoch.intValue,
                     focusPrevious = focusPrevious,
                     onUpdateBlurRadius = { radius -> applyWindowBlur(radius) },
+                    onSaveScreenshot = { entry, bitmap ->
+                        AetherGestureAccessibilityService.bridge?.onTakeScreenshot(this@RecentsActivity, entry, bitmap)
+                            ?: saveBitmapToScreenshots(this@RecentsActivity, bitmap, entry.appLabel)
+                    },
                     onRegisterBackHandler = { handler -> childBackHandler = handler },
                     onBackgroundTap = { returnToHome() },
                     onSelectTask = { task ->
@@ -346,6 +357,7 @@ fun RecentsScreen(
     snapshotSyncEpoch: Int,
     focusPrevious: Boolean,
     onUpdateBlurRadius: (Int) -> Unit = {},
+    onSaveScreenshot: (suspend (RecentTaskEntry, Bitmap) -> Uri?)? = null,
     onRegisterBackHandler: (() -> Boolean) -> Unit = {},
     onBackgroundTap: () -> Unit,
     onSelectTask: (RecentTaskEntry) -> Unit,
@@ -514,7 +526,7 @@ fun RecentsScreen(
             flashTaskId = null
         }
         scope.launch {
-            val uri = saveBitmapToScreenshots(context, bmp, entry.appLabel)
+            val uri = onSaveScreenshot?.invoke(entry, bmp) ?: saveBitmapToScreenshots(context, bmp, entry.appLabel)
             if (uri != null) {
                 savedScreenshot = SavedScreenshotInfo(uri, bmp, entry.appLabel)
             } else {
@@ -524,7 +536,7 @@ fun RecentsScreen(
     }
 
     val scrimColor by animateColorAsState(
-        targetValue = if (isSelectMode) Color(0xB8070709) else Color(0x660B0B0D),
+        targetValue = if (isSelectMode) Color(0xFF0A0A0C) else Color(0xFA1E1C16),
         animationSpec = tween(durationMillis = 180),
         label = "recents_translucent_scrim"
     )
@@ -727,6 +739,7 @@ fun RecentsScreen(
 
                     RecentTaskCardItem(
                         entry = entry,
+                        staticZIndex = (tasks.size - page).toFloat(),
                         isLocked = isLocked,
                         preview = preview,
                         appIconBmp = appIconBmp,
@@ -1147,6 +1160,7 @@ private fun PopoverChip(
 @Composable
 private fun RecentTaskCardItem(
     entry: RecentTaskEntry,
+    staticZIndex: Float,
     isLocked: Boolean,
     preview: CachedTaskPreview?,
     appIconBmp: ImageBitmap?,
@@ -1202,13 +1216,7 @@ private fun RecentTaskCardItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(cardWidth)
-            // Placement-phase zIndex (zero recompositions per scroll frame)
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                layout(placeable.width, placeable.height) {
-                    placeable.place(0, 0, zIndex = transformProvider().zIndex)
-                }
-            }
+            .zIndex(staticZIndex)
             // Select Mode Focus Blur on background cards (API 31+)
             .then(
                 if (isSelectModeGlobal && !isCentered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1714,7 +1722,7 @@ private fun extractDominantColor(drawable: Drawable?): Int {
     }
 }
 
-private suspend fun saveBitmapToScreenshots(
+internal suspend fun saveBitmapToScreenshots(
     context: Context,
     bitmap: Bitmap,
     appName: String

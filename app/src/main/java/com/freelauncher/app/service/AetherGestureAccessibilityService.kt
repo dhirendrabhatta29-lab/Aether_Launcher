@@ -28,6 +28,8 @@ import com.freelauncher.app.data.service.PrivilegedRecentsManager
 import com.freelauncher.app.data.service.RecentsSessionCache
 import com.freelauncher.app.data.service.RecentsOverlayHost
 import com.freelauncher.app.data.service.cropSystemBarsFromCapture
+import com.freelauncher.app.data.service.RecentsLayoutStyle
+import com.freelauncher.app.data.service.RecentsScrollSpeed
 import com.freelauncher.app.RecentsOverlayScreen
 import java.lang.ref.WeakReference
 import kotlin.math.abs
@@ -35,8 +37,18 @@ import kotlin.math.hypot
 
 class AetherGestureAccessibilityService : AccessibilityService() {
 
+    interface Bridge {
+        fun loadGestureConfig(context: android.content.Context): GestureBarConfig
+        fun loadLayoutStyle(context: android.content.Context): RecentsLayoutStyle
+        fun loadScrollSpeed(context: android.content.Context): RecentsScrollSpeed
+        fun loadLockedPackages(context: android.content.Context): Set<String>
+        fun toggleLockedPackage(context: android.content.Context, packageName: String): Set<String>
+        suspend fun onTakeScreenshot(context: android.content.Context, entry: com.freelauncher.app.data.service.RecentTaskEntry, bitmap: Bitmap): android.net.Uri?
+    }
+
     companion object {
         private var serviceRef: WeakReference<AetherGestureAccessibilityService>? = null
+        @Volatile var bridge: Bridge? = null
         @Volatile
         private var currentConfig: GestureBarConfig = GestureBarConfig()
 
@@ -49,6 +61,10 @@ class AetherGestureAccessibilityService : AccessibilityService() {
 
         fun setZonePreviewVisible(visible: Boolean) {
             serviceRef?.get()?.setPreviewOverlayOnMain(visible)
+        }
+
+        fun openRecentsFromExternal() {
+            serviceRef?.get()?.captureCurrentAppAndOpenRecents()
         }
 
         fun triggerSplitScreen(): Boolean =
@@ -98,7 +114,8 @@ class AetherGestureAccessibilityService : AccessibilityService() {
         serviceRef = WeakReference(this)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         recentsOverlayHost = RecentsOverlayHost(this, windowManager)
-        currentConfig = GestureBarConfigPrefs.load(this)
+        if (bridge == null) bridge = AetherRecentsBridgeImpl
+        currentConfig = bridge!!.loadGestureConfig(this)
         attachOrRebuildOverlay(currentConfig, showPreview = false)
     }
 
@@ -114,7 +131,11 @@ class AetherGestureAccessibilityService : AccessibilityService() {
                 if (pkg != currentForegroundPkg) {
                     currentForegroundPkg = pkg
                     lastPkgChangeElapsedMs = SystemClock.elapsedRealtime()
+                    com.freelauncher.app.data.service.QuickSwitchSession.onForegroundAppChanged(pkg)
                 }
+            } else if (pkg == packageName && recentsOverlayHost?.isShowing != true) {
+                currentForegroundPkg = null
+                com.freelauncher.app.data.service.QuickSwitchSession.invalidate()
             }
         }
     }
@@ -322,13 +343,15 @@ class AetherGestureAccessibilityService : AccessibilityService() {
                 when {
                     dy < -swipeUpThreshold -> {
                         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        com.freelauncher.app.data.service.QuickSwitchSession.invalidate()
+                        com.freelauncher.app.data.service.EphemeralForegroundPreview.clear()
                         performGlobalAction(GLOBAL_ACTION_HOME)
                     }
                     abs(dx) > quickSwitchThreshold && abs(dy) < swipeUpThreshold -> {
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         PrivilegedRecentsManager.quickSwitchAsync(
                             context = this,
-                            direction = if (dx > 0) 1 else -1,
+                            direction = if (dx < 0) 1 else -1,
                             currentPkg = currentForegroundPkg
                         )
                     }
@@ -358,7 +381,7 @@ class AetherGestureAccessibilityService : AccessibilityService() {
                         if (cropped !== sw) sw.recycle()
                         RecentsSessionCache.putLiveSnapshot(applicationContext, pkg!!, cropped)
                     }
-                    showRecentsOverlay()
+        showRecentsOverlay()
                 }
 
                 override fun onFailure(errorCode: Int) = showRecentsOverlay()
@@ -377,6 +400,12 @@ class AetherGestureAccessibilityService : AccessibilityService() {
             ) { updateBlurRadius, dismiss ->
                 RecentsOverlayScreen(
                     overlayContext = this,
+                    foregroundPackage = currentForegroundPkg,
+                    layoutStyle = bridge?.loadLayoutStyle(this) ?: RecentsLayoutStyle.IOS_STACK,
+                    scrollSpeed = bridge?.loadScrollSpeed(this) ?: RecentsScrollSpeed.NORMAL,
+                    initialLockedPackages = bridge?.loadLockedPackages(this) ?: PrivilegedRecentsManager.getLockedPackages(this),
+                    onToggleLockPackage = { pkg -> bridge?.toggleLockedPackage(this, pkg)
+                        ?: PrivilegedRecentsManager.setPackageLocked(this, pkg, pkg !in PrivilegedRecentsManager.getLockedPackages(this)) },
                     onUpdateBlurRadius = updateBlurRadius,
                     onRegisterBackHandler = { recentsBackHandler = it },
                     dismiss = {

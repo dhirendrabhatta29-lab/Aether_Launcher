@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.Settings
+import android.os.SystemClock
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -18,7 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.File
-import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.util.UUID
@@ -60,23 +60,11 @@ object RecentsSessionCache {
     }
 
     fun putLiveSnapshot(context: Context, packageName: String, bitmap: Bitmap) {
-        if (bitmap.isRecycled) return
-        val preview = CachedTaskPreview(bitmap, bitmap.asImageBitmap())
-        bitmapCache.put("live:$packageName", preview)
-        // Persist lightweight preview asynchronously so previews survive app restarts
-        PrivilegedRecentsManager.ioScope.launch {
-            runCatching {
-                val dir = File(context.cacheDir, "live_snaps").apply { mkdirs() }
-                val outFile = File(dir, "$packageName.jpg")
-                FileOutputStream(outFile).use { fos ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, fos)
-                }
-            }
-        }
+        EphemeralForegroundPreview.set(packageName, bitmap)
     }
 
     fun getLiveSnapshot(packageName: String): CachedTaskPreview? =
-        bitmapCache.get("live:$packageName")?.takeIf { !it.bitmap.isRecycled }
+        EphemeralForegroundPreview.get(packageName)
 
     fun putTaskSnapshot(taskId: Int, bitmap: Bitmap, fileModifiedMs: Long = 0L) {
         if (!bitmap.isRecycled) {
@@ -97,6 +85,81 @@ object RecentsSessionCache {
         taskSnapshotModTimes.remove(taskId)
         lastTasks = lastTasks.filterNot { it.taskId == taskId || it.packageName == packageName }
     }
+}
+
+/** Foreground app frame lives only in RAM for the active Recents overlay session. */
+object EphemeralForegroundPreview {
+    @Volatile var packageName: String? = null
+        private set
+    @Volatile var bitmap: Bitmap? = null
+        private set
+    @Volatile var imageBitmap: ImageBitmap? = null
+        private set
+
+    fun set(pkg: String, frame: Bitmap) {
+        if (frame.isRecycled) return
+        clear()
+        packageName = pkg
+        bitmap = frame
+        imageBitmap = frame.asImageBitmap()
+    }
+
+    fun get(pkg: String): CachedTaskPreview? {
+        val bmp = bitmap?.takeIf { !it.isRecycled } ?: return null
+        if (packageName != pkg) return null
+        val image = imageBitmap ?: return null
+        return CachedTaskPreview(bmp, image)
+    }
+
+    fun clear() {
+        bitmap = null
+        imageBitmap = null
+        packageName = null
+        // Do not recycle: Compose may still be drawing the frame as the overlay is dismissed.
+    }
+}
+
+/** Keeps a quick-switch gesture sequence anchored to the app that was initially foregrounded. */
+object QuickSwitchSession {
+    private const val SESSION_TIMEOUT_MS = 5_000L
+    private const val SELF_SWITCH_GRACE_MS = 1_200L
+    @Volatile private var tasks: List<RecentTaskEntry> = emptyList()
+    @Volatile private var index = 0
+    @Volatile private var lastSwipeMs = 0L
+    @Volatile private var expectedPackage: String? = null
+    @Volatile private var expectedUntilMs = 0L
+
+    fun onForegroundAppChanged(packageName: String) {
+        if (packageName == expectedPackage && SystemClock.elapsedRealtime() <= expectedUntilMs) return
+        invalidate()
+    }
+
+    fun invalidate() {
+        tasks = emptyList()
+        index = 0
+        lastSwipeMs = 0L
+        expectedPackage = null
+        expectedUntilMs = 0L
+    }
+
+    suspend fun handleSwipe(context: Context, swipeLeft: Boolean, foregroundPackage: String?): Boolean =
+        withContext(Dispatchers.IO) {
+            val now = SystemClock.elapsedRealtime()
+            if (tasks.isEmpty() || now - lastSwipeMs > SESSION_TIMEOUT_MS) {
+                val fetched = PrivilegedRecentsManager.fetchRecentTasksAndSyncSnapshots(context)
+                tasks = if (foregroundPackage == null) fetched else fetched.sortedBy { if (it.packageName == foregroundPackage) 0 else 1 }
+                index = 0
+            }
+            val targetIndex = if (swipeLeft) index + 1 else index - 1
+            if (targetIndex !in tasks.indices) return@withContext false
+            val target = tasks[targetIndex]
+            index = targetIndex
+            lastSwipeMs = now
+            expectedPackage = target.packageName
+            expectedUntilMs = now + SELF_SWITCH_GRACE_MS
+            withContext(Dispatchers.Main) { PrivilegedRecentsManager.switchToTask(context, target) }
+            true
+        }
 }
 
 /**
@@ -303,6 +366,7 @@ object PrivilegedRecentsManager {
      */
     suspend fun fetchRecentTasksAndSyncSnapshots(context: Context): List<RecentTaskEntry> =
         withContext(Dispatchers.IO) {
+            runCatching { File(context.cacheDir, "live_snaps").deleteRecursively() }
             val dump = PersistentRootShell.exec("dumpsys activity recents", 2200L)
             if (dump.isBlank()) return@withContext RecentsSessionCache.lastTasks
 
@@ -368,7 +432,7 @@ object PrivilegedRecentsManager {
     ): CachedTaskPreview? = withContext(Dispatchers.IO) {
         // 1. Only use LiveSnapshot for index 0 (the foreground app just swiped from)
         if (isForegroundIndexZero) {
-            RecentsSessionCache.getLiveSnapshot(entry.packageName)?.let { return@withContext it }
+            EphemeralForegroundPreview.get(entry.packageName)?.let { return@withContext it }
         }
 
         // 2. Prefer /data/system_ce/0/snapshots/<taskId>.jpg mirrored via PersistentRootShell
@@ -387,17 +451,6 @@ object PrivilegedRecentsManager {
 
         // 3. Cached task snapshot
         RecentsSessionCache.getTaskSnapshot(entry.taskId)?.let { return@withContext it }
-
-        // 4. Fallback live snapshot if no system snapshot exists yet
-        RecentsSessionCache.getLiveSnapshot(entry.packageName)?.let { return@withContext it }
-
-        val liveFile = File(File(context.cacheDir, "live_snaps"), "${entry.packageName}.jpg")
-        if (liveFile.exists() && liveFile.length() > 1024L) {
-            decodeSampledFile(liveFile, targetWidthPx)?.let { bmp ->
-                RecentsSessionCache.putTaskSnapshot(entry.taskId, bmp)
-                RecentsSessionCache.getTaskSnapshot(entry.taskId)?.let { return@withContext it }
-            }
-        }
 
         null
     }
@@ -432,6 +485,7 @@ object PrivilegedRecentsManager {
 
     suspend fun dismissTask(entry: RecentTaskEntry) = withContext(Dispatchers.IO) {
         RecentsSessionCache.removeTask(entry.taskId, entry.packageName)
+        if (EphemeralForegroundPreview.packageName == entry.packageName) EphemeralForegroundPreview.clear()
         val safePkg = sanitizeToken(entry.packageName)
         PersistentRootShell.exec(
             "am stack remove ${entry.taskId} 2>/dev/null; am force-stop '$safePkg'",
@@ -496,15 +550,7 @@ object PrivilegedRecentsManager {
 
     fun quickSwitchAsync(context: Context, direction: Int, currentPkg: String?) {
         ioScope.launch {
-            val tasks = RecentsSessionCache.lastTasks.ifEmpty {
-                fetchRecentTasksAndSyncSnapshots(context)
-            }
-            if (tasks.size < 2) return@launch
-            val curIdx = tasks.indexOfFirst { it.packageName == currentPkg }.coerceAtLeast(0)
-            val nextIdx = (curIdx + direction).coerceIn(0, tasks.lastIndex)
-            if (nextIdx != curIdx) {
-                withContext(Dispatchers.Main) { switchToTask(context, tasks[nextIdx]) }
-            }
+            QuickSwitchSession.handleSwipe(context, swipeLeft = direction > 0, foregroundPackage = currentPkg)
         }
     }
 

@@ -26,6 +26,8 @@ class LauncherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.freelauncher.app.service.AetherGestureAccessibilityService.bridge =
+            com.freelauncher.app.service.AetherRecentsBridgeImpl
         setupGlobalExceptionHandler()
     }
 

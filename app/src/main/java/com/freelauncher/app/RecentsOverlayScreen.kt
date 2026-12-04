@@ -16,6 +16,8 @@ import com.freelauncher.app.data.service.PrivilegedRecentsManager
 import com.freelauncher.app.data.service.RecentsLayoutStyle
 import com.freelauncher.app.data.service.RecentsScrollSpeed
 import com.freelauncher.app.data.service.RecentsSessionCache
+import com.freelauncher.app.data.service.RecentTaskEntry
+import com.freelauncher.app.service.AetherGestureAccessibilityService
 import com.freelauncher.app.data.service.openInCompactPopupView
 import com.freelauncher.app.ui.theme.FreeLauncherTheme
 import com.freelauncher.app.ui.theme.LauncherFont
@@ -28,20 +30,27 @@ import kotlinx.coroutines.withContext
 @Composable
 fun RecentsOverlayScreen(
     overlayContext: Context,
+    foregroundPackage: String?,
+    layoutStyle: RecentsLayoutStyle,
+    scrollSpeed: RecentsScrollSpeed,
+    initialLockedPackages: Set<String>,
+    onToggleLockPackage: (String) -> Set<String>,
     onUpdateBlurRadius: (Int) -> Unit,
     onRegisterBackHandler: (() -> Boolean) -> Unit,
     dismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val tasks = remember { mutableStateListOf<com.freelauncher.app.data.service.RecentTaskEntry>().apply { addAll(RecentsSessionCache.lastTasks) } }
-    var lockedPackages by remember { mutableStateOf(PrivilegedRecentsManager.getLockedPackages(overlayContext)) }
+    val tasks = remember(foregroundPackage) {
+        mutableStateListOf<com.freelauncher.app.data.service.RecentTaskEntry>().apply {
+            val cached = RecentsSessionCache.lastTasks
+            addAll(if (foregroundPackage == null) cached else cached.sortedBy { if (it.packageName == foregroundPackage) 0 else 1 })
+        }
+    }
+    var lockedPackages by remember(initialLockedPackages) { mutableStateOf(initialLockedPackages) }
     var loading by remember { mutableStateOf(tasks.isEmpty()) }
     var rootAvailable by remember { mutableStateOf(true) }
     var snapshotEpoch by remember { mutableIntStateOf(0) }
     var childBackHandler by remember { mutableStateOf<() -> Boolean>({ false }) }
-    val prefs = remember { overlayContext.getSharedPreferences("aether_boot_snapshot", Context.MODE_PRIVATE) }
-    val layoutStyle = remember { RecentsLayoutStyle.fromId(prefs.getString("recents_layout_style", RecentsLayoutStyle.IOS_STACK.id)) }
-    val scrollSpeed = remember { RecentsScrollSpeed.fromId(prefs.getString("recents_scroll_speed", RecentsScrollSpeed.NORMAL.id)) }
 
     SideEffect { onRegisterBackHandler { childBackHandler() } }
     LaunchedEffect(Unit) {
@@ -52,8 +61,9 @@ fun RecentsOverlayScreen(
         } else {
             rootAvailable = true
             tasks.clear()
-            tasks.addAll(fresh)
-            RecentsSessionCache.lastTasks = fresh
+            val ordered = if (foregroundPackage == null) fresh else fresh.sortedBy { if (it.packageName == foregroundPackage) 0 else 1 }
+            tasks.addAll(ordered)
+            RecentsSessionCache.lastTasks = ordered
             snapshotEpoch++
         }
         loading = false
@@ -70,6 +80,10 @@ fun RecentsOverlayScreen(
             snapshotSyncEpoch = snapshotEpoch,
             focusPrevious = false,
             onUpdateBlurRadius = onUpdateBlurRadius,
+            onSaveScreenshot = { entry, bitmap ->
+                AetherGestureAccessibilityService.bridge?.onTakeScreenshot(overlayContext, entry, bitmap)
+                    ?: saveBitmapToScreenshots(overlayContext, bitmap, entry.appLabel)
+            },
             onRegisterBackHandler = { childBackHandler = it },
             onBackgroundTap = dismiss,
             onSelectTask = { task ->
@@ -79,7 +93,7 @@ fun RecentsOverlayScreen(
             },
             onToggleLockInRecents = { task ->
                 LauncherHaptics.playTick(context)
-                lockedPackages = PrivilegedRecentsManager.setPackageLocked(overlayContext, task.packageName, task.packageName !in lockedPackages)
+                lockedPackages = onToggleLockPackage(task.packageName)
             },
             onPinToScreen = { task ->
                 dismiss()
