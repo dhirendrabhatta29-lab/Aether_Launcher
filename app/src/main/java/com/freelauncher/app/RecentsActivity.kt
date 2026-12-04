@@ -43,7 +43,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,11 +83,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
+import com.freelauncher.app.data.service.DisplayAspectMetrics
 import com.freelauncher.app.data.service.LiveSnapshotCache
 import com.freelauncher.app.data.service.PrivilegedRecentsManager
 import com.freelauncher.app.data.service.RecentTaskEntry
+import com.freelauncher.app.data.service.RecentsLayoutStyle
 import com.freelauncher.app.data.service.RecentsSelectAnalyzer
 import com.freelauncher.app.data.service.RecentsSelectResult
+import com.freelauncher.app.data.service.computeIosDeckTransform
 import com.freelauncher.app.ui.theme.FreeLauncherTheme
 import com.freelauncher.app.ui.theme.LauncherFont
 import com.freelauncher.app.ui.theme.LauncherThemeMode
@@ -124,7 +132,12 @@ class RecentsActivity : ComponentActivity() {
         LiveBlurEngine.applyWindowLiveBlur(window, 110)
 
         val focusPrevious = intent?.getBooleanExtra(EXTRA_FROM_INSIDE_APP, false) == true
+        pruneOldGrabCache()
         loadRecents()
+
+        val layoutStyleId = getSharedPreferences("aether_boot_snapshot", Context.MODE_PRIVATE)
+            .getString("recents_layout_style", RecentsLayoutStyle.IOS_STACK.id)
+        val layoutStyle = RecentsLayoutStyle.fromId(layoutStyleId)
 
         setContent {
             FreeLauncherTheme(
@@ -135,6 +148,7 @@ class RecentsActivity : ComponentActivity() {
                     tasks = loadedTasksState.value,
                     isLoading = isLoadingState.value,
                     rootAvailable = rootAvailableState.value,
+                    layoutStyle = layoutStyle,
                     focusPrevious = focusPrevious,
                     onBackgroundTap = { returnToHome() },
                     onSelectTask = { task ->
@@ -273,6 +287,20 @@ class RecentsActivity : ComponentActivity() {
         }
     }
 
+    private fun pruneOldGrabCache() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val dir = File(cacheDir, "recents_grabs")
+                if (dir.exists()) {
+                    val cutoff = System.currentTimeMillis() - 10 * 60_000L
+                    dir.listFiles()?.forEach { f ->
+                        if (f.lastModified() < cutoff) f.delete()
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
     private fun returnToHome() {
         try {
             startActivity(
@@ -301,6 +329,7 @@ private fun RecentsOverviewScreen(
     tasks: List<RecentTaskEntry>,
     isLoading: Boolean,
     rootAvailable: Boolean,
+    layoutStyle: RecentsLayoutStyle,
     focusPrevious: Boolean,
     onBackgroundTap: () -> Unit,
     onSelectTask: (RecentTaskEntry) -> Unit,
@@ -314,27 +343,35 @@ private fun RecentsOverviewScreen(
     val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()
 
-    val cardWidth = (configuration.screenWidthDp * 0.68f).dp.coerceIn(220.dp, 340.dp)
-    val cardHeight = (configuration.screenHeightDp * 0.56f).dp.coerceIn(320.dp, 520.dp)
+    val (cardWidth, cardHeight) = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+        DisplayAspectMetrics.computeCardSize(
+            context = context,
+            maxWidth = (configuration.screenWidthDp * 0.72f).dp,
+            maxHeight = configuration.screenHeightDp.dp,
+            heightFraction = 0.56f
+        )
+    }
     val initialIdx = if (focusPrevious && tasks.size > 1) 1 else 0
     val pagerState = rememberPagerState(initialPage = initialIdx, pageCount = { tasks.size.coerceAtLeast(1) })
+    val verticalPagerState = rememberPagerState(initialPage = initialIdx, pageCount = { tasks.size.coerceAtLeast(1) })
 
-    // Mutually exclusive menu state: ("lock" or "more") for a specific taskId
     var activeMenuTaskId by remember { mutableStateOf<Int?>(null) }
     var activeMenuType by remember { mutableStateOf<String?>(null) }
 
-    // Select Mode state
     var isSelectMode by remember { mutableStateOf(false) }
     var selectResult by remember { mutableStateOf<RecentsSelectResult?>(null) }
     var selectedGrab by remember { mutableStateOf<SelectedGrabItem?>(null) }
+    var selectAnalysisJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    // Screenshot Flash & Thumbnail state
     var flashTaskId by remember { mutableStateOf<Int?>(null) }
     var savedScreenshot by remember { mutableStateOf<SavedScreenshotInfo?>(null) }
 
-    LaunchedEffect(pagerState.currentPage, tasks.size) {
+    val activePage = if (layoutStyle == RecentsLayoutStyle.VERTICAL_STACK) verticalPagerState.currentPage else pagerState.currentPage
+
+    LaunchedEffect(activePage, tasks.size) {
         activeMenuTaskId = null
         activeMenuType = null
+        selectAnalysisJob?.cancel()
         if (tasks.isNotEmpty()) {
             LauncherHaptics.playTick(context)
         }
@@ -357,12 +394,15 @@ private fun RecentsOverviewScreen(
         activeMenuType = null
         selectedGrab = null
         isSelectMode = true
-        scope.launch {
+        selectAnalysisJob?.cancel()
+        selectAnalysisJob = scope.launch {
             selectResult = RecentsSelectAnalyzer.analyze(bmp)
         }
     }
 
     fun exitSelectMode() {
+        selectAnalysisJob?.cancel()
+        selectAnalysisJob = null
         isSelectMode = false
         selectResult = null
         selectedGrab = null
@@ -511,100 +551,229 @@ private fun RecentsOverviewScreen(
             }
             else -> {
                 val horizontalPadding = ((configuration.screenWidthDp.dp - cardWidth) / 2f).coerceAtLeast(16.dp)
-                val centeredTask = tasks.getOrNull(pagerState.currentPage)
+                val centeredTask = tasks.getOrNull(activePage)
 
-                HorizontalPager(
-                    state = pagerState,
-                    userScrollEnabled = !isSelectMode,
-                    pageSize = PageSize.Fixed(cardWidth),
-                    contentPadding = PaddingValues(horizontal = horizontalPadding),
-                    pageSpacing = 18.dp,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth()
-                ) { page ->
-                    val entry = tasks.getOrNull(page) ?: return@HorizontalPager
-                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                    val targetScale = 1f - (abs(pageOffset) * 0.09f)
-                    val targetAlpha = 1f - (abs(pageOffset) * 0.32f)
-                    val isCentered = page == pagerState.currentPage
-
-                    RecentTaskCardItem(
-                        entry = entry,
-                        cardWidth = cardWidth,
-                        cardHeight = cardHeight,
-                        scale = targetScale,
-                        cardAlpha = targetAlpha,
-                        isSelectMode = isSelectMode && isCentered,
-                        selectResult = if (isSelectMode && isCentered) selectResult else null,
-                        showFlash = flashTaskId == entry.taskId,
-                        isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
-                        isMoreMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "more",
-                        onOpenLockMenu = {
-                            LauncherHaptics.playClick(context)
-                            if (activeMenuTaskId == entry.taskId && activeMenuType == "lock") {
-                                activeMenuTaskId = null
-                                activeMenuType = null
-                            } else {
-                                activeMenuTaskId = entry.taskId
-                                activeMenuType = "lock"
-                            }
-                        },
-                        onOpenMoreMenu = {
-                            LauncherHaptics.playClick(context)
-                            if (activeMenuTaskId == entry.taskId && activeMenuType == "more") {
-                                activeMenuTaskId = null
-                                activeMenuType = null
-                            } else {
-                                activeMenuTaskId = entry.taskId
-                                activeMenuType = "more"
-                            }
-                        },
-                        onDismissMenus = {
-                            activeMenuTaskId = null
-                            activeMenuType = null
-                        },
-                        onSelect = { onSelectTask(entry) },
-                        onLongPressCard = {
-                            if (isCentered && !isSelectMode) {
-                                LauncherHaptics.playLongPress(context)
-                                enterSelectMode(entry)
-                            }
-                        },
-                        onOpenAppInfo = {
-                            LauncherHaptics.playClick(context)
-                            PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
-                        },
-                        onToggleLockInRecents = {
-                            activeMenuTaskId = null
-                            activeMenuType = null
-                            onToggleLockInRecents(entry)
-                        },
-                        onPinToScreen = {
-                            activeMenuTaskId = null
-                            activeMenuType = null
-                            onPinToScreen(entry)
-                        },
-                        onOpenInSplitScreen = {
-                            activeMenuTaskId = null
-                            activeMenuType = null
-                            onOpenInSplitScreen(entry)
-                        },
-                        onOpenInPopupView = {
-                            activeMenuTaskId = null
-                            activeMenuType = null
-                            onOpenInPopupView(entry)
-                        },
-                        onDismiss = { onDismissTask(entry) },
-                        onGrabText = { text ->
-                            LauncherHaptics.playTick(context)
-                            selectedGrab = SelectedGrabItem.TextGrab(text)
-                        },
-                        onGrabImage = { bmp ->
-                            LauncherHaptics.playTick(context)
-                            selectedGrab = SelectedGrabItem.ImageGrab(bmp)
+                when (layoutStyle) {
+                    RecentsLayoutStyle.GRID -> {
+                        val (gridCardW, gridCardH) = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+                            DisplayAspectMetrics.computeCardSize(
+                                context = context,
+                                maxWidth = ((configuration.screenWidthDp - 48) / 2f).dp,
+                                maxHeight = configuration.screenHeightDp.dp,
+                                heightFraction = 0.34f
+                            )
                         }
-                    )
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 100.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(items = tasks, key = { it.taskId }) { entry ->
+                                RecentTaskCardItem(
+                                    entry = entry,
+                                    cardWidth = gridCardW,
+                                    cardHeight = gridCardH,
+                                    scale = 1f,
+                                    cardAlpha = 1f,
+                                    dimScrimAlpha = 0f,
+                                    isSelectMode = isSelectMode && centeredTask?.taskId == entry.taskId,
+                                    selectResult = if (isSelectMode && centeredTask?.taskId == entry.taskId) selectResult else null,
+                                    showFlash = flashTaskId == entry.taskId,
+                                    isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
+                                    isMoreMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "more",
+                                    onOpenLockMenu = {
+                                        LauncherHaptics.playClick(context)
+                                        if (activeMenuTaskId == entry.taskId && activeMenuType == "lock") {
+                                            activeMenuTaskId = null; activeMenuType = null
+                                        } else {
+                                            activeMenuTaskId = entry.taskId; activeMenuType = "lock"
+                                        }
+                                    },
+                                    onOpenMoreMenu = {
+                                        LauncherHaptics.playClick(context)
+                                        if (activeMenuTaskId == entry.taskId && activeMenuType == "more") {
+                                            activeMenuTaskId = null; activeMenuType = null
+                                        } else {
+                                            activeMenuTaskId = entry.taskId; activeMenuType = "more"
+                                        }
+                                    },
+                                    onDismissMenus = { activeMenuTaskId = null; activeMenuType = null },
+                                    onSelect = { onSelectTask(entry) },
+                                    onLongPressCard = {
+                                        if (!isSelectMode) {
+                                            LauncherHaptics.playLongPress(context)
+                                            enterSelectMode(entry)
+                                        }
+                                    },
+                                    onOpenAppInfo = {
+                                        LauncherHaptics.playClick(context)
+                                        PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
+                                    },
+                                    onToggleLockInRecents = { activeMenuTaskId = null; activeMenuType = null; onToggleLockInRecents(entry) },
+                                    onPinToScreen = { activeMenuTaskId = null; activeMenuType = null; onPinToScreen(entry) },
+                                    onOpenInSplitScreen = { activeMenuTaskId = null; activeMenuType = null; onOpenInSplitScreen(entry) },
+                                    onOpenInPopupView = { activeMenuTaskId = null; activeMenuType = null; onOpenInPopupView(entry) },
+                                    onDismiss = { onDismissTask(entry) },
+                                    onGrabText = { text -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.TextGrab(text) },
+                                    onGrabImage = { bmp -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.ImageGrab(bmp) }
+                                )
+                            }
+                        }
+                    }
+
+                    RecentsLayoutStyle.VERTICAL_STACK -> {
+                        val verticalPadding = ((configuration.screenHeightDp.dp - cardHeight) / 2f).coerceAtLeast(36.dp)
+                        VerticalPager(
+                            state = verticalPagerState,
+                            userScrollEnabled = !isSelectMode,
+                            pageSize = PageSize.Fixed(cardHeight + 48.dp),
+                            contentPadding = PaddingValues(vertical = verticalPadding),
+                            pageSpacing = (-36).dp,
+                            modifier = Modifier.fillMaxSize()
+                        ) { page ->
+                            val entry = tasks.getOrNull(page) ?: return@VerticalPager
+                            val pageOffset = ((verticalPagerState.currentPage - page) + verticalPagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                            val targetScale = 1f - (abs(pageOffset) * 0.08f)
+                            val targetAlpha = 1f - (abs(pageOffset) * 0.25f)
+                            val isCentered = page == verticalPagerState.currentPage
+
+                            Box(modifier = Modifier.fillMaxWidth().zIndex(if (isCentered) 10f else 5f - abs(pageOffset)), contentAlignment = Alignment.Center) {
+                                RecentTaskCardItem(
+                                    entry = entry,
+                                    cardWidth = cardWidth,
+                                    cardHeight = cardHeight,
+                                    scale = targetScale,
+                                    cardAlpha = targetAlpha,
+                                    dimScrimAlpha = (abs(pageOffset) * 0.22f).coerceIn(0f, 0.35f),
+                                    isSelectMode = isSelectMode && isCentered,
+                                    selectResult = if (isSelectMode && isCentered) selectResult else null,
+                                    showFlash = flashTaskId == entry.taskId,
+                                    isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
+                                    isMoreMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "more",
+                                    onOpenLockMenu = {
+                                        LauncherHaptics.playClick(context)
+                                        if (activeMenuTaskId == entry.taskId && activeMenuType == "lock") {
+                                            activeMenuTaskId = null; activeMenuType = null
+                                        } else {
+                                            activeMenuTaskId = entry.taskId; activeMenuType = "lock"
+                                        }
+                                    },
+                                    onOpenMoreMenu = {
+                                        LauncherHaptics.playClick(context)
+                                        if (activeMenuTaskId == entry.taskId && activeMenuType == "more") {
+                                            activeMenuTaskId = null; activeMenuType = null
+                                        } else {
+                                            activeMenuTaskId = entry.taskId; activeMenuType = "more"
+                                        }
+                                    },
+                                    onDismissMenus = { activeMenuTaskId = null; activeMenuType = null },
+                                    onSelect = { onSelectTask(entry) },
+                                    onLongPressCard = {
+                                        if (isCentered && !isSelectMode) {
+                                            LauncherHaptics.playLongPress(context)
+                                            enterSelectMode(entry)
+                                        }
+                                    },
+                                    onOpenAppInfo = {
+                                        LauncherHaptics.playClick(context)
+                                        PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
+                                    },
+                                    onToggleLockInRecents = { activeMenuTaskId = null; activeMenuType = null; onToggleLockInRecents(entry) },
+                                    onPinToScreen = { activeMenuTaskId = null; activeMenuType = null; onPinToScreen(entry) },
+                                    onOpenInSplitScreen = { activeMenuTaskId = null; activeMenuType = null; onOpenInSplitScreen(entry) },
+                                    onOpenInPopupView = { activeMenuTaskId = null; activeMenuType = null; onOpenInPopupView(entry) },
+                                    onDismiss = { onDismissTask(entry) },
+                                    onGrabText = { text -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.TextGrab(text) },
+                                    onGrabImage = { bmp -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.ImageGrab(bmp) }
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        HorizontalPager(
+                            state = pagerState,
+                            userScrollEnabled = !isSelectMode,
+                            pageSize = PageSize.Fixed(cardWidth),
+                            contentPadding = PaddingValues(horizontal = horizontalPadding),
+                            pageSpacing = if (layoutStyle == RecentsLayoutStyle.IOS_STACK) (-24).dp else 18.dp,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .fillMaxWidth()
+                        ) { page ->
+                            val entry = tasks.getOrNull(page) ?: return@HorizontalPager
+                            val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                            val deck = if (layoutStyle == RecentsLayoutStyle.IOS_STACK) {
+                                computeIosDeckTransform(pageOffset)
+                            } else {
+                                val clamped = pageOffset.coerceIn(-1f, 1f)
+                                com.freelauncher.app.data.service.DeckCardTransform(
+                                    translationXFraction = 0f,
+                                    scale = 1f - (abs(clamped) * 0.09f),
+                                    alpha = 1f - (abs(clamped) * 0.32f),
+                                    dimScrimAlpha = 0f,
+                                    zIndex = 10f - abs(clamped)
+                                )
+                            }
+                            val isCentered = page == pagerState.currentPage
+
+                            RecentTaskCardItem(
+                                entry = entry,
+                                cardWidth = cardWidth,
+                                cardHeight = cardHeight,
+                                scale = deck.scale,
+                                cardAlpha = deck.alpha,
+                                dimScrimAlpha = deck.dimScrimAlpha,
+                                modifier = Modifier
+                                    .zIndex(deck.zIndex)
+                                    .graphicsLayer {
+                                        translationX = size.width * deck.translationXFraction
+                                    },
+                                isSelectMode = isSelectMode && isCentered,
+                                selectResult = if (isSelectMode && isCentered) selectResult else null,
+                                showFlash = flashTaskId == entry.taskId,
+                                isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
+                                isMoreMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "more",
+                                onOpenLockMenu = {
+                                    LauncherHaptics.playClick(context)
+                                    if (activeMenuTaskId == entry.taskId && activeMenuType == "lock") {
+                                        activeMenuTaskId = null; activeMenuType = null
+                                    } else {
+                                        activeMenuTaskId = entry.taskId; activeMenuType = "lock"
+                                    }
+                                },
+                                onOpenMoreMenu = {
+                                    LauncherHaptics.playClick(context)
+                                    if (activeMenuTaskId == entry.taskId && activeMenuType == "more") {
+                                        activeMenuTaskId = null; activeMenuType = null
+                                    } else {
+                                        activeMenuTaskId = entry.taskId; activeMenuType = "more"
+                                    }
+                                },
+                                onDismissMenus = { activeMenuTaskId = null; activeMenuType = null },
+                                onSelect = { onSelectTask(entry) },
+                                onLongPressCard = {
+                                    if (isCentered && !isSelectMode) {
+                                        LauncherHaptics.playLongPress(context)
+                                        enterSelectMode(entry)
+                                    }
+                                },
+                                onOpenAppInfo = {
+                                    LauncherHaptics.playClick(context)
+                                    PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
+                                },
+                                onToggleLockInRecents = { activeMenuTaskId = null; activeMenuType = null; onToggleLockInRecents(entry) },
+                                onPinToScreen = { activeMenuTaskId = null; activeMenuType = null; onPinToScreen(entry) },
+                                onOpenInSplitScreen = { activeMenuTaskId = null; activeMenuType = null; onOpenInSplitScreen(entry) },
+                                onOpenInPopupView = { activeMenuTaskId = null; activeMenuType = null; onOpenInPopupView(entry) },
+                                onDismiss = { onDismissTask(entry) },
+                                onGrabText = { text -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.TextGrab(text) },
+                                onGrabImage = { bmp -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.ImageGrab(bmp) }
+                            )
+                        }
+                    }
                 }
 
                 // Bottom Action Dock: Screenshot & Select pills (no Clear All)
@@ -939,6 +1108,8 @@ private fun RecentTaskCardItem(
     cardHeight: androidx.compose.ui.unit.Dp,
     scale: Float,
     cardAlpha: Float,
+    dimScrimAlpha: Float = 0f,
+    modifier: Modifier = Modifier,
     isSelectMode: Boolean,
     selectResult: RecentsSelectResult?,
     showFlash: Boolean,
@@ -988,7 +1159,7 @@ private fun RecentTaskCardItem(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        modifier = modifier
             .width(cardWidth)
             .offset { IntOffset(0, offsetY.value.roundToInt()) }
             .graphicsLayer {
@@ -1371,6 +1542,15 @@ private fun RecentTaskCardItem(
                             )
                         }
                     }
+                }
+
+                // Depth dim scrim for stacked background cards
+                if (dimScrimAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = dimScrimAlpha))
+                    )
                 }
 
                 // Screenshot Flash Overlay strictly inside card bounds

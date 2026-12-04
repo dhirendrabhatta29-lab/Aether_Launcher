@@ -146,10 +146,21 @@ fun HomeScreen(
 
     val dateText by produceState(
         initialValue = DateTimeUtils.format(Calendar.getInstance().time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D),
-        currentTimeFlow
+        currentTimeFlow, state.dateCalendarMode, state.dateShowYear
     ) {
         currentTimeFlow.collect { time ->
-            value = DateTimeUtils.format(time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D)
+            value = if (state.dateCalendarMode == com.freelauncher.app.ui.util.DateCalendarMode.ENGLISH_AD && !state.dateShowYear) {
+                DateTimeUtils.format(time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D)
+            } else {
+                val localDate = java.time.Instant.ofEpochMilli(time.time)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate()
+                com.freelauncher.app.ui.util.DevanagariDateTimeFormatter.formatDayDate(
+                    localDate,
+                    state.dateCalendarMode,
+                    state.dateShowYear
+                )
+            }
         }
     }
     
@@ -603,11 +614,40 @@ fun HomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            MinimalistClock(
-                                timeFlow = currentTimeFlow,
-                                clockStyle = state.clockStyle,
-                                modifier = Modifier.testTag("minimalist_clock")
-                            )
+                            if (state.clockScriptMode == com.freelauncher.app.ui.util.ClockScriptMode.DEVANAGARI) {
+                                val timeNow by currentTimeFlow.collectAsState()
+                                val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+                                val localTime = remember(timeNow) {
+                                    java.time.Instant.ofEpochMilli(timeNow.time)
+                                        .atZone(java.time.ZoneId.systemDefault())
+                                        .toLocalTime()
+                                }
+                                val formattedDevanagari = remember(localTime, is24Hour, state.clockIncludePeriodLabel) {
+                                    com.freelauncher.app.ui.util.DevanagariDateTimeFormatter.formatTime(
+                                        time = localTime,
+                                        is24Hour = is24Hour,
+                                        scriptMode = com.freelauncher.app.ui.util.ClockScriptMode.DEVANAGARI,
+                                        includePeriodLabel = state.clockIncludePeriodLabel
+                                    )
+                                }
+                                Text(
+                                    text = formattedDevanagari,
+                                    style = MaterialTheme.typography.displayLarge.copy(
+                                        fontSize = 64.sp,
+                                        fontWeight = FontWeight.Light,
+                                        letterSpacing = (-1).sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("devanagari_clock")
+                                )
+                            } else {
+                                MinimalistClock(
+                                    timeFlow = currentTimeFlow,
+                                    clockStyle = state.clockStyle,
+                                    modifier = Modifier.testTag("minimalist_clock")
+                                )
+                            }
                         }
                     }
                 }

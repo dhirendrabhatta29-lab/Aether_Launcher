@@ -178,6 +178,16 @@ fun SettingsSheet(
     gestureBarSensitivity: Float = 1.0f,
     onGestureBarSensitivityChanged: (Float) -> Unit = {},
     onOpenRecents: () -> Unit = {},
+    recentsLayoutStyle: com.freelauncher.app.data.service.RecentsLayoutStyle = com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK,
+    onRecentsLayoutStyleChanged: (com.freelauncher.app.data.service.RecentsLayoutStyle) -> Unit = {},
+    clockScriptMode: com.freelauncher.app.ui.util.ClockScriptMode = com.freelauncher.app.ui.util.ClockScriptMode.ENGLISH,
+    onClockScriptModeChanged: (com.freelauncher.app.ui.util.ClockScriptMode) -> Unit = {},
+    dateCalendarMode: com.freelauncher.app.ui.util.DateCalendarMode = com.freelauncher.app.ui.util.DateCalendarMode.ENGLISH_AD,
+    onDateCalendarModeChanged: (com.freelauncher.app.ui.util.DateCalendarMode) -> Unit = {},
+    clockIncludePeriodLabel: Boolean = false,
+    onClockIncludePeriodLabelToggled: (Boolean) -> Unit = {},
+    dateShowYear: Boolean = false,
+    onDateShowYearToggled: (Boolean) -> Unit = {},
     showTelemetryHomeWidget: Boolean = false,
     onShowTelemetryHomeWidgetToggled: (Boolean) -> Unit = {},
     enableWallpaperZoom: Boolean = true,
@@ -356,6 +366,8 @@ fun SettingsSheet(
             "haptics" to ("Haptics & Tactile" to "Per-action vibration profiles & intensity"),
             "focus" to ("Focus & Security" to "Per-app lock, PIN, biometrics & mindful pause"),
             "feeds" to ("News & Reader" to "Nepali RSS sources & native article view"),
+            "recents_layout" to ("Recents Layout" to "Stacked Deck, Carousel, Compact Grid & Vertical Stack"),
+            "clock_date" to ("Clock & Date" to "English & Devanagari (देवनागरी) AD / Bikram Sambat"),
             "backup" to ("Backup & Restore" to "Export & import launcher configuration JSON"),
             "about" to ("About Aether" to "Build info, source repository & credits")
         )
@@ -1632,6 +1644,40 @@ fun SettingsSheet(
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clickable {
                                             LauncherHaptics.playClick(context)
+                                            selectedCategory = "recents_layout"
+                                        }.padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Recents Layout Style", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text(recentsLayoutStyle.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Icon(Icons.Outlined.ViewCarousel, contentDescription = "Recents Layout", tint = MaterialTheme.colorScheme.primary)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
+                                            selectedCategory = "clock_date"
+                                        }.padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Clock & Date (Devanagari / AD / BS)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("${clockScriptMode.label} • ${dateCalendarMode.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Icon(Icons.Outlined.Schedule, contentDescription = "Clock & Date", tint = MaterialTheme.colorScheme.primary)
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
                                             onLandscapeModeToggled(!enableLandscapeMode)
                                         }.padding(16.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1660,6 +1706,167 @@ fun SettingsSheet(
                                         }
                                         Icon(Icons.Outlined.ViewCarousel, contentDescription = "Arrange Pages", tint = MaterialTheme.colorScheme.primary)
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // 2B. DEDICATED RECENTS LAYOUT SUB-PAGE
+                // -------------------------------------------------------------
+                if (selectedCategory == "recents_layout") {
+                    item(key = "page_recents_layout") {
+                        SettingsSubmenuSurface(modifier = Modifier.clip(RoundedCornerShape(24.dp))) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                com.freelauncher.app.data.service.RecentsLayoutStyle.entries.forEach { style ->
+                                    val isSelected = style == recentsLayoutStyle
+                                    Surface(
+                                        onClick = {
+                                            LauncherHaptics.playClick(context)
+                                            onRecentsLayoutStyleChanged(style)
+                                        },
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            if (isSelected) 1.4.dp else 0.8.dp,
+                                            if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = when (style) {
+                                                    com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK -> Icons.Outlined.Layers
+                                                    com.freelauncher.app.data.service.RecentsLayoutStyle.CAROUSEL -> Icons.Outlined.ViewCarousel
+                                                    com.freelauncher.app.data.service.RecentsLayoutStyle.GRID -> Icons.Outlined.GridView
+                                                    com.freelauncher.app.data.service.RecentsLayoutStyle.VERTICAL_STACK -> Icons.Outlined.ViewAgenda
+                                                },
+                                                contentDescription = null,
+                                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(style.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                                                Text(style.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            if (isSelected) {
+                                                Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // 2C. DEDICATED CLOCK & DATE (DEVANAGARI / AD / BS) SUB-PAGE
+                // -------------------------------------------------------------
+                if (selectedCategory == "clock_date") {
+                    item(key = "page_clock_date") {
+                        SettingsSubmenuSurface(modifier = Modifier.clip(RoundedCornerShape(24.dp))) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                val nowLocalTime = remember { java.time.LocalTime.now() }
+                                val nowLocalDate = remember { java.time.LocalDate.now() }
+                                val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+                                val previewTime = com.freelauncher.app.ui.util.DevanagariDateTimeFormatter.formatTime(
+                                    nowLocalTime, is24Hour, clockScriptMode, clockIncludePeriodLabel
+                                )
+                                val previewDate = com.freelauncher.app.ui.util.DevanagariDateTimeFormatter.formatDayDate(
+                                    nowLocalDate, dateCalendarMode, dateShowYear
+                                )
+
+                                // Live Preview Header
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color.White.copy(alpha = 0.06f),
+                                    border = androidx.compose.foundation.BorderStroke(0.9.dp, Color.White.copy(alpha = 0.14f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(18.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(previewTime, style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Light), color = MaterialTheme.colorScheme.onSurface)
+                                        Text(previewDate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+
+                                Text("Clock Script", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                com.freelauncher.app.ui.util.ClockScriptMode.entries.forEach { mode ->
+                                    val selected = mode == clockScriptMode
+                                    Surface(
+                                        onClick = { LauncherHaptics.playClick(context); onClockScriptModeChanged(mode) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f),
+                                        border = androidx.compose.foundation.BorderStroke(0.8.dp, if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(mode.label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                                            if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        LauncherHaptics.playClick(context)
+                                        onClockIncludePeriodLabelToggled(!clockIncludePeriodLabel)
+                                    }.padding(vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Time Period Label", style = MaterialTheme.typography.titleMedium)
+                                        Text("Show बिहान / दिउँसो / साँझ / राति in 12h mode", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                    Switch(checked = clockIncludePeriodLabel, onCheckedChange = onClockIncludePeriodLabelToggled)
+                                }
+
+                                Text("Day & Date Format", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                com.freelauncher.app.ui.util.DateCalendarMode.entries.forEach { mode ->
+                                    val selected = mode == dateCalendarMode
+                                    Surface(
+                                        onClick = { LauncherHaptics.playClick(context); onDateCalendarModeChanged(mode) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f),
+                                        border = androidx.compose.foundation.BorderStroke(0.8.dp, if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(mode.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                                            if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        LauncherHaptics.playClick(context)
+                                        onDateShowYearToggled(!dateShowYear)
+                                    }.padding(vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Show Year", style = MaterialTheme.typography.titleMedium)
+                                        Text("Include year (e.g. २०८३ or 2026) in date line", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                    Switch(checked = dateShowYear, onCheckedChange = onDateShowYearToggled)
                                 }
                             }
                         }

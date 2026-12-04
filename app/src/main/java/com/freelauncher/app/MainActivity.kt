@@ -606,6 +606,30 @@ class MainActivity : FragmentActivity() {
                 )
             }
 
+            DisposableEffect(Unit) {
+                val timeReceiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
+                        viewModel.tickTimeNow()
+                    }
+                }
+                val timeFilter = android.content.IntentFilter().apply {
+                    addAction(android.content.Intent.ACTION_TIME_TICK)
+                    addAction(android.content.Intent.ACTION_TIME_CHANGED)
+                    addAction(android.content.Intent.ACTION_DATE_CHANGED)
+                }
+                try {
+                    androidx.core.content.ContextCompat.registerReceiver(
+                        this@MainActivity,
+                        timeReceiver,
+                        timeFilter,
+                        androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
+                } catch (_: Throwable) {}
+                onDispose {
+                    try { unregisterReceiver(timeReceiver) } catch (_: Throwable) {}
+                }
+            }
+
             // Refresh daily Gemini AI literary greeting if enabled
             LaunchedEffect(state.customGreeting, state.geminiApiKey) {
                 if (state.customGreeting == "gemini_ai" && state.geminiApiKey.isNotBlank()) {
@@ -1778,6 +1802,16 @@ class MainActivity : FragmentActivity() {
                 gestureBarSensitivity = state.gestureBarSensitivity,
                 onGestureBarSensitivityChanged = viewModel::setGestureBarSensitivity,
                 onOpenRecents = ::openRecentsActivity,
+                recentsLayoutStyle = state.recentsLayoutStyle,
+                onRecentsLayoutStyleChanged = viewModel::setRecentsLayoutStyle,
+                clockScriptMode = state.clockScriptMode,
+                onClockScriptModeChanged = viewModel::setClockScriptMode,
+                dateCalendarMode = state.dateCalendarMode,
+                onDateCalendarModeChanged = viewModel::setDateCalendarMode,
+                clockIncludePeriodLabel = state.clockIncludePeriodLabel,
+                onClockIncludePeriodLabelToggled = viewModel::setClockIncludePeriodLabel,
+                dateShowYear = state.dateShowYear,
+                onDateShowYearToggled = viewModel::setDateShowYear,
                 showTelemetryHomeWidget = state.showTelemetryHomeWidget,
                 onShowTelemetryHomeWidgetToggled = { viewModel.setShowTelemetryHomeWidget(it) },
                 enableWallpaperZoom = state.enableWallpaperZoom,

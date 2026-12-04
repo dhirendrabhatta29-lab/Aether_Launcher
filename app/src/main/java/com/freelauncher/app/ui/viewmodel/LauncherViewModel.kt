@@ -246,7 +246,12 @@ data class LauncherUiState(
     val rssFontScale: Float = 1.0f,
     val enableBottomGestureBar: Boolean = false,
     val showGestureBarPill: Boolean = true,
-    val gestureBarSensitivity: Float = 1.0f
+    val gestureBarSensitivity: Float = 1.0f,
+    val recentsLayoutStyle: com.freelauncher.app.data.service.RecentsLayoutStyle = com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK,
+    val clockScriptMode: com.freelauncher.app.ui.util.ClockScriptMode = com.freelauncher.app.ui.util.ClockScriptMode.ENGLISH,
+    val dateCalendarMode: com.freelauncher.app.ui.util.DateCalendarMode = com.freelauncher.app.ui.util.DateCalendarMode.ENGLISH_AD,
+    val clockIncludePeriodLabel: Boolean = false,
+    val dateShowYear: Boolean = false
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -468,6 +473,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val enableBottomGestureBar = settingsMap["enable_bottom_gesture_bar"] == "true"
                 val showGestureBarPill = settingsMap["show_gesture_bar_pill"] != "false"
                 val gestureBarSensitivity = settingsMap["gesture_bar_sensitivity"]?.toFloatOrNull()?.coerceIn(0.6f, 1.5f) ?: 1.0f
+                val recentsLayoutStyle = com.freelauncher.app.data.service.RecentsLayoutStyle.fromId(settingsMap["recents_layout_style"])
+                val clockScriptMode = com.freelauncher.app.ui.util.ClockScriptMode.fromId(settingsMap["clock_script_mode"])
+                val dateCalendarMode = com.freelauncher.app.ui.util.DateCalendarMode.fromId(settingsMap["date_calendar_mode"])
+                val clockIncludePeriodLabel = settingsMap["clock_include_period_label"] == "true"
+                val dateShowYear = settingsMap["date_show_year"] == "true"
                 val showHomeStickyNote = settingsMap["show_home_sticky_note"] == "true"
                 val homeStickyNoteText = settingsMap["home_sticky_note_text"] ?: ""
                 val stickyNoteStyle = settingsMap["sticky_note_style"] ?: "liquid"
@@ -726,7 +736,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         rssFontScale = rssFontScale,
                         enableBottomGestureBar = enableBottomGestureBar,
                         showGestureBarPill = showGestureBarPill,
-                        gestureBarSensitivity = gestureBarSensitivity
+                        gestureBarSensitivity = gestureBarSensitivity,
+                        recentsLayoutStyle = recentsLayoutStyle,
+                        clockScriptMode = clockScriptMode,
+                        dateCalendarMode = dateCalendarMode,
+                        clockIncludePeriodLabel = clockIncludePeriodLabel,
+                        dateShowYear = dateShowYear
                     )
                 }
                 saveBootSnapshot(_uiState.value)
@@ -777,7 +792,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 homeElementsConfig = elemCfg,
                 enableBottomGestureBar = prefs.getBoolean("enable_bottom_gesture_bar", false),
                 showGestureBarPill = prefs.getBoolean("show_gesture_bar_pill", true),
-                gestureBarSensitivity = prefs.getFloat("gesture_bar_sensitivity", 1.0f)
+                gestureBarSensitivity = prefs.getFloat("gesture_bar_sensitivity", 1.0f),
+                recentsLayoutStyle = com.freelauncher.app.data.service.RecentsLayoutStyle.fromId(
+                    prefs.getString("recents_layout_style", com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK.id)
+                ),
+                clockScriptMode = com.freelauncher.app.ui.util.ClockScriptMode.fromId(
+                    prefs.getString("clock_script_mode", com.freelauncher.app.ui.util.ClockScriptMode.ENGLISH.id)
+                ),
+                dateCalendarMode = com.freelauncher.app.ui.util.DateCalendarMode.fromId(
+                    prefs.getString("date_calendar_mode", com.freelauncher.app.ui.util.DateCalendarMode.ENGLISH_AD.id)
+                ),
+                clockIncludePeriodLabel = prefs.getBoolean("clock_include_period_label", false),
+                dateShowYear = prefs.getBoolean("date_show_year", false)
             )
         } catch (_: Throwable) {
             LauncherUiState()
@@ -813,6 +839,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .putBoolean("enable_bottom_gesture_bar", state.enableBottomGestureBar)
                 .putBoolean("show_gesture_bar_pill", state.showGestureBarPill)
                 .putFloat("gesture_bar_sensitivity", state.gestureBarSensitivity)
+                .putString("recents_layout_style", state.recentsLayoutStyle.id)
+                .putString("clock_script_mode", state.clockScriptMode.id)
+                .putString("date_calendar_mode", state.dateCalendarMode.id)
+                .putBoolean("clock_include_period_label", state.clockIncludePeriodLabel)
+                .putBoolean("date_show_year", state.dateShowYear)
                 .apply()
         } catch (_: Throwable) {}
     }
@@ -834,6 +865,40 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(gestureBarSensitivity = clamped) }
         saveBootSnapshot(_uiState.value)
         viewModelScope.launch { repository.updateSetting("gesture_bar_sensitivity", clamped.toString()) }
+    }
+
+    fun setRecentsLayoutStyle(style: com.freelauncher.app.data.service.RecentsLayoutStyle) {
+        _uiState.update { it.copy(recentsLayoutStyle = style) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("recents_layout_style", style.id) }
+    }
+
+    fun setClockScriptMode(mode: com.freelauncher.app.ui.util.ClockScriptMode) {
+        _uiState.update { it.copy(clockScriptMode = mode) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("clock_script_mode", mode.id) }
+    }
+
+    fun setDateCalendarMode(mode: com.freelauncher.app.ui.util.DateCalendarMode) {
+        _uiState.update { it.copy(dateCalendarMode = mode) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("date_calendar_mode", mode.id) }
+    }
+
+    fun setClockIncludePeriodLabel(include: Boolean) {
+        _uiState.update { it.copy(clockIncludePeriodLabel = include) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("clock_include_period_label", include.toString()) }
+    }
+
+    fun setDateShowYear(showYear: Boolean) {
+        _uiState.update { it.copy(dateShowYear = showYear) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("date_show_year", showYear.toString()) }
+    }
+
+    fun tickTimeNow() {
+        _currentTime.value = Date()
     }
 
     fun updateHomeElementsConfig(cfg: HomeElementsConfig) {

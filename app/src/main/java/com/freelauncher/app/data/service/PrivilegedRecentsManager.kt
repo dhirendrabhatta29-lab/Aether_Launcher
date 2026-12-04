@@ -168,7 +168,11 @@ object PrivilegedRecentsManager {
     ): Bitmap? = withContext(Dispatchers.IO) {
         val cached = LiveSnapshotCache.lastForegroundBitmap
         if (packageName == LiveSnapshotCache.lastForegroundPackage && cached != null && !cached.isRecycled) {
-            return@withContext cached
+            return@withContext try {
+                cached.copy(cached.config ?: Bitmap.Config.ARGB_8888, false)
+            } catch (_: Throwable) {
+                null
+            }
         }
 
         val paths = listOf(
@@ -445,8 +449,8 @@ object PrivilegedRecentsManager {
             process = ProcessBuilder("su", "-mm", "-c", command)
                 .redirectErrorStream(true)
                 .start()
-            val out = process.inputStream.bufferedReader().readText()
-            val finished = process.waitFor(4, TimeUnit.SECONDS)
+            val out = process.inputStream.bufferedReader().use { it.readText() }
+            val finished = process.waitFor(2500L, TimeUnit.MILLISECONDS)
             if (!finished) {
                 process.destroyForcibly()
                 "Error: timeout"
@@ -456,6 +460,7 @@ object PrivilegedRecentsManager {
         } catch (t: Throwable) {
             "Error: ${t.message}"
         } finally {
+            try { process?.errorStream?.close() } catch (_: Throwable) {}
             try { process?.destroy() } catch (_: Throwable) {}
         }
     }
@@ -464,7 +469,9 @@ object PrivilegedRecentsManager {
         var process: Process? = null
         return try {
             process = ProcessBuilder("su", "-mm", "-c", command).start()
-            val finished = process.waitFor(4, TimeUnit.SECONDS)
+            process.inputStream.use { it.readBytes() }
+            process.errorStream.use { it.readBytes() }
+            val finished = process.waitFor(2500L, TimeUnit.MILLISECONDS)
             if (!finished) {
                 process.destroyForcibly()
                 false
@@ -490,7 +497,8 @@ object PrivilegedRecentsManager {
                     out.write(buf, 0, read)
                 }
             }
-            val finished = process.waitFor(5, TimeUnit.SECONDS)
+            process.errorStream.use { it.readBytes() }
+            val finished = process.waitFor(2500L, TimeUnit.MILLISECONDS)
             if (!finished) {
                 process.destroyForcibly()
                 return null
