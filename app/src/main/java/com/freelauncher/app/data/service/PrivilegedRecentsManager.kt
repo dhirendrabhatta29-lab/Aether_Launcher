@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.Settings
 import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import com.freelauncher.app.service.AetherGestureAccessibilityService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,7 @@ import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -36,21 +39,30 @@ data class RecentTaskEntry(
     val appLabel: String
 )
 
+data class CachedTaskPreview(
+    val bitmap: Bitmap,
+    val imageBitmap: ImageBitmap
+)
+
 /**
- * Keeps Recents opening in ~0ms (no loading spinner) with bounded bitmap memory (~36 MB max).
+ * Keeps Recents opening in ~0ms (no loading spinner) with bounded bitmap memory (~36 MB max),
+ * storing pre-converted ImageBitmaps alongside Bitmaps so Compose never converts during scroll.
  */
 object RecentsSessionCache {
     @Volatile
     var lastTasks: List<RecentTaskEntry> = emptyList()
 
-    private val bitmapCache = object : LruCache<String, Bitmap>(36 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int =
-            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    private val taskSnapshotModTimes = ConcurrentHashMap<Int, Long>()
+
+    private val bitmapCache = object : LruCache<String, CachedTaskPreview>(36 * 1024) {
+        override fun sizeOf(key: String, value: CachedTaskPreview): Int =
+            (value.bitmap.allocationByteCount / 1024).coerceAtLeast(1)
     }
 
     fun putLiveSnapshot(context: Context, packageName: String, bitmap: Bitmap) {
         if (bitmap.isRecycled) return
-        bitmapCache.put("live:$packageName", bitmap)
+        val preview = CachedTaskPreview(bitmap, bitmap.asImageBitmap())
+        bitmapCache.put("live:$packageName", preview)
         // Persist lightweight preview asynchronously so previews survive app restarts
         PrivilegedRecentsManager.ioScope.launch {
             runCatching {
@@ -63,18 +75,26 @@ object RecentsSessionCache {
         }
     }
 
-    fun getLiveSnapshot(packageName: String): Bitmap? =
-        bitmapCache.get("live:$packageName")?.takeIf { !it.isRecycled }
+    fun getLiveSnapshot(packageName: String): CachedTaskPreview? =
+        bitmapCache.get("live:$packageName")?.takeIf { !it.bitmap.isRecycled }
 
-    fun putTaskSnapshot(taskId: Int, bitmap: Bitmap) {
-        if (!bitmap.isRecycled) bitmapCache.put("task:$taskId", bitmap)
+    fun putTaskSnapshot(taskId: Int, bitmap: Bitmap, fileModifiedMs: Long = 0L) {
+        if (!bitmap.isRecycled) {
+            bitmapCache.put("task:$taskId", CachedTaskPreview(bitmap, bitmap.asImageBitmap()))
+            if (fileModifiedMs > 0L) {
+                taskSnapshotModTimes[taskId] = fileModifiedMs
+            }
+        }
     }
 
-    fun getTaskSnapshot(taskId: Int): Bitmap? =
-        bitmapCache.get("task:$taskId")?.takeIf { !it.isRecycled }
+    fun getTaskSnapshot(taskId: Int): CachedTaskPreview? =
+        bitmapCache.get("task:$taskId")?.takeIf { !it.bitmap.isRecycled }
+
+    fun getTaskSnapshotModTime(taskId: Int): Long = taskSnapshotModTimes[taskId] ?: 0L
 
     fun removeTask(taskId: Int, packageName: String) {
         bitmapCache.remove("task:$taskId")
+        taskSnapshotModTimes.remove(taskId)
         lastTasks = lastTasks.filterNot { it.taskId == taskId || it.packageName == packageName }
     }
 }
@@ -337,33 +357,45 @@ object PrivilegedRecentsManager {
 
     /**
      * Loads a crisp downsampled preview for [entry] from fast local cache/mirror (no root per card!).
+     * Index 0 (the foreground app just swiped from) prefers the cropped live capture;
+     * all background tasks prefer mirrored `/data/system_ce/0/snapshots/<taskId>.jpg`.
      */
     suspend fun loadCardPreview(
         context: Context,
         entry: RecentTaskEntry,
+        isForegroundIndexZero: Boolean = false,
         targetWidthPx: Int = 720
-    ): Bitmap? = withContext(Dispatchers.IO) {
-        // 1. Fresh in-memory live capture (instant for the app you just left)
-        RecentsSessionCache.getLiveSnapshot(entry.packageName)?.let { return@withContext it }
+    ): CachedTaskPreview? = withContext(Dispatchers.IO) {
+        // 1. Only use LiveSnapshot for index 0 (the foreground app just swiped from)
+        if (isForegroundIndexZero) {
+            RecentsSessionCache.getLiveSnapshot(entry.packageName)?.let { return@withContext it }
+        }
 
-        // 2. Cached decoded task snapshot
-        RecentsSessionCache.getTaskSnapshot(entry.taskId)?.let { return@withContext it }
-
-        // 3. System snapshot mirrored from /data/system_ce/0/snapshots/
+        // 2. Prefer /data/system_ce/0/snapshots/<taskId>.jpg mirrored via PersistentRootShell
         val sysFile = File(File(context.cacheDir, "sys_snaps"), "${entry.taskId}.img")
         if (sysFile.exists() && sysFile.length() > 1024L) {
+            val cached = RecentsSessionCache.getTaskSnapshot(entry.taskId)
+            val diskMod = sysFile.lastModified()
+            if (cached != null && diskMod <= RecentsSessionCache.getTaskSnapshotModTime(entry.taskId)) {
+                return@withContext cached
+            }
             decodeSampledFile(sysFile, targetWidthPx)?.let { bmp ->
-                RecentsSessionCache.putTaskSnapshot(entry.taskId, bmp)
-                return@withContext bmp
+                RecentsSessionCache.putTaskSnapshot(entry.taskId, bmp, diskMod)
+                RecentsSessionCache.getTaskSnapshot(entry.taskId)?.let { return@withContext it }
             }
         }
 
-        // 4. Persisted live screenshot from the last time the user left this app
+        // 3. Cached task snapshot
+        RecentsSessionCache.getTaskSnapshot(entry.taskId)?.let { return@withContext it }
+
+        // 4. Fallback live snapshot if no system snapshot exists yet
+        RecentsSessionCache.getLiveSnapshot(entry.packageName)?.let { return@withContext it }
+
         val liveFile = File(File(context.cacheDir, "live_snaps"), "${entry.packageName}.jpg")
         if (liveFile.exists() && liveFile.length() > 1024L) {
             decodeSampledFile(liveFile, targetWidthPx)?.let { bmp ->
                 RecentsSessionCache.putTaskSnapshot(entry.taskId, bmp)
-                return@withContext bmp
+                RecentsSessionCache.getTaskSnapshot(entry.taskId)?.let { return@withContext it }
             }
         }
 

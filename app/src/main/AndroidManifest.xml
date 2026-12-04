@@ -64,7 +64,7 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
-            android:theme="@style/Theme.MyApplication">
+            android:theme="@style/Theme.Aether.RecentsTranslucent">
             <intent-filter>
                 <action android:name="com.aether.launcher.ACTION_OPEN_RECENTS" />
                 <category android:name="android.intent.category.DEFAULT" />

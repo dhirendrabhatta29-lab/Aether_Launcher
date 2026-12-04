@@ -22,10 +22,13 @@ import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -54,8 +57,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -68,6 +73,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -77,13 +83,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
+import com.freelauncher.app.data.service.CachedTaskPreview
 import com.freelauncher.app.data.service.DeckCardTransform
 import com.freelauncher.app.data.service.DisplayAspectMetrics
 import com.freelauncher.app.data.service.PrivilegedRecentsManager
@@ -93,12 +99,12 @@ import com.freelauncher.app.data.service.RecentsScrollSpeed
 import com.freelauncher.app.data.service.RecentsSelectAnalyzer
 import com.freelauncher.app.data.service.RecentsSelectResult
 import com.freelauncher.app.data.service.RecentsSessionCache
-import com.freelauncher.app.data.service.computeIosDeckTransform
+import com.freelauncher.app.data.service.computeLeftCascadeDeckTransform
+import com.freelauncher.app.data.service.openInCompactPopupView
 import com.freelauncher.app.ui.theme.FreeLauncherTheme
 import com.freelauncher.app.ui.theme.LauncherFont
 import com.freelauncher.app.ui.theme.LauncherThemeMode
 import com.freelauncher.app.ui.util.LauncherHaptics
-import com.freelauncher.app.ui.util.LiveBlurEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -111,10 +117,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Standalone root-powered Recents overview Activity (`com.aether.launcher.ACTION_OPEN_RECENTS`).
- * Supports Stacked Deck (iOS-style) and Classic Carousel with 120fps graphicsLayer transforms,
- * zero-spinner session cache, Screenshot, Select (ML Kit text/image), Dual Pinning,
- * Split Screen / Pop-up View, and App Info shortcuts.
+ * Translucent fallback Recents Activity (`com.aether.launcher.ACTION_OPEN_RECENTS`)
+ * for ADB / external intent launches, sharing the exact same [RecentsScreen] Composable
+ * as [com.freelauncher.app.data.service.RecentsOverlayHost].
  */
 class RecentsActivity : ComponentActivity() {
 
@@ -123,7 +128,7 @@ class RecentsActivity : ComponentActivity() {
         const val EXTRA_FROM_INSIDE_APP = "from_inside_app"
     }
 
-    private var loadedTasksState = mutableStateOf<List<RecentTaskEntry>>(emptyList())
+    private val loadedTasksState = mutableStateListOf<RecentTaskEntry>()
     private var lockedPackagesState = mutableStateOf<Set<String>>(emptySet())
     private var isLoadingState = mutableStateOf(false)
     private var rootAvailableState = mutableStateOf(true)
@@ -133,13 +138,13 @@ class RecentsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.setFormat(PixelFormat.TRANSLUCENT)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
-        LiveBlurEngine.applyWindowLiveBlur(window, 110)
+        applyWindowBlur(64)
 
         // Immediately seed from RecentsSessionCache for 0ms open with zero blocking spinner
         val cachedTasks = RecentsSessionCache.lastTasks
-        loadedTasksState.value = cachedTasks
+        loadedTasksState.clear()
+        loadedTasksState.addAll(cachedTasks)
         lockedPackagesState.value = PrivilegedRecentsManager.getLockedPackages(this)
         isLoadingState.value = cachedTasks.isEmpty()
 
@@ -156,12 +161,19 @@ class RecentsActivity : ComponentActivity() {
         )
 
         setContent {
+            var childBackHandler by remember { mutableStateOf<() -> Boolean>({ false }) }
+            BackHandler(enabled = true) {
+                if (!childBackHandler()) {
+                    returnToHome()
+                }
+            }
+
             FreeLauncherTheme(
                 themeMode = LauncherThemeMode.OLED_BLACK,
                 launcherFont = LauncherFont.MINIMAL_SANS
             ) {
-                RecentsOverviewScreen(
-                    tasks = loadedTasksState.value,
+                RecentsScreen(
+                    tasks = loadedTasksState,
                     lockedPackages = lockedPackagesState.value,
                     isLoading = isLoadingState.value,
                     rootAvailable = rootAvailableState.value,
@@ -169,6 +181,8 @@ class RecentsActivity : ComponentActivity() {
                     scrollSpeed = scrollSpeed,
                     snapshotSyncEpoch = snapshotSyncEpoch.intValue,
                     focusPrevious = focusPrevious,
+                    onUpdateBlurRadius = { radius -> applyWindowBlur(radius) },
+                    onRegisterBackHandler = { handler -> childBackHandler = handler },
                     onBackgroundTap = { returnToHome() },
                     onSelectTask = { task ->
                         LauncherHaptics.playClick(this@RecentsActivity)
@@ -215,7 +229,7 @@ class RecentsActivity : ComponentActivity() {
                         LauncherHaptics.playClick(this@RecentsActivity)
                         finish()
                         PrivilegedRecentsManager.ioScope.launch {
-                            val ok = PrivilegedRecentsManager.openInPopupView(applicationContext, task)
+                            val ok = openInCompactPopupView(applicationContext, task)
                             if (!ok) {
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(applicationContext, "App doesn't support pop-up view", Toast.LENGTH_SHORT).show()
@@ -225,13 +239,12 @@ class RecentsActivity : ComponentActivity() {
                     },
                     onDismissTask = { task ->
                         LauncherHaptics.playClick(this@RecentsActivity)
-                        val updated = loadedTasksState.value.filterNot { it.taskId == task.taskId }
-                        loadedTasksState.value = updated
-                        lifecycleScope.launch {
+                        loadedTasksState.removeAll { it.taskId == task.taskId }
+                        PrivilegedRecentsManager.ioScope.launch {
                             PrivilegedRecentsManager.dismissTask(task)
-                            if (loadedTasksState.value.isEmpty()) {
-                                returnToHome()
-                            }
+                        }
+                        if (loadedTasksState.isEmpty()) {
+                            returnToHome()
                         }
                     }
                 )
@@ -246,8 +259,25 @@ class RecentsActivity : ComponentActivity() {
         loadRecents()
     }
 
+    private fun applyWindowBlur(radiusPx: Int) {
+        val clamped = radiusPx.coerceIn(0, 140)
+        val lp = window.attributes
+        lp.dimAmount = if (clamped > 80) 0.62f else 0.34f
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (clamped > 0) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                lp.blurBehindRadius = clamped
+            } else {
+                lp.blurBehindRadius = 0
+                window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            }
+        }
+        window.attributes = lp
+    }
+
     private fun loadRecents() {
-        val wasEmpty = loadedTasksState.value.isEmpty()
+        val wasEmpty = loadedTasksState.isEmpty()
         if (wasEmpty) {
             isLoadingState.value = true
         }
@@ -259,8 +289,9 @@ class RecentsActivity : ComponentActivity() {
             } else {
                 rootAvailableState.value = true
             }
-            if (fresh != loadedTasksState.value) {
-                loadedTasksState.value = fresh
+            if (fresh != loadedTasksState.toList()) {
+                loadedTasksState.clear()
+                loadedTasksState.addAll(fresh)
             }
             snapshotSyncEpoch.intValue += 1
             isLoadingState.value = false
@@ -293,11 +324,6 @@ class RecentsActivity : ComponentActivity() {
     }
 }
 
-private data class DecodedCardPreview(
-    val bitmap: Bitmap,
-    val imageBitmap: ImageBitmap
-)
-
 private data class SavedScreenshotInfo(
     val uri: Uri,
     val thumbnail: Bitmap,
@@ -310,8 +336,8 @@ private sealed class SelectedGrabItem {
 }
 
 @Composable
-private fun RecentsOverviewScreen(
-    tasks: List<RecentTaskEntry>,
+fun RecentsScreen(
+    tasks: SnapshotStateList<RecentTaskEntry>,
     lockedPackages: Set<String>,
     isLoading: Boolean,
     rootAvailable: Boolean,
@@ -319,6 +345,8 @@ private fun RecentsOverviewScreen(
     scrollSpeed: RecentsScrollSpeed,
     snapshotSyncEpoch: Int,
     focusPrevious: Boolean,
+    onUpdateBlurRadius: (Int) -> Unit = {},
+    onRegisterBackHandler: (() -> Boolean) -> Unit = {},
     onBackgroundTap: () -> Unit,
     onSelectTask: (RecentTaskEntry) -> Unit,
     onToggleLockInRecents: (RecentTaskEntry) -> Unit,
@@ -329,23 +357,28 @@ private fun RecentsOverviewScreen(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
     val (cardWidth, cardHeight) = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
         DisplayAspectMetrics.computeCardSize(
             context = context,
-            maxWidth = (configuration.screenWidthDp * 0.72f).dp,
+            maxWidth = configuration.screenWidthDp.dp,
             maxHeight = configuration.screenHeightDp.dp,
-            heightFraction = 0.56f
+            heightFraction = 0.69f
         )
     }
+
+    val pageSpacingDp = if (layoutStyle == RecentsLayoutStyle.IOS_STACK) (-24).dp else 18.dp
+    val cardWidthPx = with(density) { cardWidth.toPx() }
+    val pagePitchPx = with(density) { (cardWidth + pageSpacingDp).toPx() }
 
     val targetPreviewWidthPx = remember(configuration.screenWidthDp) {
         (context.resources.displayMetrics.widthPixels * 0.68f).toInt().coerceIn(480, 760)
     }
 
     // Cache decoded ImageBitmaps by (taskId, packageName) so Compose never re-allocates during scroll
-    val previewCache = remember { mutableStateMapOf<Pair<Int, String>, DecodedCardPreview>() }
+    val previewCache = remember { mutableStateMapOf<Pair<Int, String>, CachedTaskPreview>() }
     val appIconCache = remember { mutableStateMapOf<String, ImageBitmap>() }
     val dominantColorCache = remember { mutableStateMapOf<String, Color>() }
 
@@ -373,6 +406,36 @@ private fun RecentsOverviewScreen(
 
     var flashTaskId by remember { mutableStateOf<Int?>(null) }
     var savedScreenshot by remember { mutableStateOf<SavedScreenshotInfo?>(null) }
+
+    // Smooth Hero Entry Animation (0f -> 1f): ramps window blur 0 -> 64, card scale 1.28f -> 1.0f, corners 0.dp -> 26.dp
+    val entryProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        entryProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 540f)
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        var lastBlur = -1
+        snapshotFlow { entryProgress.value }.collect { p ->
+            if (!isSelectMode) {
+                val targetBlur = (p * 64f).roundToInt().coerceIn(0, 64)
+                if (targetBlur != lastBlur) {
+                    lastBlur = targetBlur
+                    onUpdateBlurRadius(targetBlur)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isSelectMode) {
+        if (isSelectMode) {
+            onUpdateBlurRadius(115)
+        } else {
+            onUpdateBlurRadius((entryProgress.value * 64f).roundToInt().coerceIn(0, 64))
+        }
+    }
 
     // Only updates when the settled integer page changes — never per scroll frame
     val settledPage by remember { derivedStateOf { pagerState.currentPage } }
@@ -417,6 +480,27 @@ private fun RecentsOverviewScreen(
         selectedGrab = null
     }
 
+    SideEffect {
+        onRegisterBackHandler {
+            when {
+                activeMenuTaskId != null -> {
+                    activeMenuTaskId = null
+                    activeMenuType = null
+                    true
+                }
+                selectedGrab != null -> {
+                    selectedGrab = null
+                    true
+                }
+                isSelectMode -> {
+                    exitSelectMode()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
     fun captureCurrentScreenshot(entry: RecentTaskEntry) {
         val bmp = previewCache[entry.taskId to entry.packageName]?.bitmap
         if (bmp == null || bmp.isRecycled) {
@@ -439,18 +523,16 @@ private fun RecentsOverviewScreen(
         }
     }
 
+    val scrimColor by animateColorAsState(
+        targetValue = if (isSelectMode) Color(0xB8070709) else Color(0x660B0B0D),
+        animationSpec = tween(durationMillis = 180),
+        label = "recents_translucent_scrim"
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xD8262318),
-                        Color(0xE0171611),
-                        Color(0xEB0D0D0B)
-                    )
-                )
-            )
+            .background(scrimColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -564,12 +646,13 @@ private fun RecentsOverviewScreen(
 
                 HorizontalPager(
                     state = pagerState,
+                    reverseLayout = true,
                     userScrollEnabled = !isSelectMode,
                     beyondViewportPageCount = 3,
                     flingBehavior = flingBehavior,
                     pageSize = PageSize.Fixed(cardWidth),
                     contentPadding = PaddingValues(horizontal = horizontalPadding),
-                    pageSpacing = if (layoutStyle == RecentsLayoutStyle.IOS_STACK) (-24).dp else 18.dp,
+                    pageSpacing = pageSpacingDp,
                     key = { idx -> tasks.getOrNull(idx)?.taskId ?: idx },
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -577,11 +660,12 @@ private fun RecentsOverviewScreen(
                 ) { page ->
                     val entry = tasks.getOrNull(page) ?: return@HorizontalPager
                     val isCentered = page == settledPage
+                    val isHeroEntryCard = page == initialIdx
                     val isLocked = entry.packageName in lockedPackages
                     val cacheKey = entry.taskId to entry.packageName
 
                     // Decode preview & app icon off the main thread once and cache by (taskId, packageName)
-                    LaunchedEffect(entry.taskId, entry.packageName, snapshotSyncEpoch) {
+                    LaunchedEffect(entry.taskId, entry.packageName, page == 0, snapshotSyncEpoch) {
                         if (appIconCache[entry.packageName] == null || dominantColorCache[entry.packageName] == null) {
                             withContext(Dispatchers.IO) {
                                 runCatching {
@@ -596,36 +680,37 @@ private fun RecentsOverviewScreen(
                             }
                         }
 
-                        val liveMem = RecentsSessionCache.getLiveSnapshot(entry.packageName)
+                        val isFgZero = page == 0
+                        val liveMem = if (isFgZero) RecentsSessionCache.getLiveSnapshot(entry.packageName) else null
                         val existing = previewCache[cacheKey]
-                        if (existing == null || existing.bitmap.isRecycled || (liveMem != null && existing.bitmap !== liveMem)) {
-                            val decoded = withContext(Dispatchers.IO) {
-                                val bmp = PrivilegedRecentsManager.loadCardPreview(
-                                    context = context,
-                                    entry = entry,
-                                    targetWidthPx = targetPreviewWidthPx
-                                )
-                                if (bmp != null && !bmp.isRecycled) {
-                                    DecodedCardPreview(bmp, bmp.asImageBitmap())
-                                } else null
-                            }
-                            if (decoded != null) {
+                        if (existing == null ||
+                            existing.bitmap.isRecycled ||
+                            (liveMem != null && existing.bitmap !== liveMem.bitmap) ||
+                            snapshotSyncEpoch > 0
+                        ) {
+                            val decoded = PrivilegedRecentsManager.loadCardPreview(
+                                context = context,
+                                entry = entry,
+                                isForegroundIndexZero = isFgZero,
+                                targetWidthPx = targetPreviewWidthPx
+                            )
+                            if (decoded != null && !decoded.bitmap.isRecycled) {
                                 previewCache[cacheKey] = decoded
                             }
                         }
                     }
 
                     // Pure transform lambda read ONLY inside layout{} & graphicsLayer{} -> 0 recompositions/frame
-                    val transformProvider = remember(page, layoutStyle, pagerState) {
+                    val transformProvider = remember(page, layoutStyle, pagerState, cardWidthPx, pagePitchPx) {
                         {
                             val pageOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
                             if (layoutStyle == RecentsLayoutStyle.IOS_STACK) {
-                                computeIosDeckTransform(pageOffset)
+                                computeLeftCascadeDeckTransform(pageOffset, cardWidthPx, pagePitchPx)
                             } else {
                                 val clamped = pageOffset.coerceIn(-1f, 1f)
                                 val absOff = abs(clamped)
                                 DeckCardTransform(
-                                    translationXFraction = 0f,
+                                    translationXPx = 0f,
                                     scale = 1f - (absOff * 0.09f),
                                     alpha = 1f - (absOff * 0.32f),
                                     dimScrimAlpha = 0f,
@@ -648,9 +733,13 @@ private fun RecentsOverviewScreen(
                         dominantColor = dominantColor,
                         cardWidth = cardWidth,
                         cardHeight = cardHeight,
+                        screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() },
                         transformProvider = transformProvider,
+                        entryProgressProvider = { entryProgress.value },
+                        isHeroEntryCard = isHeroEntryCard,
                         isCentered = isCentered,
-                        isSelectMode = isSelectMode && isCentered,
+                        isSelectModeGlobal = isSelectMode,
+                        isSelectModeOnCard = isSelectMode && isCentered,
                         selectResult = if (isSelectMode && isCentered) selectResult else null,
                         showFlash = flashTaskId == entry.taskId,
                         isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
@@ -681,6 +770,7 @@ private fun RecentsOverviewScreen(
                         },
                         onOpenAppInfo = {
                             LauncherHaptics.playClick(context)
+                            onBackgroundTap()
                             PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
                         },
                         onToggleLockInRecents = {
@@ -714,12 +804,12 @@ private fun RecentsOverviewScreen(
                     )
                 }
 
-                // Bottom Action Dock: Screenshot & Select glass pills (no Clear All)
-                if (centeredTask != null) {
+                // Bottom Action Dock: Screenshot & Select glass pills (hidden when selection popover is visible)
+                if (centeredTask != null && selectedGrab == null) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 26.dp, start = 28.dp, end = 28.dp)
+                            .padding(bottom = 36.dp, start = 28.dp, end = 28.dp)
                             .widthIn(max = 320.dp)
                             .fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -795,7 +885,7 @@ private fun RecentsOverviewScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 18.dp, bottom = 88.dp)
+                .padding(start = 18.dp, bottom = 96.dp)
         ) {
             val info = savedScreenshot
             if (info != null) {
@@ -873,7 +963,7 @@ private fun RecentsOverviewScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 86.dp, start = 20.dp, end = 20.dp)
+                .padding(bottom = 36.dp, start = 20.dp, end = 20.dp)
         ) {
             val grab = selectedGrab
             if (grab != null) {
@@ -1058,14 +1148,18 @@ private fun PopoverChip(
 private fun RecentTaskCardItem(
     entry: RecentTaskEntry,
     isLocked: Boolean,
-    preview: DecodedCardPreview?,
+    preview: CachedTaskPreview?,
     appIconBmp: ImageBitmap?,
     dominantColor: Color,
     cardWidth: androidx.compose.ui.unit.Dp,
     cardHeight: androidx.compose.ui.unit.Dp,
+    screenHeightPx: Float,
     transformProvider: () -> DeckCardTransform,
+    entryProgressProvider: () -> Float,
+    isHeroEntryCard: Boolean,
     isCentered: Boolean,
-    isSelectMode: Boolean,
+    isSelectModeGlobal: Boolean,
+    isSelectModeOnCard: Boolean,
     selectResult: RecentsSelectResult?,
     showFlash: Boolean,
     isLockMenuOpen: Boolean,
@@ -1086,8 +1180,11 @@ private fun RecentTaskCardItem(
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
-    val dismissThresholdPx = with(density) { 125.dp.toPx() }
-    val offsetY = remember(entry.taskId) { Animatable(0f) }
+    val dismissThresholdPx = with(density) { 120.dp.toPx() }
+    val dismissVelocityPx = with(density) { 900.dp.toPx() }
+    val dragOffsetY = remember(entry.taskId) { Animatable(0f) }
+    val tapScale = remember(entry.taskId) { Animatable(1f) }
+    val velocityTracker = remember(entry.taskId) { VelocityTracker() }
     val scope = rememberCoroutineScope()
     var cardSizePx by remember { mutableStateOf(IntSize.Zero) }
     var manualDragStart by remember { mutableStateOf<Offset?>(null) }
@@ -1098,6 +1195,8 @@ private fun RecentTaskCardItem(
         animationSpec = tween(durationMillis = if (showFlash) 90 else 330),
         label = "card_flash"
     )
+
+    val entryCornerDp = if (isHeroEntryCard) (26f * entryProgressProvider()).dp else 26.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1110,43 +1209,56 @@ private fun RecentTaskCardItem(
                     placeable.place(0, 0, zIndex = transformProvider().zIndex)
                 }
             }
-            .offset { IntOffset(0, offsetY.value.roundToInt()) }
-            // Graphics-layer transforms read pagerState purely on the render/graphics phase
-            .graphicsLayer {
-                val t = transformProvider()
-                val dragFraction = ((-offsetY.value) / (dismissThresholdPx * 1.4f)).coerceIn(0f, 1f)
-                translationX = size.width * t.translationXFraction
-                scaleX = t.scale * (1f - dragFraction * 0.08f)
-                scaleY = t.scale * (1f - dragFraction * 0.08f)
-                alpha = (t.alpha * (1f - dragFraction * 0.65f)).coerceIn(0f, 1f)
-            }
+            // Select Mode Focus Blur on background cards (API 31+)
             .then(
-                if (!isSelectMode && isCentered) {
+                if (isSelectModeGlobal && !isCentered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Modifier.blur(20.dp)
+                } else {
+                    Modifier
+                }
+            )
+            // Pointer input placed BEFORE graphicsLayer so coordinate space never shifts during translationY
+            .then(
+                if (!isSelectModeGlobal && isCentered) {
                     Modifier.pointerInput(entry.taskId, isLocked) {
                         detectVerticalDragGestures(
+                            onDragStart = {
+                                velocityTracker.resetTracking()
+                            },
                             onDragEnd = {
+                                val velocityY = velocityTracker.calculateVelocity().y
                                 scope.launch {
-                                    if (!isLocked && offsetY.value <= -dismissThresholdPx) {
-                                        offsetY.animateTo(-dismissThresholdPx * 2.2f, spring(stiffness = Spring.StiffnessMedium))
+                                    if (!isLocked && (dragOffsetY.value <= -dismissThresholdPx || velocityY <= -dismissVelocityPx)) {
+                                        dragOffsetY.animateTo(
+                                            targetValue = -screenHeightPx,
+                                            animationSpec = tween(durationMillis = 185, easing = FastOutLinearInEasing)
+                                        )
                                         onDismiss()
                                     } else {
-                                        if (isLocked && offsetY.value < -36f) {
+                                        if (isLocked && dragOffsetY.value < -36f) {
                                             view.performHapticFeedback(HapticFeedbackConstants.REJECT)
                                         }
-                                        offsetY.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
+                                        dragOffsetY.animateTo(
+                                            0f,
+                                            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                                        )
                                     }
                                 }
                             },
                             onDragCancel = {
                                 scope.launch {
-                                    offsetY.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+                                    dragOffsetY.animateTo(
+                                        0f,
+                                        spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                                    )
                                 }
                             },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 val factor = if (isLocked) 0.25f else 1f
-                                val next = (offsetY.value + dragAmount * factor).coerceAtMost(24f)
-                                scope.launch { offsetY.snapTo(next) }
+                                val next = (dragOffsetY.value + dragAmount * factor).coerceAtMost(24f)
+                                scope.launch { dragOffsetY.snapTo(next) }
                             }
                         )
                     }
@@ -1154,6 +1266,22 @@ private fun RecentTaskCardItem(
                     Modifier
                 }
             )
+            // Pure GPU graphics-layer transforms (translationX, translationY, scale, alpha)
+            .graphicsLayer {
+                val t = transformProvider()
+                val p = entryProgressProvider().coerceIn(0f, 1f)
+                val heroScale = if (isHeroEntryCard) (1.28f - 0.28f * p) else 1f
+                val entryAlpha = if (isHeroEntryCard) 1f else p
+                val dragFraction = ((-dragOffsetY.value) / (dismissThresholdPx * 1.6f)).coerceIn(0f, 1f)
+                val finalScale = t.scale * heroScale * tapScale.value * (1f - dragFraction * 0.08f)
+                val baseAlpha = if (isSelectModeGlobal && !isCentered) 0.18f else t.alpha * entryAlpha
+
+                translationX = t.translationXPx
+                translationY = dragOffsetY.value
+                scaleX = finalScale
+                scaleY = finalScale
+                alpha = (baseAlpha * (1f - dragFraction * 0.65f)).coerceIn(0f, 1f)
+            }
     ) {
         // Card Header Row: Top-Left Icon + Name (App Info), Top-Right Lock + Three-Dots (⋮)
         Row(
@@ -1187,7 +1315,7 @@ private fun RecentTaskCardItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.graphicsLayer {
-                        alpha = transformProvider().headerControlsAlpha
+                        alpha = transformProvider().headerControlsAlpha * entryProgressProvider()
                     }
                 )
             }
@@ -1196,14 +1324,14 @@ private fun RecentTaskCardItem(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.graphicsLayer {
-                    alpha = transformProvider().headerControlsAlpha
+                    alpha = transformProvider().headerControlsAlpha * entryProgressProvider()
                 }
             ) {
                 // Lock Button + Anchored Dropdown
                 Box {
                     Surface(
                         onClick = onOpenLockMenu,
-                        enabled = isCentered,
+                        enabled = isCentered && !isSelectModeGlobal,
                         shape = CircleShape,
                         color = if (isLocked) Color(0x40FCD34D) else Color.White.copy(alpha = 0.08f),
                         border = BorderStroke(
@@ -1272,7 +1400,7 @@ private fun RecentTaskCardItem(
                 Box {
                     Surface(
                         onClick = onOpenMoreMenu,
-                        enabled = isCentered,
+                        enabled = isCentered && !isSelectModeGlobal,
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.08f),
                         border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.15f)),
@@ -1320,11 +1448,11 @@ private fun RecentTaskCardItem(
 
         // Snapshot preview card (or dominant-color fallback card)
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(entryCornerDp),
             color = dominantColor,
             border = BorderStroke(
-                if (isSelectMode) 2.dp else 1.dp,
-                if (isSelectMode) Color(0xFFA8C7FA) else Color.White.copy(alpha = 0.15f)
+                if (isSelectModeOnCard) 2.dp else 1.dp,
+                if (isSelectModeOnCard) Color(0xFFA8C7FA) else Color.White.copy(alpha = 0.15f)
             ),
             shadowElevation = 14.dp,
             modifier = Modifier
@@ -1332,9 +1460,14 @@ private fun RecentTaskCardItem(
                 .height(cardHeight)
                 .onSizeChanged { cardSizePx = it }
                 .then(
-                    if (!isSelectMode) {
+                    if (!isSelectModeGlobal) {
                         Modifier.combinedClickable(
-                            onClick = onSelect,
+                            onClick = {
+                                scope.launch {
+                                    tapScale.animateTo(1.12f, tween(durationMillis = 110))
+                                    onSelect()
+                                }
+                            },
                             onLongClick = onLongPressCard
                         )
                     } else {
@@ -1391,7 +1524,7 @@ private fun RecentTaskCardItem(
                 }
 
                 // Select Mode Interactive Overlay (ML Kit regions + Drag-to-Crop fallback)
-                if (isSelectMode && bmp != null && !bmp.isRecycled && cardSizePx.width > 0 && cardSizePx.height > 0) {
+                if (isSelectModeOnCard && bmp != null && !bmp.isRecycled && cardSizePx.width > 0 && cardSizePx.height > 0) {
                     val srcW = (selectResult?.sourceWidth ?: bmp.width).toFloat().coerceAtLeast(1f)
                     val srcH = (selectResult?.sourceHeight ?: bmp.height).toFloat().coerceAtLeast(1f)
                     val dstW = cardSizePx.width.toFloat()

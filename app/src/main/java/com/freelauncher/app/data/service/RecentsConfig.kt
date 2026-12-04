@@ -12,8 +12,8 @@ enum class RecentsLayoutStyle(
     val title: String,
     val subtitle: String
 ) {
-    IOS_STACK("ios_stack", "Stacked Deck", "Centered active app with fanned iOS-style depth stack"),
-    CAROUSEL("carousel", "Classic Carousel", "Horizontal snapping cards with centered focus");
+    IOS_STACK("ios_stack", "Stacked Deck", "Centered active app with fanned iOS-style left cascade"),
+    CAROUSEL("carousel", "Classic Carousel", "Horizontal snapping cards scrolling left through history");
 
     companion object {
         // Safely migrates removed styles (grid / vertical_stack) to IOS_STACK
@@ -30,8 +30,8 @@ enum class RecentsScrollSpeed(
     val snapStiffness: Float,
     val snapDamping: Float
 ) {
-    NORMAL("normal", "Normal", "Controlled one-card-per-flick snapping", 1, 420f, 0.86f),
-    FAST("fast", "Fast", "Snappy multi-card flicking across recent apps", 4, 760f, 0.90f);
+    NORMAL("normal", "Normal", "Controlled one-card-per-flick snapping", 1, 460f, 0.88f),
+    FAST("fast", "Fast", "Snappy multi-card flicking across recent apps", 4, 820f, 0.90f);
 
     companion object {
         fun fromId(id: String?): RecentsScrollSpeed =
@@ -121,29 +121,38 @@ object GestureBarConfigPrefs {
 }
 
 object DisplayAspectMetrics {
-    fun getDisplayAspectRatio(context: Context): Float {
+    fun getDisplayBoundsPx(context: Context): Pair<Int, Int> {
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val b = wm.maximumWindowMetrics.bounds
-            b.width().coerceAtLeast(1).toFloat() / b.height().coerceAtLeast(1).toFloat()
+            b.width().coerceAtLeast(1) to b.height().coerceAtLeast(1)
         } else {
             @Suppress("DEPRECATION")
             val dm = DisplayMetrics().also { wm.defaultDisplay.getRealMetrics(it) }
-            dm.widthPixels.coerceAtLeast(1).toFloat() / dm.heightPixels.coerceAtLeast(1).toFloat()
+            dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
         }
     }
 
+    fun getDisplayAspectRatio(context: Context): Float {
+        val (w, h) = getDisplayBoundsPx(context)
+        return w.toFloat() / h.toFloat()
+    }
+
+    /**
+     * Exact wm-size ratio, scaled larger (~69% screen height, capped at 78% width).
+     */
     fun computeCardSize(
         context: Context,
         maxWidth: Dp,
         maxHeight: Dp,
-        heightFraction: Float = 0.62f
+        heightFraction: Float = 0.69f
     ): Pair<Dp, Dp> {
         val ratio = getDisplayAspectRatio(context)
         var cardHeight = maxHeight * heightFraction
         var cardWidth = cardHeight * ratio
-        if (cardWidth > maxWidth) {
-            cardWidth = maxWidth
+        val cappedMaxWidth = maxWidth * 0.78f
+        if (cardWidth > cappedMaxWidth) {
+            cardWidth = cappedMaxWidth
             cardHeight = cardWidth / ratio
         }
         return cardWidth to cardHeight
@@ -151,7 +160,7 @@ object DisplayAspectMetrics {
 }
 
 data class DeckCardTransform(
-    val translationXFraction: Float,
+    val translationXPx: Float,
     val scale: Float,
     val alpha: Float,
     val dimScrimAlpha: Float,
@@ -160,35 +169,52 @@ data class DeckCardTransform(
 )
 
 /**
- * Pure math meant to be called inside Modifier.graphicsLayer {} (zero recompositions during scroll).
+ * Designed for HorizontalPager(reverseLayout = true):
+ *   page 0 = most recent app (centered on top)
+ *   page 1, 2, 3... = older apps laid out to the LEFT by reverseLayout = true
+ *
  * pageOffset = (pageIndex - currentPage) - currentPageOffsetFraction:
- *   0f   -> centered active card
- *  < 0f  -> older cards fanned behind to the left
- *  > 0f  -> newer card sweeping in from the right
+ *   0f   -> centered active card (highest zIndex)
+ *   > 0f -> older apps cascading neatly to the LEFT behind the centered card
+ *   < 0f -> newer app sweeping in cleanly from the RIGHT
  */
-fun computeIosDeckTransform(pageOffset: Float): DeckCardTransform {
+fun computeLeftCascadeDeckTransform(
+    pageOffset: Float,
+    cardWidthPx: Float,
+    pagePitchPx: Float
+): DeckCardTransform {
     val absOff = abs(pageOffset)
-    val controlsAlpha = (1f - absOff * 2.4f).coerceIn(0f, 1f)
+    val controlsAlpha = (1f - absOff * 2.6f).coerceIn(0f, 1f)
+    // Where HorizontalPager(reverseLayout = true) naturally positions this page relative to center
+    val naturalX = -pageOffset * pagePitchPx
 
-    return if (pageOffset < 0f) {
-        val depth = absOff.coerceAtMost(3.2f)
+    return if (pageOffset >= 0f) {
+        // Older apps cascade to the LEFT behind the active centered card
+        val d = pageOffset.coerceAtMost(3.6f)
+        val desiredX = -cardWidthPx * (0.25f * d - 0.022f * d * d)
+        val fadeOut = if (pageOffset > 2.8f) {
+            (1f - (pageOffset - 2.8f) / 0.8f).coerceIn(0f, 1f)
+        } else 1f
+
         DeckCardTransform(
-            translationXFraction = -pageOffset * 0.64f, // pulls left cards neatly behind centered card
-            scale = (1f - depth * 0.085f).coerceAtLeast(0.72f),
-            alpha = (1f - depth * 0.14f).coerceAtLeast(0.45f),
-            dimScrimAlpha = (depth * 0.16f).coerceAtMost(0.42f),
+            translationXPx = desiredX - naturalX,
+            scale = (1f - d * 0.082f).coerceAtLeast(0.70f),
+            alpha = ((1f - d * 0.12f).coerceAtLeast(0.45f)) * fadeOut,
+            dimScrimAlpha = (d * 0.15f).coerceAtMost(0.42f),
             headerControlsAlpha = controlsAlpha,
-            zIndex = 10f - depth
+            zIndex = 20f - d
         )
     } else {
-        val rightDepth = pageOffset.coerceAtMost(1.5f)
+        // Newer app (when scrolled left into history) sweeping cleanly on the RIGHT
+        val r = (-pageOffset).coerceAtMost(1.5f)
+        val desiredX = r * cardWidthPx * 0.96f
         DeckCardTransform(
-            translationXFraction = -pageOffset * 0.08f,
-            scale = 1f + rightDepth * 0.025f,
-            alpha = (1f - rightDepth * 0.12f).coerceAtLeast(0.80f),
+            translationXPx = desiredX - naturalX,
+            scale = 1f + r * 0.03f,
+            alpha = (1f - r * 0.14f).coerceAtLeast(0.80f),
             dimScrimAlpha = 0f,
             headerControlsAlpha = controlsAlpha,
-            zIndex = 10f + rightDepth
+            zIndex = 20f + r
         )
     }
 }
