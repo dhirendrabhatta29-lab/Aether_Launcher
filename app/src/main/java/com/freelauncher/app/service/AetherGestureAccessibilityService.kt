@@ -2,7 +2,6 @@ package com.freelauncher.app.service
 
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityManager
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -11,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
@@ -21,12 +21,14 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
-import com.freelauncher.app.RecentsActivity
 import com.freelauncher.app.data.service.GestureBarConfig
 import com.freelauncher.app.data.service.GestureBarConfigPrefs
 import com.freelauncher.app.data.service.PillColorMode
 import com.freelauncher.app.data.service.PrivilegedRecentsManager
 import com.freelauncher.app.data.service.RecentsSessionCache
+import com.freelauncher.app.data.service.RecentsOverlayHost
+import com.freelauncher.app.data.service.cropSystemBarsFromCapture
+import com.freelauncher.app.RecentsOverlayScreen
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -59,6 +61,9 @@ class AetherGestureAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var currentForegroundPkg: String? = null
+    private var lastPkgChangeElapsedMs: Long = 0L
+    private var recentsOverlayHost: RecentsOverlayHost? = null
+    private var recentsBackHandler: () -> Boolean = { false }
     private var downX = 0f
     private var downY = 0f
     private var holdAnchorX = 0f
@@ -92,6 +97,7 @@ class AetherGestureAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         serviceRef = WeakReference(this)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        recentsOverlayHost = RecentsOverlayHost(this, windowManager)
         currentConfig = GestureBarConfigPrefs.load(this)
         attachOrRebuildOverlay(currentConfig, showPreview = false)
     }
@@ -105,7 +111,10 @@ class AetherGestureAccessibilityService : AccessibilityService() {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString() ?: return
             if (pkg != packageName && pkg != "com.android.systemui") {
-                currentForegroundPkg = pkg
+                if (pkg != currentForegroundPkg) {
+                    currentForegroundPkg = pkg
+                    lastPkgChangeElapsedMs = SystemClock.elapsedRealtime()
+                }
             }
         }
     }
@@ -114,6 +123,8 @@ class AetherGestureAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        recentsOverlayHost?.dismiss()
+        recentsOverlayHost = null
         detachOverlay()
         serviceRef?.clear()
         serviceRef = null
@@ -311,7 +322,7 @@ class AetherGestureAccessibilityService : AccessibilityService() {
                 when {
                     dy < -swipeUpThreshold -> {
                         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                        captureLiveFrameBeforeHome()
+                        performGlobalAction(GLOBAL_ACTION_HOME)
                     }
                     abs(dx) > quickSwitchThreshold && abs(dy) < swipeUpThreshold -> {
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -328,74 +339,53 @@ class AetherGestureAccessibilityService : AccessibilityService() {
         return false
     }
 
-    /**
-     * Captures a quick live screenshot right as the user swipes Home so the app
-     * always has an up-to-date preview later, bounded by a 90ms guard so Home stays instant.
-     */
-    private fun captureLiveFrameBeforeHome() {
-        val pkg = currentForegroundPkg
-        if (pkg == null || pkg == packageName || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            performGlobalAction(GLOBAL_ACTION_HOME)
-            return
-        }
-        var navigated = false
-        val fallback = Runnable {
-            if (!navigated) {
-                navigated = true
-                performGlobalAction(GLOBAL_ACTION_HOME)
-            }
-        }
-        mainHandler.postDelayed(fallback, 90L)
-        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
-            override fun onSuccess(screenshot: ScreenshotResult) {
-                val hw = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
-                val sw = hw?.copy(Bitmap.Config.ARGB_8888, false)
-                hw?.recycle()
-                screenshot.hardwareBuffer.close()
-                if (sw != null) RecentsSessionCache.putLiveSnapshot(applicationContext, pkg, sw)
-                mainHandler.removeCallbacks(fallback)
-                if (!navigated) {
-                    navigated = true
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                }
-            }
-
-            override fun onFailure(errorCode: Int) {
-                mainHandler.removeCallbacks(fallback)
-                if (!navigated) {
-                    navigated = true
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                }
-            }
-        })
-    }
-
     private fun captureCurrentAppAndOpenRecents() {
         val pkg = currentForegroundPkg
-        if (pkg != null && pkg != packageName && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val canCapture = pkg != null && pkg != packageName &&
+            SystemClock.elapsedRealtime() - lastPkgChangeElapsedMs > 150L &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        if (canCapture) {
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
-                    val hw = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
-                    val sw = hw?.copy(Bitmap.Config.ARGB_8888, false)
-                    hw?.recycle()
-                    screenshot.hardwareBuffer.close()
-                    if (sw != null) RecentsSessionCache.putLiveSnapshot(applicationContext, pkg, sw)
-                    launchRecents()
+                    val sw = try {
+                        val hw = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
+                        hw?.copy(Bitmap.Config.ARGB_8888, false)?.also { hw.recycle() }
+                    } finally {
+                        screenshot.hardwareBuffer.close()
+                    }
+                    if (sw != null) {
+                        val cropped = cropSystemBarsFromCapture(applicationContext, sw)
+                        if (cropped !== sw) sw.recycle()
+                        RecentsSessionCache.putLiveSnapshot(applicationContext, pkg!!, cropped)
+                    }
+                    showRecentsOverlay()
                 }
 
-                override fun onFailure(errorCode: Int) = launchRecents()
+                override fun onFailure(errorCode: Int) = showRecentsOverlay()
             })
         } else {
-            launchRecents()
+            showRecentsOverlay()
         }
     }
 
-    private fun launchRecents() {
-        val intent = Intent(RecentsActivity.ACTION_OPEN_RECENTS).apply {
-            setPackage(packageName)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+    private fun showRecentsOverlay() {
+        mainHandler.post {
+            if (recentsOverlayHost?.isShowing == true) return@post
+            recentsBackHandler = { false }
+            recentsOverlayHost?.show(
+                onBackPressed = { recentsBackHandler() }
+            ) { updateBlurRadius, dismiss ->
+                RecentsOverlayScreen(
+                    overlayContext = this,
+                    onUpdateBlurRadius = updateBlurRadius,
+                    onRegisterBackHandler = { recentsBackHandler = it },
+                    dismiss = {
+                        recentsOverlayHost?.dismiss()
+                        dismiss()
+                    }
+                )
+            }
         }
-        runCatching { startActivity(intent) }
     }
 
     private fun executeSecureUnpin() {
