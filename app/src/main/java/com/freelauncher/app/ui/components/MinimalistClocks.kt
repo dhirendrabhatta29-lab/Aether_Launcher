@@ -328,7 +328,9 @@ private fun BubblyPillDigit(
                 letterSpacing = (-1).sp
             ),
             color = textColor,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -344,7 +346,9 @@ fun HandwrittenClock(time: Date) {
             fontWeight = FontWeight.Normal
         ),
         color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.Center
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false
     )
 }
 
@@ -759,7 +763,9 @@ fun BoldBlockClock(time: Date) {
             letterSpacing = (-4).sp
         ),
         color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.Center
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false
     )
 }
 
@@ -776,7 +782,9 @@ fun MinimalSecondsClock(time: Date) {
                 fontSize = 64.sp,
                 fontWeight = FontWeight.Light
             ),
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            softWrap = false
         )
         Text(
             text = s,
@@ -785,6 +793,8 @@ fun MinimalSecondsClock(time: Date) {
                 fontWeight = FontWeight.ExtraLight
             ),
             color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(bottom = 12.dp, start = 4.dp)
         )
     }
@@ -801,7 +811,9 @@ fun LargeDigitalClock(time: Date) {
             letterSpacing = (-1).sp
         ),
         color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.Center
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false
     )
 }
 
@@ -816,7 +828,9 @@ fun ThinDigitalClock(time: Date) {
             letterSpacing = 2.sp
         ),
         color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.Center
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false
     )
 }
 
@@ -832,7 +846,9 @@ fun MonospacedClock(time: Date) {
             letterSpacing = 3.sp
         ),
         color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.Center
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false
     )
 }
 
@@ -1261,7 +1277,9 @@ fun LiquidGlassCapsuleClock(time: Date) {
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 1.sp
                 ),
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                softWrap = false
             )
             Text(
                 text = a.uppercase(Locale.ROOT),
@@ -1270,6 +1288,8 @@ fun LiquidGlassCapsuleClock(time: Date) {
                     letterSpacing = 1.2.sp
                 ),
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(bottom = 10.dp)
             )
         }

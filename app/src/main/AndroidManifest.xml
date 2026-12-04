@@ -26,7 +26,6 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:name=".LauncherApplication"
@@ -71,11 +70,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-
-        <!-- Optional Bottom-Edge Gesture Bar Overlay -->
-        <service
-            android:name=".service.GestureBarService"
-            android:exported="false" />
 
         <!-- Accessibility Gesture Bar & Live Snapshot Service -->
         <service

@@ -630,15 +630,27 @@ fun HomeScreen(
                                         includePeriodLabel = state.clockIncludePeriodLabel
                                     )
                                 }
-                                Text(
+                                val clockFontWeight = when (state.clockStyle) {
+                                    ClockStyle.XOS_BUBBLE, ClockStyle.BUBBLY_3D, ClockStyle.BOLD_BLOCK, ClockStyle.ONEUI_STACK -> FontWeight.ExtraBold
+                                    ClockStyle.THIN_DIGITAL, ClockStyle.EDITORIAL_SPLIT -> FontWeight.ExtraLight
+                                    else -> FontWeight.Light
+                                }
+                                val clockFontFamily = when (state.clockStyle) {
+                                    ClockStyle.ELEGANT_SERIF -> androidx.compose.ui.text.font.FontFamily.Serif
+                                    ClockStyle.MONOSPACED -> androidx.compose.ui.text.font.FontFamily.Monospace
+                                    ClockStyle.HANDWRITTEN -> androidx.compose.ui.text.font.FontFamily.Cursive
+                                    else -> androidx.compose.ui.text.font.FontFamily.Default
+                                }
+                                com.freelauncher.app.ui.components.AutoFitSingleLineClockText(
                                     text = formattedDevanagari,
+                                    baseFontSize = 64.sp,
+                                    isDevanagari = true,
                                     style = MaterialTheme.typography.displayLarge.copy(
-                                        fontSize = 64.sp,
-                                        fontWeight = FontWeight.Light,
+                                        fontWeight = clockFontWeight,
+                                        fontFamily = clockFontFamily,
                                         letterSpacing = (-1).sp
                                     ),
                                     color = MaterialTheme.colorScheme.onBackground,
-                                    textAlign = TextAlign.Center,
                                     modifier = Modifier.testTag("devanagari_clock")
                                 )
                             } else {

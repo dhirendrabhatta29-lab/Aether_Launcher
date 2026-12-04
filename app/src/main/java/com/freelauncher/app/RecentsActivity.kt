@@ -6,10 +6,13 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.PixelFormat
 import android.graphics.Rect as AndroidRect
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -33,7 +36,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -43,12 +45,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,12 +62,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -83,13 +84,15 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
+import com.freelauncher.app.data.service.DeckCardTransform
 import com.freelauncher.app.data.service.DisplayAspectMetrics
-import com.freelauncher.app.data.service.LiveSnapshotCache
 import com.freelauncher.app.data.service.PrivilegedRecentsManager
 import com.freelauncher.app.data.service.RecentTaskEntry
 import com.freelauncher.app.data.service.RecentsLayoutStyle
+import com.freelauncher.app.data.service.RecentsScrollSpeed
 import com.freelauncher.app.data.service.RecentsSelectAnalyzer
 import com.freelauncher.app.data.service.RecentsSelectResult
+import com.freelauncher.app.data.service.RecentsSessionCache
 import com.freelauncher.app.data.service.computeIosDeckTransform
 import com.freelauncher.app.ui.theme.FreeLauncherTheme
 import com.freelauncher.app.ui.theme.LauncherFont
@@ -109,8 +112,9 @@ import kotlin.math.roundToInt
 
 /**
  * Standalone root-powered Recents overview Activity (`com.aether.launcher.ACTION_OPEN_RECENTS`).
- * Matches the Aether Recents design with live snapshots, Screenshot, Select (ML Kit text/image),
- * Dual Pinning, Split Screen / Pop-up View menu, and App Info shortcuts.
+ * Supports Stacked Deck (iOS-style) and Classic Carousel with 120fps graphicsLayer transforms,
+ * zero-spinner session cache, Screenshot, Select (ML Kit text/image), Dual Pinning,
+ * Split Screen / Pop-up View, and App Info shortcuts.
  */
 class RecentsActivity : ComponentActivity() {
 
@@ -120,8 +124,10 @@ class RecentsActivity : ComponentActivity() {
     }
 
     private var loadedTasksState = mutableStateOf<List<RecentTaskEntry>>(emptyList())
-    private var isLoadingState = mutableStateOf(true)
+    private var lockedPackagesState = mutableStateOf<Set<String>>(emptySet())
+    private var isLoadingState = mutableStateOf(false)
     private var rootAvailableState = mutableStateOf(true)
+    private var snapshotSyncEpoch = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,13 +137,23 @@ class RecentsActivity : ComponentActivity() {
         window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
         LiveBlurEngine.applyWindowLiveBlur(window, 110)
 
+        // Immediately seed from RecentsSessionCache for 0ms open with zero blocking spinner
+        val cachedTasks = RecentsSessionCache.lastTasks
+        loadedTasksState.value = cachedTasks
+        lockedPackagesState.value = PrivilegedRecentsManager.getLockedPackages(this)
+        isLoadingState.value = cachedTasks.isEmpty()
+
         val focusPrevious = intent?.getBooleanExtra(EXTRA_FROM_INSIDE_APP, false) == true
         pruneOldGrabCache()
         loadRecents()
 
-        val layoutStyleId = getSharedPreferences("aether_boot_snapshot", Context.MODE_PRIVATE)
-            .getString("recents_layout_style", RecentsLayoutStyle.IOS_STACK.id)
-        val layoutStyle = RecentsLayoutStyle.fromId(layoutStyleId)
+        val prefs = getSharedPreferences("aether_boot_snapshot", Context.MODE_PRIVATE)
+        val layoutStyle = RecentsLayoutStyle.fromId(
+            prefs.getString("recents_layout_style", RecentsLayoutStyle.IOS_STACK.id)
+        )
+        val scrollSpeed = RecentsScrollSpeed.fromId(
+            prefs.getString("recents_scroll_speed", RecentsScrollSpeed.NORMAL.id)
+        )
 
         setContent {
             FreeLauncherTheme(
@@ -146,39 +162,33 @@ class RecentsActivity : ComponentActivity() {
             ) {
                 RecentsOverviewScreen(
                     tasks = loadedTasksState.value,
+                    lockedPackages = lockedPackagesState.value,
                     isLoading = isLoadingState.value,
                     rootAvailable = rootAvailableState.value,
                     layoutStyle = layoutStyle,
+                    scrollSpeed = scrollSpeed,
+                    snapshotSyncEpoch = snapshotSyncEpoch.intValue,
                     focusPrevious = focusPrevious,
                     onBackgroundTap = { returnToHome() },
                     onSelectTask = { task ->
                         LauncherHaptics.playClick(this@RecentsActivity)
-                        lifecycleScope.launch {
-                            PrivilegedRecentsManager.switchToTask(this@RecentsActivity, task)
-                            finish()
-                        }
+                        PrivilegedRecentsManager.switchToTask(this@RecentsActivity, task)
+                        finish()
                     },
                     onToggleLockInRecents = { task ->
                         LauncherHaptics.playTick(this@RecentsActivity)
-                        val updatedSet = PrivilegedRecentsManager.setPackageLocked(
+                        val currentlyLocked = task.packageName in lockedPackagesState.value
+                        lockedPackagesState.value = PrivilegedRecentsManager.setPackageLocked(
                             this@RecentsActivity,
                             task.packageName,
-                            !task.isLocked
+                            !currentlyLocked
                         )
-                        loadedTasksState.value = loadedTasksState.value.map {
-                            it.copy(isLocked = it.packageName in updatedSet)
-                        }
                     },
                     onPinToScreen = { task ->
                         LauncherHaptics.playClick(this@RecentsActivity)
                         finish()
-                        lifecycleScope.launch {
-                            val ok = PrivilegedRecentsManager.pinAppToScreen(
-                                this@RecentsActivity,
-                                task.taskId,
-                                task.packageName,
-                                task.componentName
-                            )
+                        PrivilegedRecentsManager.ioScope.launch {
+                            val ok = PrivilegedRecentsManager.pinAppToScreen(applicationContext, task)
                             withContext(Dispatchers.Main) {
                                 val msg = if (ok) {
                                     "App pinned. Swipe up & hold (or hold Vol+ & Vol-) to unpin."
@@ -192,13 +202,8 @@ class RecentsActivity : ComponentActivity() {
                     onOpenInSplitScreen = { task ->
                         LauncherHaptics.playClick(this@RecentsActivity)
                         finish()
-                        lifecycleScope.launch {
-                            val ok = PrivilegedRecentsManager.openInSplitScreen(
-                                applicationContext,
-                                task.taskId,
-                                task.packageName,
-                                task.componentName
-                            )
+                        PrivilegedRecentsManager.ioScope.launch {
+                            val ok = PrivilegedRecentsManager.openInSplitScreen(applicationContext, task)
                             if (!ok) {
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(applicationContext, "Couldn't open in split screen", Toast.LENGTH_SHORT).show()
@@ -209,12 +214,8 @@ class RecentsActivity : ComponentActivity() {
                     onOpenInPopupView = { task ->
                         LauncherHaptics.playClick(this@RecentsActivity)
                         finish()
-                        lifecycleScope.launch {
-                            val ok = PrivilegedRecentsManager.openInPopupView(
-                                applicationContext,
-                                task.packageName,
-                                task.componentName
-                            )
+                        PrivilegedRecentsManager.ioScope.launch {
+                            val ok = PrivilegedRecentsManager.openInPopupView(applicationContext, task)
                             if (!ok) {
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(applicationContext, "App doesn't support pop-up view", Toast.LENGTH_SHORT).show()
@@ -224,14 +225,10 @@ class RecentsActivity : ComponentActivity() {
                     },
                     onDismissTask = { task ->
                         LauncherHaptics.playClick(this@RecentsActivity)
-                        val current = loadedTasksState.value
-                        loadedTasksState.value = current.filterNot { it.taskId == task.taskId }
+                        val updated = loadedTasksState.value.filterNot { it.taskId == task.taskId }
+                        loadedTasksState.value = updated
                         lifecycleScope.launch {
-                            PrivilegedRecentsManager.dismissTask(task.taskId, task.packageName)
-                            try {
-                                val cachedBmp = LiveSnapshotCache.lastForegroundBitmap
-                                task.snapshot?.let { if (it !== cachedBmp && !it.isRecycled) it.recycle() }
-                            } catch (_: Throwable) {}
+                            PrivilegedRecentsManager.dismissTask(task)
                             if (loadedTasksState.value.isEmpty()) {
                                 returnToHome()
                             }
@@ -245,51 +242,34 @@ class RecentsActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        lockedPackagesState.value = PrivilegedRecentsManager.getLockedPackages(this)
         loadRecents()
     }
 
-    override fun onStop() {
-        super.onStop()
-        val old = loadedTasksState.value
-        loadedTasksState.value = emptyList()
-        PrivilegedRecentsManager.releaseBitmaps(old)
-        LiveSnapshotCache.clear()
-    }
-
-    override fun onDestroy() {
-        val old = loadedTasksState.value
-        loadedTasksState.value = emptyList()
-        PrivilegedRecentsManager.releaseBitmaps(old)
-        LiveSnapshotCache.clear()
-        super.onDestroy()
-    }
-
     private fun loadRecents() {
-        isLoadingState.value = true
+        val wasEmpty = loadedTasksState.value.isEmpty()
+        if (wasEmpty) {
+            isLoadingState.value = true
+        }
         lifecycleScope.launch {
-            val dm = resources.displayMetrics
-            val targetW = (dm.widthPixels * 0.68f).toInt().coerceIn(480, 760)
-            val hasRoot = PrivilegedRecentsManager.testRootAccess()
-            rootAvailableState.value = hasRoot
-            if (hasRoot) {
-                val list = PrivilegedRecentsManager.fetchRecentTasks(
-                    context = this@RecentsActivity,
-                    maxTasks = 18,
-                    targetWidthPx = targetW
-                )
-                val old = loadedTasksState.value
-                loadedTasksState.value = list
-                PrivilegedRecentsManager.releaseBitmaps(old)
+            val fresh = PrivilegedRecentsManager.fetchRecentTasksAndSyncSnapshots(this@RecentsActivity)
+            if (fresh.isEmpty()) {
+                val (hasRoot, _) = PrivilegedRecentsManager.testRootAndSnapshots()
+                rootAvailableState.value = hasRoot
             } else {
-                loadedTasksState.value = emptyList()
+                rootAvailableState.value = true
             }
+            if (fresh != loadedTasksState.value) {
+                loadedTasksState.value = fresh
+            }
+            snapshotSyncEpoch.intValue += 1
             isLoadingState.value = false
         }
     }
 
     private fun pruneOldGrabCache() {
         lifecycleScope.launch(Dispatchers.IO) {
-            try {
+            runCatching {
                 val dir = File(cacheDir, "recents_grabs")
                 if (dir.exists()) {
                     val cutoff = System.currentTimeMillis() - 10 * 60_000L
@@ -297,21 +277,26 @@ class RecentsActivity : ComponentActivity() {
                         if (f.lastModified() < cutoff) f.delete()
                     }
                 }
-            } catch (_: Throwable) {}
+            }
         }
     }
 
     private fun returnToHome() {
-        try {
+        runCatching {
             startActivity(
                 Intent(this, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 }
             )
-        } catch (_: Throwable) {}
+        }
         finish()
     }
 }
+
+private data class DecodedCardPreview(
+    val bitmap: Bitmap,
+    val imageBitmap: ImageBitmap
+)
 
 private data class SavedScreenshotInfo(
     val uri: Uri,
@@ -327,9 +312,12 @@ private sealed class SelectedGrabItem {
 @Composable
 private fun RecentsOverviewScreen(
     tasks: List<RecentTaskEntry>,
+    lockedPackages: Set<String>,
     isLoading: Boolean,
     rootAvailable: Boolean,
     layoutStyle: RecentsLayoutStyle,
+    scrollSpeed: RecentsScrollSpeed,
+    snapshotSyncEpoch: Int,
     focusPrevious: Boolean,
     onBackgroundTap: () -> Unit,
     onSelectTask: (RecentTaskEntry) -> Unit,
@@ -351,9 +339,29 @@ private fun RecentsOverviewScreen(
             heightFraction = 0.56f
         )
     }
+
+    val targetPreviewWidthPx = remember(configuration.screenWidthDp) {
+        (context.resources.displayMetrics.widthPixels * 0.68f).toInt().coerceIn(480, 760)
+    }
+
+    // Cache decoded ImageBitmaps by (taskId, packageName) so Compose never re-allocates during scroll
+    val previewCache = remember { mutableStateMapOf<Pair<Int, String>, DecodedCardPreview>() }
+    val appIconCache = remember { mutableStateMapOf<String, ImageBitmap>() }
+    val dominantColorCache = remember { mutableStateMapOf<String, Color>() }
+
     val initialIdx = if (focusPrevious && tasks.size > 1) 1 else 0
-    val pagerState = rememberPagerState(initialPage = initialIdx, pageCount = { tasks.size.coerceAtLeast(1) })
-    val verticalPagerState = rememberPagerState(initialPage = initialIdx, pageCount = { tasks.size.coerceAtLeast(1) })
+    val pagerState = rememberPagerState(
+        initialPage = initialIdx,
+        pageCount = { tasks.size.coerceAtLeast(1) }
+    )
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        pagerSnapDistance = PagerSnapDistance.atMost(scrollSpeed.maxFlingPages),
+        snapAnimationSpec = spring(
+            dampingRatio = scrollSpeed.snapDamping,
+            stiffness = scrollSpeed.snapStiffness
+        )
+    )
 
     var activeMenuTaskId by remember { mutableStateOf<Int?>(null) }
     var activeMenuType by remember { mutableStateOf<String?>(null) }
@@ -366,9 +374,10 @@ private fun RecentsOverviewScreen(
     var flashTaskId by remember { mutableStateOf<Int?>(null) }
     var savedScreenshot by remember { mutableStateOf<SavedScreenshotInfo?>(null) }
 
-    val activePage = if (layoutStyle == RecentsLayoutStyle.VERTICAL_STACK) verticalPagerState.currentPage else pagerState.currentPage
+    // Only updates when the settled integer page changes — never per scroll frame
+    val settledPage by remember { derivedStateOf { pagerState.currentPage } }
 
-    LaunchedEffect(activePage, tasks.size) {
+    LaunchedEffect(settledPage, tasks.size) {
         activeMenuTaskId = null
         activeMenuType = null
         selectAnalysisJob?.cancel()
@@ -385,7 +394,7 @@ private fun RecentsOverviewScreen(
     }
 
     fun enterSelectMode(entry: RecentTaskEntry) {
-        val bmp = entry.snapshot
+        val bmp = previewCache[entry.taskId to entry.packageName]?.bitmap
         if (bmp == null || bmp.isRecycled) {
             Toast.makeText(context, "No preview available to select from", Toast.LENGTH_SHORT).show()
             return
@@ -409,7 +418,7 @@ private fun RecentsOverviewScreen(
     }
 
     fun captureCurrentScreenshot(entry: RecentTaskEntry) {
-        val bmp = entry.snapshot
+        val bmp = previewCache[entry.taskId to entry.packageName]?.bitmap
         if (bmp == null || bmp.isRecycled) {
             Toast.makeText(context, "No preview available to capture", Toast.LENGTH_SHORT).show()
             return
@@ -421,9 +430,9 @@ private fun RecentsOverviewScreen(
             flashTaskId = null
         }
         scope.launch {
-            val uri = saveBitmapToScreenshots(context, bmp, entry.label)
+            val uri = saveBitmapToScreenshots(context, bmp, entry.appLabel)
             if (uri != null) {
-                savedScreenshot = SavedScreenshotInfo(uri, bmp, entry.label)
+                savedScreenshot = SavedScreenshotInfo(uri, bmp, entry.appLabel)
             } else {
                 Toast.makeText(context, "Failed to save screenshot", Toast.LENGTH_SHORT).show()
             }
@@ -551,232 +560,161 @@ private fun RecentsOverviewScreen(
             }
             else -> {
                 val horizontalPadding = ((configuration.screenWidthDp.dp - cardWidth) / 2f).coerceAtLeast(16.dp)
-                val centeredTask = tasks.getOrNull(activePage)
+                val centeredTask = tasks.getOrNull(settledPage)
 
-                when (layoutStyle) {
-                    RecentsLayoutStyle.GRID -> {
-                        val (gridCardW, gridCardH) = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
-                            DisplayAspectMetrics.computeCardSize(
-                                context = context,
-                                maxWidth = ((configuration.screenWidthDp - 48) / 2f).dp,
-                                maxHeight = configuration.screenHeightDp.dp,
-                                heightFraction = 0.34f
-                            )
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !isSelectMode,
+                    beyondViewportPageCount = 3,
+                    flingBehavior = flingBehavior,
+                    pageSize = PageSize.Fixed(cardWidth),
+                    contentPadding = PaddingValues(horizontal = horizontalPadding),
+                    pageSpacing = if (layoutStyle == RecentsLayoutStyle.IOS_STACK) (-24).dp else 18.dp,
+                    key = { idx -> tasks.getOrNull(idx)?.taskId ?: idx },
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                ) { page ->
+                    val entry = tasks.getOrNull(page) ?: return@HorizontalPager
+                    val isCentered = page == settledPage
+                    val isLocked = entry.packageName in lockedPackages
+                    val cacheKey = entry.taskId to entry.packageName
+
+                    // Decode preview & app icon off the main thread once and cache by (taskId, packageName)
+                    LaunchedEffect(entry.taskId, entry.packageName, snapshotSyncEpoch) {
+                        if (appIconCache[entry.packageName] == null || dominantColorCache[entry.packageName] == null) {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val drawable = context.packageManager.getApplicationIcon(entry.packageName)
+                                    val iconImg = drawable.toBitmap(96, 96).asImageBitmap()
+                                    val domColor = Color(extractDominantColor(drawable))
+                                    withContext(Dispatchers.Main) {
+                                        appIconCache[entry.packageName] = iconImg
+                                        dominantColorCache[entry.packageName] = domColor
+                                    }
+                                }
+                            }
                         }
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 100.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(items = tasks, key = { it.taskId }) { entry ->
-                                RecentTaskCardItem(
+
+                        val liveMem = RecentsSessionCache.getLiveSnapshot(entry.packageName)
+                        val existing = previewCache[cacheKey]
+                        if (existing == null || existing.bitmap.isRecycled || (liveMem != null && existing.bitmap !== liveMem)) {
+                            val decoded = withContext(Dispatchers.IO) {
+                                val bmp = PrivilegedRecentsManager.loadCardPreview(
+                                    context = context,
                                     entry = entry,
-                                    cardWidth = gridCardW,
-                                    cardHeight = gridCardH,
-                                    scale = 1f,
-                                    cardAlpha = 1f,
-                                    dimScrimAlpha = 0f,
-                                    isSelectMode = isSelectMode && centeredTask?.taskId == entry.taskId,
-                                    selectResult = if (isSelectMode && centeredTask?.taskId == entry.taskId) selectResult else null,
-                                    showFlash = flashTaskId == entry.taskId,
-                                    isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
-                                    isMoreMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "more",
-                                    onOpenLockMenu = {
-                                        LauncherHaptics.playClick(context)
-                                        if (activeMenuTaskId == entry.taskId && activeMenuType == "lock") {
-                                            activeMenuTaskId = null; activeMenuType = null
-                                        } else {
-                                            activeMenuTaskId = entry.taskId; activeMenuType = "lock"
-                                        }
-                                    },
-                                    onOpenMoreMenu = {
-                                        LauncherHaptics.playClick(context)
-                                        if (activeMenuTaskId == entry.taskId && activeMenuType == "more") {
-                                            activeMenuTaskId = null; activeMenuType = null
-                                        } else {
-                                            activeMenuTaskId = entry.taskId; activeMenuType = "more"
-                                        }
-                                    },
-                                    onDismissMenus = { activeMenuTaskId = null; activeMenuType = null },
-                                    onSelect = { onSelectTask(entry) },
-                                    onLongPressCard = {
-                                        if (!isSelectMode) {
-                                            LauncherHaptics.playLongPress(context)
-                                            enterSelectMode(entry)
-                                        }
-                                    },
-                                    onOpenAppInfo = {
-                                        LauncherHaptics.playClick(context)
-                                        PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
-                                    },
-                                    onToggleLockInRecents = { activeMenuTaskId = null; activeMenuType = null; onToggleLockInRecents(entry) },
-                                    onPinToScreen = { activeMenuTaskId = null; activeMenuType = null; onPinToScreen(entry) },
-                                    onOpenInSplitScreen = { activeMenuTaskId = null; activeMenuType = null; onOpenInSplitScreen(entry) },
-                                    onOpenInPopupView = { activeMenuTaskId = null; activeMenuType = null; onOpenInPopupView(entry) },
-                                    onDismiss = { onDismissTask(entry) },
-                                    onGrabText = { text -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.TextGrab(text) },
-                                    onGrabImage = { bmp -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.ImageGrab(bmp) }
+                                    targetWidthPx = targetPreviewWidthPx
                                 )
+                                if (bmp != null && !bmp.isRecycled) {
+                                    DecodedCardPreview(bmp, bmp.asImageBitmap())
+                                } else null
+                            }
+                            if (decoded != null) {
+                                previewCache[cacheKey] = decoded
                             }
                         }
                     }
 
-                    RecentsLayoutStyle.VERTICAL_STACK -> {
-                        val verticalPadding = ((configuration.screenHeightDp.dp - cardHeight) / 2f).coerceAtLeast(36.dp)
-                        VerticalPager(
-                            state = verticalPagerState,
-                            userScrollEnabled = !isSelectMode,
-                            pageSize = PageSize.Fixed(cardHeight + 48.dp),
-                            contentPadding = PaddingValues(vertical = verticalPadding),
-                            pageSpacing = (-36).dp,
-                            modifier = Modifier.fillMaxSize()
-                        ) { page ->
-                            val entry = tasks.getOrNull(page) ?: return@VerticalPager
-                            val pageOffset = ((verticalPagerState.currentPage - page) + verticalPagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                            val targetScale = 1f - (abs(pageOffset) * 0.08f)
-                            val targetAlpha = 1f - (abs(pageOffset) * 0.25f)
-                            val isCentered = page == verticalPagerState.currentPage
-
-                            Box(modifier = Modifier.fillMaxWidth().zIndex(if (isCentered) 10f else 5f - abs(pageOffset)), contentAlignment = Alignment.Center) {
-                                RecentTaskCardItem(
-                                    entry = entry,
-                                    cardWidth = cardWidth,
-                                    cardHeight = cardHeight,
-                                    scale = targetScale,
-                                    cardAlpha = targetAlpha,
-                                    dimScrimAlpha = (abs(pageOffset) * 0.22f).coerceIn(0f, 0.35f),
-                                    isSelectMode = isSelectMode && isCentered,
-                                    selectResult = if (isSelectMode && isCentered) selectResult else null,
-                                    showFlash = flashTaskId == entry.taskId,
-                                    isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
-                                    isMoreMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "more",
-                                    onOpenLockMenu = {
-                                        LauncherHaptics.playClick(context)
-                                        if (activeMenuTaskId == entry.taskId && activeMenuType == "lock") {
-                                            activeMenuTaskId = null; activeMenuType = null
-                                        } else {
-                                            activeMenuTaskId = entry.taskId; activeMenuType = "lock"
-                                        }
-                                    },
-                                    onOpenMoreMenu = {
-                                        LauncherHaptics.playClick(context)
-                                        if (activeMenuTaskId == entry.taskId && activeMenuType == "more") {
-                                            activeMenuTaskId = null; activeMenuType = null
-                                        } else {
-                                            activeMenuTaskId = entry.taskId; activeMenuType = "more"
-                                        }
-                                    },
-                                    onDismissMenus = { activeMenuTaskId = null; activeMenuType = null },
-                                    onSelect = { onSelectTask(entry) },
-                                    onLongPressCard = {
-                                        if (isCentered && !isSelectMode) {
-                                            LauncherHaptics.playLongPress(context)
-                                            enterSelectMode(entry)
-                                        }
-                                    },
-                                    onOpenAppInfo = {
-                                        LauncherHaptics.playClick(context)
-                                        PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
-                                    },
-                                    onToggleLockInRecents = { activeMenuTaskId = null; activeMenuType = null; onToggleLockInRecents(entry) },
-                                    onPinToScreen = { activeMenuTaskId = null; activeMenuType = null; onPinToScreen(entry) },
-                                    onOpenInSplitScreen = { activeMenuTaskId = null; activeMenuType = null; onOpenInSplitScreen(entry) },
-                                    onOpenInPopupView = { activeMenuTaskId = null; activeMenuType = null; onOpenInPopupView(entry) },
-                                    onDismiss = { onDismissTask(entry) },
-                                    onGrabText = { text -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.TextGrab(text) },
-                                    onGrabImage = { bmp -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.ImageGrab(bmp) }
-                                )
-                            }
-                        }
-                    }
-
-                    else -> {
-                        HorizontalPager(
-                            state = pagerState,
-                            userScrollEnabled = !isSelectMode,
-                            pageSize = PageSize.Fixed(cardWidth),
-                            contentPadding = PaddingValues(horizontal = horizontalPadding),
-                            pageSpacing = if (layoutStyle == RecentsLayoutStyle.IOS_STACK) (-24).dp else 18.dp,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth()
-                        ) { page ->
-                            val entry = tasks.getOrNull(page) ?: return@HorizontalPager
-                            val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                            val deck = if (layoutStyle == RecentsLayoutStyle.IOS_STACK) {
+                    // Pure transform lambda read ONLY inside layout{} & graphicsLayer{} -> 0 recompositions/frame
+                    val transformProvider = remember(page, layoutStyle, pagerState) {
+                        {
+                            val pageOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                            if (layoutStyle == RecentsLayoutStyle.IOS_STACK) {
                                 computeIosDeckTransform(pageOffset)
                             } else {
                                 val clamped = pageOffset.coerceIn(-1f, 1f)
-                                com.freelauncher.app.data.service.DeckCardTransform(
+                                val absOff = abs(clamped)
+                                DeckCardTransform(
                                     translationXFraction = 0f,
-                                    scale = 1f - (abs(clamped) * 0.09f),
-                                    alpha = 1f - (abs(clamped) * 0.32f),
+                                    scale = 1f - (absOff * 0.09f),
+                                    alpha = 1f - (absOff * 0.32f),
                                     dimScrimAlpha = 0f,
-                                    zIndex = 10f - abs(clamped)
+                                    headerControlsAlpha = (1f - abs(pageOffset) * 2.4f).coerceIn(0f, 1f),
+                                    zIndex = 10f - absOff
                                 )
                             }
-                            val isCentered = page == pagerState.currentPage
-
-                            RecentTaskCardItem(
-                                entry = entry,
-                                cardWidth = cardWidth,
-                                cardHeight = cardHeight,
-                                scale = deck.scale,
-                                cardAlpha = deck.alpha,
-                                dimScrimAlpha = deck.dimScrimAlpha,
-                                modifier = Modifier
-                                    .zIndex(deck.zIndex)
-                                    .graphicsLayer {
-                                        translationX = size.width * deck.translationXFraction
-                                    },
-                                isSelectMode = isSelectMode && isCentered,
-                                selectResult = if (isSelectMode && isCentered) selectResult else null,
-                                showFlash = flashTaskId == entry.taskId,
-                                isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
-                                isMoreMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "more",
-                                onOpenLockMenu = {
-                                    LauncherHaptics.playClick(context)
-                                    if (activeMenuTaskId == entry.taskId && activeMenuType == "lock") {
-                                        activeMenuTaskId = null; activeMenuType = null
-                                    } else {
-                                        activeMenuTaskId = entry.taskId; activeMenuType = "lock"
-                                    }
-                                },
-                                onOpenMoreMenu = {
-                                    LauncherHaptics.playClick(context)
-                                    if (activeMenuTaskId == entry.taskId && activeMenuType == "more") {
-                                        activeMenuTaskId = null; activeMenuType = null
-                                    } else {
-                                        activeMenuTaskId = entry.taskId; activeMenuType = "more"
-                                    }
-                                },
-                                onDismissMenus = { activeMenuTaskId = null; activeMenuType = null },
-                                onSelect = { onSelectTask(entry) },
-                                onLongPressCard = {
-                                    if (isCentered && !isSelectMode) {
-                                        LauncherHaptics.playLongPress(context)
-                                        enterSelectMode(entry)
-                                    }
-                                },
-                                onOpenAppInfo = {
-                                    LauncherHaptics.playClick(context)
-                                    PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
-                                },
-                                onToggleLockInRecents = { activeMenuTaskId = null; activeMenuType = null; onToggleLockInRecents(entry) },
-                                onPinToScreen = { activeMenuTaskId = null; activeMenuType = null; onPinToScreen(entry) },
-                                onOpenInSplitScreen = { activeMenuTaskId = null; activeMenuType = null; onOpenInSplitScreen(entry) },
-                                onOpenInPopupView = { activeMenuTaskId = null; activeMenuType = null; onOpenInPopupView(entry) },
-                                onDismiss = { onDismissTask(entry) },
-                                onGrabText = { text -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.TextGrab(text) },
-                                onGrabImage = { bmp -> LauncherHaptics.playTick(context); selectedGrab = SelectedGrabItem.ImageGrab(bmp) }
-                            )
                         }
                     }
+
+                    val preview = previewCache[cacheKey]
+                    val appIconBmp = appIconCache[entry.packageName]
+                    val dominantColor = dominantColorCache[entry.packageName] ?: Color(0xFF1B2432)
+
+                    RecentTaskCardItem(
+                        entry = entry,
+                        isLocked = isLocked,
+                        preview = preview,
+                        appIconBmp = appIconBmp,
+                        dominantColor = dominantColor,
+                        cardWidth = cardWidth,
+                        cardHeight = cardHeight,
+                        transformProvider = transformProvider,
+                        isCentered = isCentered,
+                        isSelectMode = isSelectMode && isCentered,
+                        selectResult = if (isSelectMode && isCentered) selectResult else null,
+                        showFlash = flashTaskId == entry.taskId,
+                        isLockMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "lock",
+                        isMoreMenuOpen = activeMenuTaskId == entry.taskId && activeMenuType == "more",
+                        onOpenLockMenu = {
+                            LauncherHaptics.playClick(context)
+                            if (activeMenuTaskId == entry.taskId && activeMenuType == "lock") {
+                                activeMenuTaskId = null; activeMenuType = null
+                            } else {
+                                activeMenuTaskId = entry.taskId; activeMenuType = "lock"
+                            }
+                        },
+                        onOpenMoreMenu = {
+                            LauncherHaptics.playClick(context)
+                            if (activeMenuTaskId == entry.taskId && activeMenuType == "more") {
+                                activeMenuTaskId = null; activeMenuType = null
+                            } else {
+                                activeMenuTaskId = entry.taskId; activeMenuType = "more"
+                            }
+                        },
+                        onDismissMenus = { activeMenuTaskId = null; activeMenuType = null },
+                        onSelect = { onSelectTask(entry) },
+                        onLongPressCard = {
+                            if (isCentered && !isSelectMode) {
+                                LauncherHaptics.playLongPress(context)
+                                enterSelectMode(entry)
+                            }
+                        },
+                        onOpenAppInfo = {
+                            LauncherHaptics.playClick(context)
+                            PrivilegedRecentsManager.openAppInfo(context, entry.packageName)
+                        },
+                        onToggleLockInRecents = {
+                            activeMenuTaskId = null; activeMenuType = null
+                            onToggleLockInRecents(entry)
+                        },
+                        onPinToScreen = {
+                            activeMenuTaskId = null; activeMenuType = null
+                            onPinToScreen(entry)
+                        },
+                        onOpenInSplitScreen = {
+                            activeMenuTaskId = null; activeMenuType = null
+                            onOpenInSplitScreen(entry)
+                        },
+                        onOpenInPopupView = {
+                            activeMenuTaskId = null; activeMenuType = null
+                            onOpenInPopupView(entry)
+                        },
+                        onDismiss = {
+                            previewCache.remove(cacheKey)
+                            onDismissTask(entry)
+                        },
+                        onGrabText = { text ->
+                            LauncherHaptics.playTick(context)
+                            selectedGrab = SelectedGrabItem.TextGrab(text)
+                        },
+                        onGrabImage = { bmp ->
+                            LauncherHaptics.playTick(context)
+                            selectedGrab = SelectedGrabItem.ImageGrab(bmp)
+                        }
+                    )
                 }
 
-                // Bottom Action Dock: Screenshot & Select pills (no Clear All)
+                // Bottom Action Dock: Screenshot & Select glass pills (no Clear All)
                 if (centeredTask != null) {
                     Row(
                         modifier = Modifier
@@ -863,14 +801,14 @@ private fun RecentsOverviewScreen(
             if (info != null) {
                 Surface(
                     onClick = {
-                        try {
+                        runCatching {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW).apply {
                                     setDataAndType(info.uri, "image/*")
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                             )
-                        } catch (_: Throwable) {}
+                        }
                     },
                     shape = RoundedCornerShape(18.dp),
                     color = Color(0xF01E1F22),
@@ -900,14 +838,17 @@ private fun RecentsOverviewScreen(
                             )
                             Surface(
                                 onClick = {
-                                    try {
+                                    runCatching {
                                         val share = Intent(Intent.ACTION_SEND).apply {
                                             type = "image/png"
                                             putExtra(Intent.EXTRA_STREAM, info.uri)
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
-                                        context.startActivity(Intent.createChooser(share, "Share screenshot").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    } catch (_: Throwable) {}
+                                        context.startActivity(
+                                            Intent.createChooser(share, "Share screenshot")
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
                                 },
                                 shape = CircleShape,
                                 color = Color.White.copy(alpha = 0.12f)
@@ -925,7 +866,7 @@ private fun RecentsOverviewScreen(
             }
         }
 
-        // Floating Bottom Contextual Selection Popover (#selectionPopover)
+        // Floating Bottom Contextual Selection Popover
         AnimatedVisibility(
             visible = selectedGrab != null,
             enter = fadeIn(),
@@ -976,13 +917,16 @@ private fun SelectionActionPopover(
                             onDismiss()
                         }
                         PopoverChip(label = "Share", modifier = Modifier.weight(1f)) {
-                            try {
+                            runCatching {
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, grab.text)
                                 }
-                                context.startActivity(Intent.createChooser(send, "Share text").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            } catch (_: Throwable) {}
+                                context.startActivity(
+                                    Intent.createChooser(send, "Share text")
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
                             onDismiss()
                         }
                         PopoverChip(label = "Search", modifier = Modifier.weight(1f)) {
@@ -993,10 +937,13 @@ private fun SelectionActionPopover(
                                 }
                                 context.startActivity(search)
                             } catch (_: Throwable) {
-                                try {
+                                runCatching {
                                     val url = "https://www.google.com/search?q=${Uri.encode(grab.text)}"
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                } catch (_: Throwable) {}
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
                             }
                             onDismiss()
                         }
@@ -1034,14 +981,17 @@ private fun SelectionActionPopover(
                         PopoverChip(label = "Share", modifier = Modifier.weight(1f)) {
                             val uri = saveGrabImageForProvider(context, grab.bitmap)
                             if (uri != null) {
-                                try {
+                                runCatching {
                                     val share = Intent(Intent.ACTION_SEND).apply {
                                         type = "image/png"
                                         putExtra(Intent.EXTRA_STREAM, uri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                    context.startActivity(Intent.createChooser(share, "Share image").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                } catch (_: Throwable) {}
+                                    context.startActivity(
+                                        Intent.createChooser(share, "Share image")
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
                             }
                             onDismiss()
                         }
@@ -1057,14 +1007,17 @@ private fun SelectionActionPopover(
                                 try {
                                     context.startActivity(lensIntent)
                                 } catch (_: Throwable) {
-                                    try {
+                                    runCatching {
                                         val share = Intent(Intent.ACTION_SEND).apply {
                                             type = "image/png"
                                             putExtra(Intent.EXTRA_STREAM, uri)
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
-                                        context.startActivity(Intent.createChooser(share, "Search image").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    } catch (_: Throwable) {}
+                                        context.startActivity(
+                                            Intent.createChooser(share, "Search image")
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
                                 }
                             }
                             onDismiss()
@@ -1104,12 +1057,14 @@ private fun PopoverChip(
 @Composable
 private fun RecentTaskCardItem(
     entry: RecentTaskEntry,
+    isLocked: Boolean,
+    preview: DecodedCardPreview?,
+    appIconBmp: ImageBitmap?,
+    dominantColor: Color,
     cardWidth: androidx.compose.ui.unit.Dp,
     cardHeight: androidx.compose.ui.unit.Dp,
-    scale: Float,
-    cardAlpha: Float,
-    dimScrimAlpha: Float = 0f,
-    modifier: Modifier = Modifier,
+    transformProvider: () -> DeckCardTransform,
+    isCentered: Boolean,
     isSelectMode: Boolean,
     selectResult: RecentsSelectResult?,
     showFlash: Boolean,
@@ -1129,7 +1084,6 @@ private fun RecentTaskCardItem(
     onGrabText: (String) -> Unit,
     onGrabImage: (Bitmap) -> Unit
 ) {
-    val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 125.dp.toPx() }
@@ -1145,39 +1099,38 @@ private fun RecentTaskCardItem(
         label = "card_flash"
     )
 
-    val appIconBmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = entry.packageName) {
-        value = withContext(Dispatchers.IO) {
-            try {
-                context.packageManager.getApplicationIcon(entry.packageName).toBitmap(96, 96).asImageBitmap()
-            } catch (_: Throwable) {
-                null
-            }
-        }
-    }
-
-    val dragFraction = ((-offsetY.value) / (dismissThresholdPx * 1.4f)).coerceIn(0f, 1f)
-
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
+        modifier = Modifier
             .width(cardWidth)
+            // Placement-phase zIndex (zero recompositions per scroll frame)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) {
+                    placeable.place(0, 0, zIndex = transformProvider().zIndex)
+                }
+            }
             .offset { IntOffset(0, offsetY.value.roundToInt()) }
+            // Graphics-layer transforms read pagerState purely on the render/graphics phase
             .graphicsLayer {
-                scaleX = scale * (1f - dragFraction * 0.08f)
-                scaleY = scale * (1f - dragFraction * 0.08f)
-                alpha = (cardAlpha * (1f - dragFraction * 0.65f)).coerceIn(0f, 1f)
+                val t = transformProvider()
+                val dragFraction = ((-offsetY.value) / (dismissThresholdPx * 1.4f)).coerceIn(0f, 1f)
+                translationX = size.width * t.translationXFraction
+                scaleX = t.scale * (1f - dragFraction * 0.08f)
+                scaleY = t.scale * (1f - dragFraction * 0.08f)
+                alpha = (t.alpha * (1f - dragFraction * 0.65f)).coerceIn(0f, 1f)
             }
             .then(
-                if (!isSelectMode) {
-                    Modifier.pointerInput(entry.taskId, entry.isLocked) {
+                if (!isSelectMode && isCentered) {
+                    Modifier.pointerInput(entry.taskId, isLocked) {
                         detectVerticalDragGestures(
                             onDragEnd = {
                                 scope.launch {
-                                    if (!entry.isLocked && offsetY.value <= -dismissThresholdPx) {
+                                    if (!isLocked && offsetY.value <= -dismissThresholdPx) {
                                         offsetY.animateTo(-dismissThresholdPx * 2.2f, spring(stiffness = Spring.StiffnessMedium))
                                         onDismiss()
                                     } else {
-                                        if (entry.isLocked && offsetY.value < -36f) {
+                                        if (isLocked && offsetY.value < -36f) {
                                             view.performHapticFeedback(HapticFeedbackConstants.REJECT)
                                         }
                                         offsetY.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
@@ -1191,7 +1144,7 @@ private fun RecentTaskCardItem(
                             },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
-                                val factor = if (entry.isLocked) 0.25f else 1f
+                                val factor = if (isLocked) 0.25f else 1f
                                 val next = (offsetY.value + dragAmount * factor).coerceAtMost(24f)
                                 scope.launch { offsetY.snapTo(next) }
                             }
@@ -1220,134 +1173,147 @@ private fun RecentTaskCardItem(
             ) {
                 if (appIconBmp != null) {
                     Image(
-                        bitmap = appIconBmp!!,
-                        contentDescription = entry.label,
+                        bitmap = appIconBmp,
+                        contentDescription = entry.appLabel,
                         modifier = Modifier
                             .size(28.dp)
                             .clip(RoundedCornerShape(9.dp))
                     )
                 }
                 Text(
-                    text = entry.label,
+                    text = entry.appLabel,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
                     color = Color.White,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = transformProvider().headerControlsAlpha
+                    }
                 )
             }
 
-            // Lock Button + Anchored Dropdown
-            Box {
-                Surface(
-                    onClick = onOpenLockMenu,
-                    shape = CircleShape,
-                    color = if (entry.isLocked) Color(0x40FCD34D) else Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(
-                        0.8.dp,
-                        if (entry.isLocked) Color(0x99FCD34D) else Color.White.copy(alpha = 0.15f)
-                    ),
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (entry.isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                            contentDescription = "Pin options",
-                            tint = if (entry.isLocked) Color(0xFFFCD34D) else Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+            // Right header controls fade out smoothly on background stacked cards
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.graphicsLayer {
+                    alpha = transformProvider().headerControlsAlpha
                 }
-
-                DropdownMenu(
-                    expanded = isLockMenuOpen,
-                    onDismissRequest = onDismissMenus,
-                    containerColor = Color(0xF21E1F22),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.15f))
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (entry.isLocked) "Unpin from Recents" else "Pin in Recents (Keep Open)",
-                                color = Color.White,
-                                fontSize = 13.5.sp
-                            )
-                        },
-                        leadingIcon = {
+            ) {
+                // Lock Button + Anchored Dropdown
+                Box {
+                    Surface(
+                        onClick = onOpenLockMenu,
+                        enabled = isCentered,
+                        shape = CircleShape,
+                        color = if (isLocked) Color(0x40FCD34D) else Color.White.copy(alpha = 0.08f),
+                        border = BorderStroke(
+                            0.8.dp,
+                            if (isLocked) Color(0x99FCD34D) else Color.White.copy(alpha = 0.15f)
+                        ),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (entry.isLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
-                                contentDescription = null,
-                                tint = Color(0xFFFCD34D)
+                                imageVector = if (isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                contentDescription = "Pin options",
+                                tint = if (isLocked) Color(0xFFFCD34D) else Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(15.dp)
                             )
-                        },
-                        onClick = onToggleLockInRecents
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "Pin to Screen (Screen Pinning)",
-                                color = Color.White,
-                                fontSize = 13.5.sp
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.PushPin,
-                                contentDescription = null,
-                                tint = Color(0xFFA8C7FA)
-                            )
-                        },
-                        onClick = onPinToScreen
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Three-Dots (⋮) Overflow Menu Button + Anchored Dropdown
-            Box {
-                Surface(
-                    onClick = onOpenMoreMenu,
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.15f)),
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.MoreVert,
-                            contentDescription = "More options",
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                DropdownMenu(
-                    expanded = isMoreMenuOpen,
-                    onDismissRequest = onDismissMenus,
-                    containerColor = Color(0xF21E1F22),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.15f))
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Open in split screen view", color = Color.White, fontSize = 13.5.sp) },
-                        leadingIcon = { Icon(Icons.Outlined.Splitscreen, contentDescription = null, tint = Color(0xFFA8C7FA)) },
-                        onClick = onOpenInSplitScreen
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Open in pop-up view", color = Color.White, fontSize = 13.5.sp) },
-                        leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = null, tint = Color(0xFF82E0AA)) },
-                        onClick = onOpenInPopupView
-                    )
-                    DropdownMenuItem(
-                        text = { Text("App info", color = Color.White, fontSize = 13.5.sp) },
-                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null, tint = Color.White.copy(alpha = 0.85f)) },
-                        onClick = {
-                            onDismissMenus()
-                            onOpenAppInfo()
                         }
-                    )
+                    }
+
+                    DropdownMenu(
+                        expanded = isLockMenuOpen,
+                        onDismissRequest = onDismissMenus,
+                        containerColor = Color(0xF21E1F22),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.15f))
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (isLocked) "Unpin from Recents" else "Pin in Recents (Keep Open)",
+                                    color = Color.White,
+                                    fontSize = 13.5.sp
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFCD34D)
+                                )
+                            },
+                            onClick = onToggleLockInRecents
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Pin to Screen (Screen Pinning)",
+                                    color = Color.White,
+                                    fontSize = 13.5.sp
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.PushPin,
+                                    contentDescription = null,
+                                    tint = Color(0xFFA8C7FA)
+                                )
+                            },
+                            onClick = onPinToScreen
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // Three-Dots (⋮) Overflow Menu Button + Anchored Dropdown
+                Box {
+                    Surface(
+                        onClick = onOpenMoreMenu,
+                        enabled = isCentered,
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.08f),
+                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.15f)),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = "More options",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = isMoreMenuOpen,
+                        onDismissRequest = onDismissMenus,
+                        containerColor = Color(0xF21E1F22),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.15f))
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Open in split screen view", color = Color.White, fontSize = 13.5.sp) },
+                            leadingIcon = { Icon(Icons.Outlined.Splitscreen, contentDescription = null, tint = Color(0xFFA8C7FA)) },
+                            onClick = onOpenInSplitScreen
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Open in pop-up view", color = Color.White, fontSize = 13.5.sp) },
+                            leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = null, tint = Color(0xFF82E0AA)) },
+                            onClick = onOpenInPopupView
+                        )
+                        DropdownMenuItem(
+                            text = { Text("App info", color = Color.White, fontSize = 13.5.sp) },
+                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null, tint = Color.White.copy(alpha = 0.85f)) },
+                            onClick = {
+                                onDismissMenus()
+                                onOpenAppInfo()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1355,7 +1321,7 @@ private fun RecentTaskCardItem(
         // Snapshot preview card (or dominant-color fallback card)
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = Color(entry.dominantColor),
+            color = dominantColor,
             border = BorderStroke(
                 if (isSelectMode) 2.dp else 1.dp,
                 if (isSelectMode) Color(0xFFA8C7FA) else Color.White.copy(alpha = 0.15f)
@@ -1377,11 +1343,12 @@ private fun RecentTaskCardItem(
                 )
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                val bmp = entry.snapshot
-                if (bmp != null && !bmp.isRecycled) {
+                val bmp = preview?.bitmap
+                val imgBmp = preview?.imageBitmap
+                if (bmp != null && imgBmp != null && !bmp.isRecycled) {
                     Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = entry.label,
+                        bitmap = imgBmp,
+                        contentDescription = entry.appLabel,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1392,7 +1359,7 @@ private fun RecentTaskCardItem(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color(entry.dominantColor).copy(alpha = 0.95f),
+                                        dominantColor.copy(alpha = 0.95f),
                                         Color(0xFF0E131A)
                                     )
                                 )
@@ -1405,15 +1372,15 @@ private fun RecentTaskCardItem(
                         ) {
                             if (appIconBmp != null) {
                                 Image(
-                                    bitmap = appIconBmp!!,
-                                    contentDescription = entry.label,
+                                    bitmap = appIconBmp,
+                                    contentDescription = entry.appLabel,
                                     modifier = Modifier
                                         .size(72.dp)
                                         .clip(RoundedCornerShape(18.dp))
                                 )
                             }
                             Text(
-                                text = entry.label,
+                                text = entry.appLabel,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                                 color = Color.White.copy(alpha = 0.9f),
                                 maxLines = 1,
@@ -1544,14 +1511,13 @@ private fun RecentTaskCardItem(
                     }
                 }
 
-                // Depth dim scrim for stacked background cards
-                if (dimScrimAlpha > 0.01f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = dimScrimAlpha))
-                    )
-                }
+                // Depth dim scrim for stacked background cards (graphicsLayer avoids recomposition)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = transformProvider().dimScrimAlpha }
+                        .background(Color.Black)
+                )
 
                 // Screenshot Flash Overlay strictly inside card bounds
                 if (flashAlpha > 0.01f) {
@@ -1563,6 +1529,55 @@ private fun RecentTaskCardItem(
                 }
             }
         }
+    }
+}
+
+private fun extractDominantColor(drawable: Drawable?): Int {
+    if (drawable == null) return 0xFF1B2432.toInt()
+    return try {
+        val bmp = if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            drawable.bitmap
+        } else {
+            val b = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+            val c = Canvas(b)
+            drawable.setBounds(0, 0, 24, 24)
+            drawable.draw(c)
+            b
+        }
+        var rSum = 0L
+        var gSum = 0L
+        var bSum = 0L
+        var count = 0
+        val w = bmp.width.coerceAtLeast(1)
+        val h = bmp.height.coerceAtLeast(1)
+        val stepX = (w / 6).coerceAtLeast(1)
+        val stepY = (h / 6).coerceAtLeast(1)
+        var x = 0
+        while (x < w) {
+            var y = 0
+            while (y < h) {
+                val px = bmp.getPixel(x, y)
+                val a = (px ushr 24) and 0xFF
+                if (a > 128) {
+                    rSum += (px ushr 16) and 0xFF
+                    gSum += (px ushr 8) and 0xFF
+                    bSum += px and 0xFF
+                    count++
+                }
+                y += stepY
+            }
+            x += stepX
+        }
+        if (drawable !is BitmapDrawable && !bmp.isRecycled) bmp.recycle()
+        if (count == 0) 0xFF1B2432.toInt()
+        else {
+            val r = ((rSum / count) * 0.65f).toInt().coerceIn(18, 180)
+            val g = ((gSum / count) * 0.65f).toInt().coerceIn(18, 180)
+            val b = ((bSum / count) * 0.65f).toInt().coerceIn(22, 190)
+            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+    } catch (_: Throwable) {
+        0xFF1B2432.toInt()
     }
 }
 

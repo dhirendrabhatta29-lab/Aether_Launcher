@@ -244,10 +244,9 @@ data class LauncherUiState(
     val rssCompactMode: Boolean = false,
     val rssShowThumbnails: Boolean = true,
     val rssFontScale: Float = 1.0f,
-    val enableBottomGestureBar: Boolean = false,
-    val showGestureBarPill: Boolean = true,
-    val gestureBarSensitivity: Float = 1.0f,
+    val gestureBarConfig: com.freelauncher.app.data.service.GestureBarConfig = com.freelauncher.app.data.service.GestureBarConfig(),
     val recentsLayoutStyle: com.freelauncher.app.data.service.RecentsLayoutStyle = com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK,
+    val recentsScrollSpeed: com.freelauncher.app.data.service.RecentsScrollSpeed = com.freelauncher.app.data.service.RecentsScrollSpeed.NORMAL,
     val clockScriptMode: com.freelauncher.app.ui.util.ClockScriptMode = com.freelauncher.app.ui.util.ClockScriptMode.ENGLISH,
     val dateCalendarMode: com.freelauncher.app.ui.util.DateCalendarMode = com.freelauncher.app.ui.util.DateCalendarMode.ENGLISH_AD,
     val clockIncludePeriodLabel: Boolean = false,
@@ -470,10 +469,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     ?.filter { it.isNotBlank() }
                     ?.ifEmpty { listOf("music", "phone") }
                     ?: listOf("music", "phone")
-                val enableBottomGestureBar = settingsMap["enable_bottom_gesture_bar"] == "true"
-                val showGestureBarPill = settingsMap["show_gesture_bar_pill"] != "false"
-                val gestureBarSensitivity = settingsMap["gesture_bar_sensitivity"]?.toFloatOrNull()?.coerceIn(0.6f, 1.5f) ?: 1.0f
+                val defaults = com.freelauncher.app.data.service.GestureBarConfig()
+                val gestureBarEnabled = settingsMap["gesture_bar_enabled"]?.let { it == "true" }
+                    ?: settingsMap["enable_bottom_gesture_bar"]?.let { it == "true" }
+                    ?: defaults.enabled
+                val gestureShowPill = settingsMap["gesture_show_pill"]?.let { it != "false" }
+                    ?: (settingsMap["show_gesture_bar_pill"] != "false")
+                val gestureBarConfig = com.freelauncher.app.data.service.GestureBarConfig(
+                    enabled = gestureBarEnabled,
+                    zoneWidthPercent = settingsMap["gesture_zone_width_pct"]?.toFloatOrNull()?.coerceIn(0.40f, 1.00f) ?: defaults.zoneWidthPercent,
+                    zoneHeightDp = settingsMap["gesture_zone_height_dp"]?.toFloatOrNull()?.coerceIn(16f, 64f) ?: defaults.zoneHeightDp,
+                    zoneBottomOffsetDp = settingsMap["gesture_zone_bottom_offset_dp"]?.toFloatOrNull()?.coerceIn(0f, 24f) ?: defaults.zoneBottomOffsetDp,
+                    swipeUpThresholdDp = settingsMap["gesture_swipe_up_dp"]?.toFloatOrNull()?.coerceIn(24f, 80f) ?: defaults.swipeUpThresholdDp,
+                    recentsHoldDelayMs = settingsMap["gesture_recents_hold_ms"]?.toLongOrNull()?.coerceIn(100L, 350L) ?: defaults.recentsHoldDelayMs,
+                    showPill = gestureShowPill,
+                    pillWidthDp = settingsMap["gesture_pill_width_dp"]?.toFloatOrNull()?.coerceIn(64f, 180f) ?: defaults.pillWidthDp,
+                    pillThicknessDp = settingsMap["gesture_pill_thickness_dp"]?.toFloatOrNull()?.coerceIn(2f, 7f) ?: defaults.pillThicknessDp,
+                    pillBottomOffsetDp = settingsMap["gesture_pill_bottom_offset_dp"]?.toFloatOrNull()?.coerceIn(3f, 20f) ?: defaults.pillBottomOffsetDp,
+                    pillOpacity = settingsMap["gesture_pill_opacity"]?.toFloatOrNull()?.coerceIn(0.15f, 1.0f) ?: defaults.pillOpacity,
+                    pillColorMode = com.freelauncher.app.data.service.PillColorMode.fromId(settingsMap["gesture_pill_color_mode"])
+                )
                 val recentsLayoutStyle = com.freelauncher.app.data.service.RecentsLayoutStyle.fromId(settingsMap["recents_layout_style"])
+                val recentsScrollSpeed = com.freelauncher.app.data.service.RecentsScrollSpeed.fromId(settingsMap["recents_scroll_speed"])
                 val clockScriptMode = com.freelauncher.app.ui.util.ClockScriptMode.fromId(settingsMap["clock_script_mode"])
                 val dateCalendarMode = com.freelauncher.app.ui.util.DateCalendarMode.fromId(settingsMap["date_calendar_mode"])
                 val clockIncludePeriodLabel = settingsMap["clock_include_period_label"] == "true"
@@ -734,10 +751,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         rssCompactMode = rssCompactMode,
                         rssShowThumbnails = rssShowThumbnails,
                         rssFontScale = rssFontScale,
-                        enableBottomGestureBar = enableBottomGestureBar,
-                        showGestureBarPill = showGestureBarPill,
-                        gestureBarSensitivity = gestureBarSensitivity,
+                        gestureBarConfig = gestureBarConfig,
                         recentsLayoutStyle = recentsLayoutStyle,
+                        recentsScrollSpeed = recentsScrollSpeed,
                         clockScriptMode = clockScriptMode,
                         dateCalendarMode = dateCalendarMode,
                         clockIncludePeriodLabel = clockIncludePeriodLabel,
@@ -790,11 +806,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showHomeStickyNote = prefs.getBoolean("show_home_sticky_note", false),
                 homeStickyNoteText = prefs.getString("home_sticky_note_text", "") ?: "",
                 homeElementsConfig = elemCfg,
-                enableBottomGestureBar = prefs.getBoolean("enable_bottom_gesture_bar", false),
-                showGestureBarPill = prefs.getBoolean("show_gesture_bar_pill", true),
-                gestureBarSensitivity = prefs.getFloat("gesture_bar_sensitivity", 1.0f),
+                gestureBarConfig = com.freelauncher.app.data.service.GestureBarConfigPrefs.load(app),
                 recentsLayoutStyle = com.freelauncher.app.data.service.RecentsLayoutStyle.fromId(
                     prefs.getString("recents_layout_style", com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK.id)
+                ),
+                recentsScrollSpeed = com.freelauncher.app.data.service.RecentsScrollSpeed.fromId(
+                    prefs.getString("recents_scroll_speed", com.freelauncher.app.data.service.RecentsScrollSpeed.NORMAL.id)
                 ),
                 clockScriptMode = com.freelauncher.app.ui.util.ClockScriptMode.fromId(
                     prefs.getString("clock_script_mode", com.freelauncher.app.ui.util.ClockScriptMode.ENGLISH.id)
@@ -836,41 +853,61 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .putBoolean("show_home_sticky_note", state.showHomeStickyNote)
                 .putString("home_sticky_note_text", state.homeStickyNoteText)
                 .putString("home_elements_config", HomeElementsConfig.serialize(state.homeElementsConfig))
-                .putBoolean("enable_bottom_gesture_bar", state.enableBottomGestureBar)
-                .putBoolean("show_gesture_bar_pill", state.showGestureBarPill)
-                .putFloat("gesture_bar_sensitivity", state.gestureBarSensitivity)
                 .putString("recents_layout_style", state.recentsLayoutStyle.id)
+                .putString("recents_scroll_speed", state.recentsScrollSpeed.id)
                 .putString("clock_script_mode", state.clockScriptMode.id)
                 .putString("date_calendar_mode", state.dateCalendarMode.id)
                 .putBoolean("clock_include_period_label", state.clockIncludePeriodLabel)
                 .putBoolean("date_show_year", state.dateShowYear)
                 .apply()
+            com.freelauncher.app.data.service.GestureBarConfigPrefs.save(getApplication(), state.gestureBarConfig)
         } catch (_: Throwable) {}
     }
 
-    fun setEnableBottomGestureBar(enabled: Boolean) {
-        _uiState.update { it.copy(enableBottomGestureBar = enabled) }
-        saveBootSnapshot(_uiState.value)
-        viewModelScope.launch { repository.updateSetting("enable_bottom_gesture_bar", enabled.toString()) }
-    }
+    private var gestureConfigPersistJob: Job? = null
 
-    fun setShowGestureBarPill(show: Boolean) {
-        _uiState.update { it.copy(showGestureBarPill = show) }
-        saveBootSnapshot(_uiState.value)
-        viewModelScope.launch { repository.updateSetting("show_gesture_bar_pill", show.toString()) }
-    }
-
-    fun setGestureBarSensitivity(sensitivity: Float) {
-        val clamped = sensitivity.coerceIn(0.6f, 1.5f)
-        _uiState.update { it.copy(gestureBarSensitivity = clamped) }
-        saveBootSnapshot(_uiState.value)
-        viewModelScope.launch { repository.updateSetting("gesture_bar_sensitivity", clamped.toString()) }
+    fun setGestureBarConfig(config: com.freelauncher.app.data.service.GestureBarConfig) {
+        val normalized = config.copy(
+            zoneWidthPercent = config.zoneWidthPercent.coerceIn(0.40f, 1.00f),
+            zoneHeightDp = config.zoneHeightDp.coerceIn(16f, 64f),
+            zoneBottomOffsetDp = config.zoneBottomOffsetDp.coerceIn(0f, 24f),
+            swipeUpThresholdDp = config.swipeUpThresholdDp.coerceIn(24f, 80f),
+            recentsHoldDelayMs = config.recentsHoldDelayMs.coerceIn(100L, 350L),
+            pillWidthDp = config.pillWidthDp.coerceIn(64f, 180f),
+            pillThicknessDp = config.pillThicknessDp.coerceIn(2f, 7f),
+            pillBottomOffsetDp = config.pillBottomOffsetDp.coerceIn(3f, 20f),
+            pillOpacity = config.pillOpacity.coerceIn(0.15f, 1.0f)
+        )
+        _uiState.update { it.copy(gestureBarConfig = normalized) }
+        com.freelauncher.app.data.service.GestureBarConfigPrefs.save(getApplication(), normalized)
+        gestureConfigPersistJob?.cancel()
+        gestureConfigPersistJob = viewModelScope.launch {
+            delay(150L)
+            repository.updateSetting("gesture_bar_enabled", normalized.enabled.toString())
+            repository.updateSetting("gesture_zone_width_pct", normalized.zoneWidthPercent.toString())
+            repository.updateSetting("gesture_zone_height_dp", normalized.zoneHeightDp.toString())
+            repository.updateSetting("gesture_zone_bottom_offset_dp", normalized.zoneBottomOffsetDp.toString())
+            repository.updateSetting("gesture_swipe_up_dp", normalized.swipeUpThresholdDp.toString())
+            repository.updateSetting("gesture_recents_hold_ms", normalized.recentsHoldDelayMs.toString())
+            repository.updateSetting("gesture_show_pill", normalized.showPill.toString())
+            repository.updateSetting("gesture_pill_width_dp", normalized.pillWidthDp.toString())
+            repository.updateSetting("gesture_pill_thickness_dp", normalized.pillThicknessDp.toString())
+            repository.updateSetting("gesture_pill_bottom_offset_dp", normalized.pillBottomOffsetDp.toString())
+            repository.updateSetting("gesture_pill_opacity", normalized.pillOpacity.toString())
+            repository.updateSetting("gesture_pill_color_mode", normalized.pillColorMode.id)
+        }
     }
 
     fun setRecentsLayoutStyle(style: com.freelauncher.app.data.service.RecentsLayoutStyle) {
         _uiState.update { it.copy(recentsLayoutStyle = style) }
         saveBootSnapshot(_uiState.value)
         viewModelScope.launch { repository.updateSetting("recents_layout_style", style.id) }
+    }
+
+    fun setRecentsScrollSpeed(speed: com.freelauncher.app.data.service.RecentsScrollSpeed) {
+        _uiState.update { it.copy(recentsScrollSpeed = speed) }
+        saveBootSnapshot(_uiState.value)
+        viewModelScope.launch { repository.updateSetting("recents_scroll_speed", speed.id) }
     }
 
     fun setClockScriptMode(mode: com.freelauncher.app.ui.util.ClockScriptMode) {

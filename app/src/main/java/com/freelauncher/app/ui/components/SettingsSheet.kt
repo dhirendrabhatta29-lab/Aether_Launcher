@@ -171,15 +171,13 @@ fun SettingsSheet(
     onEnableNiagaraAlphabetSliderToggled: (Boolean) -> Unit = {},
     enableRootDoubleTapSleep: Boolean = true,
     onEnableRootDoubleTapSleepToggled: (Boolean) -> Unit = {},
-    enableBottomGestureBar: Boolean = false,
-    onEnableBottomGestureBarToggled: (Boolean) -> Unit = {},
-    showGestureBarPill: Boolean = true,
-    onShowGestureBarPillToggled: (Boolean) -> Unit = {},
-    gestureBarSensitivity: Float = 1.0f,
-    onGestureBarSensitivityChanged: (Float) -> Unit = {},
+    gestureBarConfig: com.freelauncher.app.data.service.GestureBarConfig = com.freelauncher.app.data.service.GestureBarConfig(),
+    onGestureBarConfigChanged: (com.freelauncher.app.data.service.GestureBarConfig) -> Unit = {},
     onOpenRecents: () -> Unit = {},
     recentsLayoutStyle: com.freelauncher.app.data.service.RecentsLayoutStyle = com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK,
     onRecentsLayoutStyleChanged: (com.freelauncher.app.data.service.RecentsLayoutStyle) -> Unit = {},
+    recentsScrollSpeed: com.freelauncher.app.data.service.RecentsScrollSpeed = com.freelauncher.app.data.service.RecentsScrollSpeed.NORMAL,
+    onRecentsScrollSpeedChanged: (com.freelauncher.app.data.service.RecentsScrollSpeed) -> Unit = {},
     clockScriptMode: com.freelauncher.app.ui.util.ClockScriptMode = com.freelauncher.app.ui.util.ClockScriptMode.ENGLISH,
     onClockScriptModeChanged: (com.freelauncher.app.ui.util.ClockScriptMode) -> Unit = {},
     dateCalendarMode: com.freelauncher.app.ui.util.DateCalendarMode = com.freelauncher.app.ui.util.DateCalendarMode.ENGLISH_AD,
@@ -366,7 +364,7 @@ fun SettingsSheet(
             "haptics" to ("Haptics & Tactile" to "Per-action vibration profiles & intensity"),
             "focus" to ("Focus & Security" to "Per-app lock, PIN, biometrics & mindful pause"),
             "feeds" to ("News & Reader" to "Nepali RSS sources & native article view"),
-            "recents_layout" to ("Recents Layout" to "Stacked Deck, Carousel, Compact Grid & Vertical Stack"),
+            "recents_navigation" to ("Recents & Navigation" to "Stacked Deck, gesture zone, pill & scroll speed"),
             "clock_date" to ("Clock & Date" to "English & Devanagari (देवनागरी) AD / Bikram Sambat"),
             "backup" to ("Backup & Restore" to "Export & import launcher configuration JSON"),
             "about" to ("About Aether" to "Build info, source repository & credits")
@@ -772,6 +770,8 @@ fun SettingsSheet(
                                 DeepSettingShortcut("Edit App Categories & AI Categorize", "apps", "Apps & Icons", "category folder smart categorize"),
                                 DeepSettingShortcut("Quick Access (6 Pinned Apps)", "apps", "Apps & Icons", "quick access pinned scale most used"),
                                 DeepSettingShortcut("Finder Index Permissions & Root (su)", "apps", "Apps & Icons", "finder contacts calendar files root su"),
+                                DeepSettingShortcut("Recents Style & Scroll Speed (Stacked Deck / Carousel)", "recents_navigation", "Recents & Navigation", "recents layout style stacked deck carousel scroll speed fast normal"),
+                                DeepSettingShortcut("Bottom Gesture Zone & Pill Indicator", "recents_navigation", "Recents & Navigation", "gesture navigation service zone width height offset pill indicator opacity root snapshots"),
                                 DeepSettingShortcut("Scribble to Search & Apple Pencil Tuner", "gestures", "Gestures & Ink", "scribble draw ink pencil brush animation speed"),
                                 DeepSettingShortcut("Split Notification Shade & Spatial Pages", "gestures", "Gestures & Ink", "split notification control shade page manager swipe"),
                                 DeepSettingShortcut("Master & Per-Action Haptics Engine", "haptics", "Haptics & Tactile", "haptic vibration tactile strength click scroll"),
@@ -795,6 +795,7 @@ fun SettingsSheet(
                                 SettingsNavItem("apps", "Apps, Icons & Finder", "Icon packs, categories, Quick Access & search permissions", Icons.Outlined.Apps, Color(0xFF3B82F6), if (selectedIconPackPackage.isNotBlank()) "Pack Active" else null)
                             ),
                             "INTERACTION" to listOf(
+                                SettingsNavItem("recents_navigation", "Recents & Navigation", "Stacked Deck, gesture zone, pill & scroll speed", Icons.Outlined.ViewCarousel, Color(0xFF0EA5E9), recentsLayoutStyle.title),
                                 SettingsNavItem("gestures", "Gestures & Scribble", "Spatial page manager, split shade & ink tuner", Icons.Outlined.TouchApp, Color(0xFFF59E0B), if (enableScribbleSearch) "Scribble On" else null),
                                 SettingsNavItem("haptics", "Haptics & Tactile Engine", "Per-action vibration curves & master intensity", Icons.Outlined.Vibration, Color(0xFFEC4899), if (hapticsConfig.masterEnabled) "${(hapticsConfig.intensity * 100).toInt()}%" else "Off")
                             ),
@@ -1529,135 +1530,6 @@ fun SettingsSheet(
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
 
-                                    // Custom Bottom Gesture Bar, Accessibility Service & Root Recents
-                                    var rootCheckStatus by remember { mutableStateOf<String?>(null) }
-                                    val rootCheckScope = rememberCoroutineScope()
-                                    val isA11yConnected = com.freelauncher.app.service.AetherGestureAccessibilityService.isServiceConnected()
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            LauncherHaptics.playClick(context)
-                                            try {
-                                                context.startActivity(
-                                                    Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    }
-                                                )
-                                            } catch (_: Throwable) {}
-                                        }.padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Gesture Navigation Service", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Accessibility overlay for live Recents snapshots, Split Screen & Pinning", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (isA11yConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                                        ) {
-                                            Text(
-                                                text = if (isA11yConnected) "Enabled" else "Tap to Enable",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = if (isA11yConnected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                            )
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            LauncherHaptics.playClick(context)
-                                            onEnableBottomGestureBarToggled(!enableBottomGestureBar)
-                                        }.padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Custom Bottom Gesture Bar", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Swipe up = Home, hold = Recents, swipe sides = Quick-Switch", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = enableBottomGestureBar, onCheckedChange = onEnableBottomGestureBarToggled)
-                                    }
-
-                                    if (enableBottomGestureBar) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onShowGestureBarPillToggled(!showGestureBarPill)
-                                            }.padding(horizontal = 16.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Show Pill Indicator", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                                                Text("Display subtle translucent gesture bar at bottom center", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                            }
-                                            Switch(checked = showGestureBarPill, onCheckedChange = onShowGestureBarPillToggled)
-                                        }
-
-                                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Bar Height & Sensitivity", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                                Text(String.format(Locale.US, "%.1fx", gestureBarSensitivity), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Slider(
-                                                value = gestureBarSensitivity,
-                                                onValueChange = onGestureBarSensitivityChanged,
-                                                valueRange = 0.6f..1.5f
-                                            )
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                rootCheckStatus = "Checking..."
-                                                rootCheckScope.launch {
-                                                    val ok = com.freelauncher.app.data.service.PrivilegedRecentsManager.testRootAccess()
-                                                    rootCheckStatus = if (ok) "Root Granted (uid=0)" else "Root Unavailable"
-                                                }
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(rootCheckStatus ?: "Test Root Access", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        Button(
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                onOpenRecents()
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text("Open Recents", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            LauncherHaptics.playClick(context)
-                                            selectedCategory = "recents_layout"
-                                        }.padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Recents Layout Style", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text(recentsLayoutStyle.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                        Icon(Icons.Outlined.ViewCarousel, contentDescription = "Recents Layout", tint = MaterialTheme.colorScheme.primary)
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
-
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clickable {
                                             LauncherHaptics.playClick(context)
@@ -1713,52 +1585,448 @@ fun SettingsSheet(
                 }
 
                 // -------------------------------------------------------------
-                // 2B. DEDICATED RECENTS LAYOUT SUB-PAGE
+                // 2B. DEDICATED RECENTS & NAVIGATION SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "recents_layout") {
-                    item(key = "page_recents_layout") {
+                if (selectedCategory == "recents_navigation") {
+                    item(key = "page_recents_navigation") {
+                        var rootCheckStatus by remember { mutableStateOf<String?>(null) }
+                        val rootCheckScope = rememberCoroutineScope()
+                        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                        var isA11yConnected by remember {
+                            mutableStateOf(com.freelauncher.app.service.AetherGestureAccessibilityService.isRunning())
+                        }
+                        DisposableEffect(lifecycleOwner) {
+                            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                    isA11yConnected = com.freelauncher.app.service.AetherGestureAccessibilityService.isRunning()
+                                }
+                            }
+                            lifecycleOwner.lifecycle.addObserver(observer)
+                            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                        }
+
+                        fun updateZoneOrPill(newCfg: com.freelauncher.app.data.service.GestureBarConfig, showPreview: Boolean) {
+                            onGestureBarConfigChanged(newCfg)
+                            com.freelauncher.app.service.AetherGestureAccessibilityService.updateConfig(
+                                config = newCfg,
+                                showZonePreview = showPreview
+                            )
+                        }
+
                         SettingsSubmenuSurface(modifier = Modifier.clip(RoundedCornerShape(24.dp))) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                com.freelauncher.app.data.service.RecentsLayoutStyle.entries.forEach { style ->
-                                    val isSelected = style == recentsLayoutStyle
+                                // 1. Service & Diagnostics
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    MetroSectionHeader(title = "SERVICE & DIAGNOSTICS")
                                     Surface(
-                                        onClick = {
-                                            LauncherHaptics.playClick(context)
-                                            onRecentsLayoutStyleChanged(style)
-                                        },
                                         shape = RoundedCornerShape(18.dp),
-                                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f),
-                                        border = androidx.compose.foundation.BorderStroke(
-                                            if (isSelected) 1.4.dp else 0.8.dp,
-                                            if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f)
-                                        ),
+                                        color = Color.White.copy(alpha = 0.05f),
+                                        border = androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = 0.12f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = when (style) {
-                                                    com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK -> Icons.Outlined.Layers
-                                                    com.freelauncher.app.data.service.RecentsLayoutStyle.CAROUSEL -> Icons.Outlined.ViewCarousel
-                                                    com.freelauncher.app.data.service.RecentsLayoutStyle.GRID -> Icons.Outlined.GridView
-                                                    com.freelauncher.app.data.service.RecentsLayoutStyle.VERTICAL_STACK -> Icons.Outlined.ViewAgenda
-                                                },
-                                                contentDescription = null,
-                                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(26.dp)
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(style.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
-                                                Text(style.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        Column {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        LauncherHaptics.playClick(context)
+                                                        try {
+                                                            context.startActivity(
+                                                                Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                                }
+                                                            )
+                                                        } catch (_: Throwable) {}
+                                                    }
+                                                    .padding(14.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text("Gesture Navigation Service", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                    Text("Accessibility overlay for bottom gestures, live snapshots & Split Screen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                                }
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = if (isA11yConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                                ) {
+                                                    Text(
+                                                        text = if (isA11yConnected) "Enabled" else "Tap to Enable",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = if (isA11yConnected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                    )
+                                                }
                                             }
-                                            if (isSelected) {
-                                                Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 14.dp))
+
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(14.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        rootCheckStatus = "Checking..."
+                                                        rootCheckScope.launch {
+                                                            val (ok, count) = com.freelauncher.app.data.service.PrivilegedRecentsManager.testRootAndSnapshots()
+                                                            rootCheckStatus = if (ok) {
+                                                                "Root OK • $count snapshots readable"
+                                                            } else {
+                                                                "Root Unavailable"
+                                                            }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text(rootCheckStatus ?: "Test Root & Snapshots", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Button(
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        onOpenRecents()
+                                                    }
+                                                ) {
+                                                    Text("Open Recents", maxLines = 1)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 2. Recents Style & Scrolling
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    MetroSectionHeader(title = "RECENTS STYLE & SCROLLING")
+                                    com.freelauncher.app.data.service.RecentsLayoutStyle.entries.forEach { style ->
+                                        val isSelected = style == recentsLayoutStyle
+                                        Surface(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onRecentsLayoutStyleChanged(style)
+                                            },
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                if (isSelected) 1.4.dp else 0.8.dp,
+                                                if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f)
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = when (style) {
+                                                        com.freelauncher.app.data.service.RecentsLayoutStyle.IOS_STACK -> Icons.Outlined.Layers
+                                                        com.freelauncher.app.data.service.RecentsLayoutStyle.CAROUSEL -> Icons.Outlined.ViewCarousel
+                                                    },
+                                                    contentDescription = null,
+                                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(26.dp)
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(style.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                                                    Text(style.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                                }
+                                                if (isSelected) {
+                                                    Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = Color.White.copy(alpha = 0.05f),
+                                        border = androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = 0.12f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text("Scroll Speed", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                                            Text(recentsScrollSpeed.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                com.freelauncher.app.data.service.RecentsScrollSpeed.entries.forEach { speed ->
+                                                    val selected = speed == recentsScrollSpeed
+                                                    Surface(
+                                                        onClick = {
+                                                            LauncherHaptics.playClick(context)
+                                                            onRecentsScrollSpeedChanged(speed)
+                                                        },
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f),
+                                                        border = androidx.compose.foundation.BorderStroke(
+                                                            if (selected) 1.2.dp else 0.8.dp,
+                                                            if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f)
+                                                        ),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier.padding(vertical = 10.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = speed.title,
+                                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 3. Gesture Trigger Zone (Live Preview)
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    MetroSectionHeader(title = "GESTURE TRIGGER ZONE (LIVE PREVIEW)")
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = Color.White.copy(alpha = 0.05f),
+                                        border = androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = 0.12f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        LauncherHaptics.playClick(context)
+                                                        val next = gestureBarConfig.copy(enabled = !gestureBarConfig.enabled)
+                                                        updateZoneOrPill(next, showPreview = next.enabled)
+                                                    }
+                                                    .padding(vertical = 4.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text("Enable Bottom Gestures", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                    Text("Swipe up = Home, hold = Recents, swipe sides = Quick-Switch", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                                }
+                                                Switch(
+                                                    checked = gestureBarConfig.enabled,
+                                                    onCheckedChange = { enabled ->
+                                                        LauncherHaptics.playClick(context)
+                                                        updateZoneOrPill(gestureBarConfig.copy(enabled = enabled), showPreview = enabled)
+                                                    }
+                                                )
+                                            }
+
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                                            // Zone Width (40% - 100%)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Zone Width", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${(gestureBarConfig.zoneWidthPercent * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.zoneWidthPercent,
+                                                enabled = gestureBarConfig.enabled,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(zoneWidthPercent = v), showPreview = true)
+                                                },
+                                                valueRange = 0.40f..1.00f
+                                            )
+
+                                            // Zone Height (16 - 64 dp)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Zone Height", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${gestureBarConfig.zoneHeightDp.toInt()} dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.zoneHeightDp,
+                                                enabled = gestureBarConfig.enabled,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(zoneHeightDp = v), showPreview = true)
+                                                },
+                                                valueRange = 16f..64f
+                                            )
+
+                                            // Bottom Offset (0 - 24 dp)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Bottom Offset", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${gestureBarConfig.zoneBottomOffsetDp.toInt()} dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.zoneBottomOffsetDp,
+                                                enabled = gestureBarConfig.enabled,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(zoneBottomOffsetDp = v), showPreview = true)
+                                                },
+                                                valueRange = 0f..24f
+                                            )
+
+                                            // Swipe-Up Distance (24 - 80 dp)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Swipe-Up Distance", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${gestureBarConfig.swipeUpThresholdDp.toInt()} dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.swipeUpThresholdDp,
+                                                enabled = gestureBarConfig.enabled,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(swipeUpThresholdDp = v), showPreview = true)
+                                                },
+                                                valueRange = 24f..80f
+                                            )
+
+                                            // Recents Hold Delay (100 - 350 ms)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Recents Hold Delay", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${gestureBarConfig.recentsHoldDelayMs} ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.recentsHoldDelayMs.toFloat(),
+                                                enabled = gestureBarConfig.enabled,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(recentsHoldDelayMs = v.toLong()), showPreview = true)
+                                                },
+                                                valueRange = 100f..350f
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 4. Pill Indicator Appearance
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    MetroSectionHeader(title = "PILL INDICATOR APPEARANCE")
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = Color.White.copy(alpha = 0.05f),
+                                        border = androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = 0.12f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        LauncherHaptics.playClick(context)
+                                                        updateZoneOrPill(gestureBarConfig.copy(showPill = !gestureBarConfig.showPill), showPreview = false)
+                                                    }
+                                                    .padding(vertical = 4.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text("Show Pill Indicator", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                    Text("Gestures still work across the full zone when hidden", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                                }
+                                                Switch(
+                                                    checked = gestureBarConfig.showPill,
+                                                    onCheckedChange = { show ->
+                                                        LauncherHaptics.playClick(context)
+                                                        updateZoneOrPill(gestureBarConfig.copy(showPill = show), showPreview = false)
+                                                    }
+                                                )
+                                            }
+
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                                            // Pill Width (64 - 180 dp)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Pill Width", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${gestureBarConfig.pillWidthDp.toInt()} dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.pillWidthDp,
+                                                enabled = gestureBarConfig.enabled && gestureBarConfig.showPill,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(pillWidthDp = v), showPreview = true)
+                                                },
+                                                valueRange = 64f..180f
+                                            )
+
+                                            // Pill Thickness (2 - 7 dp)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Pill Thickness", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${gestureBarConfig.pillThicknessDp.toInt()} dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.pillThicknessDp,
+                                                enabled = gestureBarConfig.enabled && gestureBarConfig.showPill,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(pillThicknessDp = v), showPreview = true)
+                                                },
+                                                valueRange = 2f..7f
+                                            )
+
+                                            // Pill Bottom Offset (3 - 20 dp)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Pill Bottom Offset", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${gestureBarConfig.pillBottomOffsetDp.toInt()} dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.pillBottomOffsetDp,
+                                                enabled = gestureBarConfig.enabled && gestureBarConfig.showPill,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(pillBottomOffsetDp = v), showPreview = true)
+                                                },
+                                                valueRange = 3f..20f
+                                            )
+
+                                            // Pill Opacity (15% - 100%)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Pill Opacity", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("${(gestureBarConfig.pillOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Slider(
+                                                value = gestureBarConfig.pillOpacity,
+                                                enabled = gestureBarConfig.enabled && gestureBarConfig.showPill,
+                                                onValueChange = { v ->
+                                                    updateZoneOrPill(gestureBarConfig.copy(pillOpacity = v), showPreview = true)
+                                                },
+                                                valueRange = 0.15f..1.0f
+                                            )
+
+                                            // Pill Color (Light / Dark / Accent)
+                                            Text("Pill Color", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                com.freelauncher.app.data.service.PillColorMode.entries.forEach { mode ->
+                                                    val selected = mode == gestureBarConfig.pillColorMode
+                                                    Surface(
+                                                        onClick = {
+                                                            LauncherHaptics.playClick(context)
+                                                            updateZoneOrPill(gestureBarConfig.copy(pillColorMode = mode), showPreview = true)
+                                                        },
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f),
+                                                        border = androidx.compose.foundation.BorderStroke(
+                                                            if (selected) 1.2.dp else 0.8.dp,
+                                                            if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f)
+                                                        ),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier.padding(vertical = 9.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = mode.label,
+                                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1800,7 +2068,13 @@ fun SettingsSheet(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Text(previewTime, style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Light), color = MaterialTheme.colorScheme.onSurface)
+                                        AutoFitSingleLineClockText(
+                                            text = previewTime,
+                                            baseFontSize = 36.sp,
+                                            isDevanagari = clockScriptMode == com.freelauncher.app.ui.util.ClockScriptMode.DEVANAGARI,
+                                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Light),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                         Text(previewDate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }

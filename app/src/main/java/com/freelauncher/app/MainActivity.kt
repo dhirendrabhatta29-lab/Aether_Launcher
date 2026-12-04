@@ -597,12 +597,10 @@ class MainActivity : FragmentActivity() {
 
             // Always keep status bar clock visible (hide-clock toggle removed)
 
-            LaunchedEffect(state.enableBottomGestureBar, state.showGestureBarPill, state.gestureBarSensitivity) {
-                com.freelauncher.app.service.GestureBarService.syncService(
-                    context = this@MainActivity,
-                    enabled = state.enableBottomGestureBar,
-                    showPill = state.showGestureBarPill,
-                    sensitivity = state.gestureBarSensitivity
+            LaunchedEffect(state.gestureBarConfig) {
+                com.freelauncher.app.service.AetherGestureAccessibilityService.updateConfig(
+                    config = state.gestureBarConfig,
+                    showZonePreview = false
                 )
             }
 
@@ -1795,15 +1793,13 @@ class MainActivity : FragmentActivity() {
                 onEnableNiagaraAlphabetSliderToggled = { viewModel.setEnableNiagaraAlphabetSlider(it) },
                 enableRootDoubleTapSleep = state.enableRootDoubleTapSleep,
                 onEnableRootDoubleTapSleepToggled = viewModel::setEnableRootDoubleTapSleep,
-                enableBottomGestureBar = state.enableBottomGestureBar,
-                onEnableBottomGestureBarToggled = ::toggleBottomGestureBar,
-                showGestureBarPill = state.showGestureBarPill,
-                onShowGestureBarPillToggled = viewModel::setShowGestureBarPill,
-                gestureBarSensitivity = state.gestureBarSensitivity,
-                onGestureBarSensitivityChanged = viewModel::setGestureBarSensitivity,
+                gestureBarConfig = state.gestureBarConfig,
+                onGestureBarConfigChanged = viewModel::setGestureBarConfig,
                 onOpenRecents = ::openRecentsActivity,
                 recentsLayoutStyle = state.recentsLayoutStyle,
                 onRecentsLayoutStyleChanged = viewModel::setRecentsLayoutStyle,
+                recentsScrollSpeed = state.recentsScrollSpeed,
+                onRecentsScrollSpeedChanged = viewModel::setRecentsScrollSpeed,
                 clockScriptMode = state.clockScriptMode,
                 onClockScriptModeChanged = viewModel::setClockScriptMode,
                 dateCalendarMode = state.dateCalendarMode,
@@ -1917,20 +1913,6 @@ class MainActivity : FragmentActivity() {
                 onManualRefreshRss = onManualRefresh,
             ) { viewModel.setSettingsSheetVisible(visible = false) }
         }
-    }
-
-    private fun toggleBottomGestureBar(enabled: Boolean) {
-        if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
-            try {
-                startActivity(
-                    android.content.Intent(
-                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        android.net.Uri.parse("package:$packageName")
-                    )
-                )
-            } catch (_: Throwable) {}
-        }
-        viewModel.setEnableBottomGestureBar(enabled)
     }
 
     private fun openRecentsActivity() {
