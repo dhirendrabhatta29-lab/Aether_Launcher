@@ -1517,9 +1517,43 @@ fun SettingsSheet(
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
 
-                                    // Custom Bottom Gesture Bar & Root Recents
+                                    // Custom Bottom Gesture Bar, Accessibility Service & Root Recents
                                     var rootCheckStatus by remember { mutableStateOf<String?>(null) }
                                     val rootCheckScope = rememberCoroutineScope()
+                                    val isA11yConnected = com.freelauncher.app.service.AetherGestureAccessibilityService.isServiceConnected()
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            LauncherHaptics.playClick(context)
+                                            try {
+                                                context.startActivity(
+                                                    Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                )
+                                            } catch (_: Throwable) {}
+                                        }.padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Gesture Navigation Service", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Accessibility overlay for live Recents snapshots, Split Screen & Pinning", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isA11yConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = if (isA11yConnected) "Enabled" else "Tap to Enable",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (isA11yConnected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clickable {

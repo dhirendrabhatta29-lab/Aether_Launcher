@@ -25,8 +25,8 @@ android {
     applicationId = "com.aether.launcher"
     minSdk = 24
     targetSdk = 35
-    versionCode = 101
-    versionName = "9.3.0"
+    versionCode = 102
+    versionName = "9.4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -146,6 +146,8 @@ dependencies {
   implementation(libs.retrofit)
   implementation(libs.play.services.location)
   implementation(libs.mlkitDigitalInk)
+  implementation("com.google.mlkit:text-recognition:16.0.1")
+  implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
   implementation(libs.kotlinx.coroutines.play.services)
   testImplementation(libs.androidx.core)
   testImplementation(libs.junit)

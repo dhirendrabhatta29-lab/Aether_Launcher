@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Aether</string>
+    <string name="aether_gesture_service_label">Aether Gesture Bar</string>
+    <string name="aether_gesture_service_desc">Provides standalone bottom-edge Home, Recents, Quick-Switch, Split-Screen, and live task snapshot gestures.</string>
 </resources>

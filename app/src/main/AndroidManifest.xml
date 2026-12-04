@@ -77,6 +77,20 @@
             android:name=".service.GestureBarService"
             android:exported="false" />
 
+        <!-- Accessibility Gesture Bar & Live Snapshot Service -->
+        <service
+            android:name=".service.AetherGestureAccessibilityService"
+            android:exported="true"
+            android:label="@string/aether_gesture_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
         <!-- Optional Vector / LSPosed Module Metadata for 1:1 OneUI SystemUI Shade Pull-Down -->
         <meta-data
             android:name="xposedmodule"
