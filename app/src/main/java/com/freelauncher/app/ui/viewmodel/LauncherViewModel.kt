@@ -3135,11 +3135,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private var lastForcedGreetingRefreshMs = 0L
+
     fun refreshGeminiGreeting(force: Boolean = false) {
         val currentState = _uiState.value
         val key = currentState.geminiApiKey.trim()
         if (key.isBlank() || currentState.isRefreshingGeminiGreeting) return
         val nowMs = System.currentTimeMillis()
+        // QoL: protect API quota from accidental rapid taps on the greeting
+        if (force) {
+            if (nowMs - lastForcedGreetingRefreshMs < 8_000L) return
+            lastForcedGreetingRefreshMs = nowMs
+        }
         val shouldRefresh = com.freelauncher.app.data.service.GeminiService.shouldRefreshGeminiGreeting(
             lastUpdatedMs = currentState.cachedGeminiGreetingTs,
             nowMs = nowMs,

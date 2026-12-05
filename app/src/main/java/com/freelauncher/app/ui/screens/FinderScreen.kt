@@ -203,9 +203,24 @@ fun FinderScreen(
         }
     }
 
+    val finderImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Box(
         modifier = modifier
             .fillMaxSize()
+            .appDrawerTopSwipeToClose(
+                isImeVisible = finderImeVisible,
+                guardRightRailBelowHeader = false,
+                onHideIme = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                },
+                onCloseDrawer = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onFinderQueryChange("")
+                    onNavigate(LauncherScreen.HOME)
+                }
+            )
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
             .navigationBarsPadding()

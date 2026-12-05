@@ -224,6 +224,11 @@ fun HomeScreen(
     var pulldownLabel by remember { mutableStateOf("") }
     var showHomeLongPressMenu by remember { mutableStateOf(false) }
 
+    // Back (button / gesture) dismisses the long-press menu first instead of being swallowed
+    BackHandler(enabled = showHomeLongPressMenu) {
+        showHomeLongPressMenu = false
+    }
+
     val homeMenuBlurDp by animateDpAsState(
         targetValue = if (showHomeLongPressMenu) 22.dp else 0.dp,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 340f),
@@ -1914,12 +1919,33 @@ fun HomeScreen(
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.OpenWith,
+                                imageVector = Icons.Outlined.Settings,
                                 contentDescription = "Settings",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                             Text("Settings", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showHomeLongPressMenu = false
+                                    LauncherHaptics.playClick(context)
+                                    onClockEditModeToggled(true)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenWith,
+                                contentDescription = "Edit Layout",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text("Edit Layout", style = MaterialTheme.typography.labelMedium, color = Color.White)
                         }
                     }
                 }
