@@ -811,12 +811,13 @@ class MainActivity : FragmentActivity() {
                                                 scaleOut(tween(260, easing = homeEase), targetScale = 0.96f)
                                         )
                                 } else {
-                                    // Unified Home Return Animation (identical from All Apps, Finder, or any screen)
-                                    (fadeIn(tween(280, easing = homeEase)) +
-                                        scaleIn(tween(280, easing = homeEase), initialScale = 0.94f))
+                                    // Unified One UI-style Swipe-Up-to-Home Return Animation
+                                    (fadeIn(tween(260, easing = homeEase)) +
+                                        scaleIn(tween(260, easing = homeEase), initialScale = 0.96f))
                                         .togetherWith(
                                             fadeOut(tween(220, easing = homeEase)) +
-                                                scaleOut(tween(240, easing = homeEase), targetScale = 1.04f)
+                                                scaleOut(tween(260, easing = homeEase), targetScale = 0.88f) +
+                                                slideOutVertically(tween(260, easing = homeEase)) { -(it * 0.06f).toInt() }
                                         )
                                 }
                             },
@@ -1100,14 +1101,15 @@ class MainActivity : FragmentActivity() {
                                 return (slideIn + fadeInPart + zoomIn).togetherWith(slideOut + fadeOutPart + zoomOut)
                             }
 
-                            // Unified Home Return Animation from ANY screen (All Apps, Finder, Quick Access, Widgets, News, Time Away)
+                            // Unified One UI-style Swipe-Up-to-Home Return Animation from ANY screen
                             if (targetState == LauncherScreen.HOME && initialState != LauncherScreen.HOME) {
-                                val homeEase = androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.90f, 0.22f, 1.0f)
-                                (fadeIn(tween(280, easing = homeEase)) +
-                                    scaleIn(tween(280, easing = homeEase), initialScale = 0.94f))
+                                val homeEase = androidx.compose.animation.core.CubicBezierEasing(0.20f, 0.90f, 0.24f, 1.0f)
+                                (fadeIn(tween(260, easing = homeEase)) +
+                                    scaleIn(tween(260, easing = homeEase), initialScale = 0.96f))
                                     .togetherWith(
                                         fadeOut(tween(220, easing = homeEase)) +
-                                            scaleOut(tween(240, easing = homeEase), targetScale = 1.04f)
+                                            scaleOut(tween(260, easing = homeEase), targetScale = 0.88f) +
+                                            slideOutVertically(tween(260, easing = homeEase)) { -(it * 0.06f).toInt() }
                                     )
                             } else if (targetState != LauncherScreen.HOME && initialState != LauncherScreen.HOME) {
                                 when (state.lastSwipeDirection) {

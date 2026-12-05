@@ -1485,11 +1485,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val userManager = context.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
 
             val launchBundle = try {
-                android.app.ActivityOptions.makeCustomAnimation(
-                    context,
-                    android.R.anim.fade_in,
-                    android.R.anim.fade_out
-                ).toBundle()
+                val decorView = (context as? android.app.Activity)?.window?.decorView
+                if (decorView != null && decorView.width > 0 && decorView.height > 0) {
+                    val cx = decorView.width / 2
+                    val cy = decorView.height / 2
+                    android.app.ActivityOptions.makeClipRevealAnimation(
+                        decorView,
+                        cx - 48,
+                        cy - 48,
+                        96,
+                        96
+                    ).toBundle()
+                } else {
+                    null
+                }
             } catch (_: Throwable) {
                 null
             }
