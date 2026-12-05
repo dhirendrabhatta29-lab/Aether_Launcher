@@ -154,33 +154,81 @@ object GeminiService {
         return (nowMs - lastUpdatedMs) >= thresholdMs
     }
 
+    private val curatedLiteraryFallbacks = listOf(
+        "Petrichor — the earthy scent after rain falls on warm soil.",
+        "Sonder — the realization that every passerby lives a vivid, complex life.",
+        "Vellichor — the wistful atmosphere of secondhand bookshops.",
+        "Apricity — the warmth of the sun in winter.",
+        "Komorebi — sunlight filtering through the leaves of trees.",
+        "Hiraeth — a deep homesickness for a home you cannot return to.",
+        "Ephemeral — lasting for only a very short, fleeting time.",
+        "Liminal — occupying a threshold between what was and what is next.",
+        "\"We are all in the gutter, but some of us are looking at the stars.\" — Oscar Wilde",
+        "\"In the midst of winter, I found there was, within me, an invincible summer.\" — Albert Camus",
+        "\"Not all those who wander are lost.\" — J.R.R. Tolkien",
+        "\"To live is the rarest thing in the world. Most people exist, that is all.\" — Oscar Wilde",
+        "\"Beware; for I am fearless, and therefore powerful.\" — Mary Shelley",
+        "\"Time is the longest distance between two places.\" — Tennessee Williams",
+        "\"The unexamined life is not worth living.\" — Socrates",
+        "\"Simplicity is the ultimate sophistication.\" — Leonardo da Vinci"
+    )
+
+    private fun isLowQualityGreeting(candidate: String, recentHistory: List<String>): Boolean {
+        val norm = candidate.trim().lowercase(java.util.Locale.ROOT)
+        if (norm.length < 12) return true
+        val bannedPrefixes = listOf(
+            "hello world", "good morning", "good afternoon", "good evening",
+            "good night", "hello,", "hello!", "hi there", "welcome back",
+            "\"hello", "\"good morning", "\"good afternoon", "\"good evening"
+        )
+        if (bannedPrefixes.any { norm.startsWith(it) }) return true
+        if (norm.contains("hello world")) return true
+        val normHistory = recentHistory.map { it.trim().lowercase(java.util.Locale.ROOT) }
+        if (normHistory.any { it == norm }) return true
+        // Also reject if the leading word (for "Word — meaning") was already shown recently
+        val leadWord = norm.substringBefore("—").substringBefore("-").trim()
+        if (leadWord.length in 3..22 && !leadWord.contains(" ")) {
+            if (normHistory.any { h ->
+                val hLead = h.substringBefore("—").substringBefore("-").trim()
+                hLead == leadWord
+            }) return true
+        }
+        return false
+    }
+
     suspend fun fetchGeminiLiteraryGreeting(
         apiKey: String,
         previousGreeting: String = "",
+        recentHistory: List<String> = emptyList(),
         calendar: Calendar = Calendar.getInstance()
     ): String? = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) return@withContext null
-        val hour = calendar.get(Calendar.HOUR_OF_DAY)
-        val timeOfDay = when (hour) {
-            in 5..11 -> "morning"
-            in 12..16 -> "afternoon"
-            in 17..21 -> "evening"
-            else -> "late night"
-        }
-        val dayName = calendar.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, java.util.Locale.ENGLISH) ?: "today"
+        val allRecent = (recentHistory + previousGreeting).map { it.trim() }.filter { it.isNotBlank() }.distinct().takeLast(20)
         val themes = listOf(
-            "a real, rare or evocative English/classical dictionary word with its accurate concise definition formatted as 'Word — brief meaning'",
-            "an authentic, verified quote from a renowned classical or modern writer, poet, or philosopher formatted cleanly as '“Exact Quote” — Author Name'"
+            "one genuine, uncommon English dictionary word (not petrichor/sonder/serendipity if listed below) with its accurate concise definition formatted strictly as 'Word — brief meaning'",
+            "one authentic, famous, verified literary quote from a real classical or modern author/philosopher formatted strictly as '\"Exact Quote\" — Author Name'"
         )
-        val themeIdx = ((calendar.get(Calendar.MINUTE) + hour + calendar.get(Calendar.DAY_OF_YEAR)) and 0x7FFFFFFF) % themes.size
-        val avoidClause = if (previousGreeting.isNotBlank()) {
-            " Do NOT repeat or paraphrase: \"$previousGreeting\"."
+        val themeIdx = (kotlin.random.Random.nextInt(themes.size))
+        val avoidClause = if (allRecent.isNotEmpty()) {
+            " NEVER repeat or reuse any word or quote from this recent list: ${allRecent.joinToString(" | ")}."
         } else {
             ""
         }
-        val prompt = "Give ONE real literary greeting (max 20 words): ${themes[themeIdx]}. IMPORTANT: NEVER invent your own quotes, proverbs, fake attributions, or original AI poems—ONLY return a well-documented existing quote by a real writer or a genuine dictionary word & meaning.$avoidClause Output ONLY the single line, no markdown."
-        val raw = callGeminiText(apiKey, prompt)?.trim()?.trim('"')
-        if (raw.isNullOrBlank() || raw.startsWith("AI Error:")) null else raw
+        val prompt = "Return ${themes[themeIdx]} (max 18 words). STRICT RULES: NEVER output casual greetings like 'Hello world', 'Good morning', or fake quotes attributed to authors. ONLY return a real verified literary quote or a real uncommon dictionary word with its meaning.$avoidClause Output ONLY the single line, no markdown, no bullets."
+        val raw = callGeminiText(apiKey, prompt)
+            ?.lineSequence()
+            ?.firstOrNull { it.isNotBlank() }
+            ?.trim()
+            ?.removePrefix("*")
+            ?.removePrefix("-")
+            ?.trim()
+        if (!raw.isNullOrBlank() && !raw.startsWith("AI Error:") && !isLowQualityGreeting(raw, allRecent)) {
+            return@withContext raw
+        }
+        // Fallback to a non-repeating verified literary quote or rare word
+        val freshFallback = curatedLiteraryFallbacks.firstOrNull { !isLowQualityGreeting(it, allRecent) }
+            ?: curatedLiteraryFallbacks.random()
+        freshFallback
     }
 
     suspend fun generateAiWidget(

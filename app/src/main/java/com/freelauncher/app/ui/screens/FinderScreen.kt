@@ -1118,17 +1118,18 @@ fun FinderScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
-            val pillFill = Brush.linearGradient(
+            val pillFill = Brush.verticalGradient(
                 colors = listOf(
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                    Color.White.copy(alpha = 0.16f),
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.08f)
                 )
             )
-            val pillBorder = Brush.linearGradient(
+            val pillBorder = Brush.verticalGradient(
                 colors = listOf(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                    Color.White.copy(alpha = 0.36f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.10f)
                 )
             )
             Box(

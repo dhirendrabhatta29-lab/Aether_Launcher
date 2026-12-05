@@ -127,18 +127,19 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                         onExpand()
                     },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.26f),
                     border = androidx.compose.foundation.BorderStroke(
-                        1.2.dp,
-                        Brush.linearGradient(
+                        1.dp,
+                        Brush.verticalGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                                Color.White.copy(alpha = 0.36f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.10f)
                             )
                         )
                     ),
-                    tonalElevation = 6.dp,
-                    shadowElevation = 6.dp,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .size(56.dp)
                         .testTag("all_apps_expand_search_fab")
@@ -147,23 +148,24 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Search Apps",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(24.dp)
                         )
                     }
                 }
             } else {
-                val pillFill = Brush.linearGradient(
+                val pillFill = Brush.verticalGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                        Color.White.copy(alpha = 0.16f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.08f)
                     )
                 )
-                val pillBorder = Brush.linearGradient(
+                val pillBorder = Brush.verticalGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.62f),
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                        Color.White.copy(alpha = 0.36f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.10f)
                     )
                 )
                 Box(

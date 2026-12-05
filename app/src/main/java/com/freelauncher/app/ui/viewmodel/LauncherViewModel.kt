@@ -253,8 +253,109 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val repository = LauncherRepository(application)
 
-    private val _uiState = MutableStateFlow(LauncherUiState())
+    private val fastBootPrefs = application.getSharedPreferences("aether_fast_boot_home", Context.MODE_PRIVATE)
+    private val geminiHistoryPrefs = application.getSharedPreferences("aether_gemini_history", Context.MODE_PRIVATE)
+
+    private val _uiState = MutableStateFlow(loadFastBootState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+
+    private val launcherAppsService =
+        application.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? android.content.pm.LauncherApps
+    private val launcherAppsCallback = object : android.content.pm.LauncherApps.Callback() {
+        override fun onPackageRemoved(packageName: String?, user: android.os.UserHandle?) {
+            refreshApps(forceRefresh = true)
+        }
+        override fun onPackageAdded(packageName: String?, user: android.os.UserHandle?) {
+            refreshApps(forceRefresh = true)
+        }
+        override fun onPackageChanged(packageName: String?, user: android.os.UserHandle?) {
+            refreshApps(forceRefresh = true)
+        }
+        override fun onPackagesAvailable(packageNames: Array<out String>?, user: android.os.UserHandle?, replacing: Boolean) {
+            refreshApps(forceRefresh = true)
+        }
+        override fun onPackagesUnavailable(packageNames: Array<out String>?, user: android.os.UserHandle?, replacing: Boolean) {
+            refreshApps(forceRefresh = true)
+        }
+    }
+
+    private fun loadFastBootState(): LauncherUiState {
+        return try {
+            if (!fastBootPrefs.getBoolean("has_snapshot", false)) return LauncherUiState()
+            val quickKeysRaw = fastBootPrefs.getString("home_quick_icon_keys", null)
+            val quickKeys = quickKeysRaw?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?: listOf("music", "phone")
+            val homeElementsRaw = fastBootPrefs.getString("home_elements_config", null)
+            val homeElements = if (!homeElementsRaw.isNullOrBlank()) {
+                HomeElementsConfig.deserialize(homeElementsRaw)
+            } else HomeElementsConfig()
+            val clockStyleId = fastBootPrefs.getString("clock_style", "large_digital") ?: "large_digital"
+            val vAlignId = fastBootPrefs.getString("time_card_v_align", "center") ?: "center"
+            val hAlignId = fastBootPrefs.getString("time_card_h_align", "center") ?: "center"
+            val fontId = fastBootPrefs.getString("font_family", "monospace") ?: "monospace"
+            val themeId = fastBootPrefs.getString("theme_style", "oled_black") ?: "oled_black"
+            LauncherUiState(
+                clockStyle = ClockStyle.entries.find { it.id == clockStyleId } ?: ClockStyle.LARGE_DIGITAL,
+                timeCardVAlign = TimeCardVerticalAlign.entries.find { it.id == vAlignId } ?: TimeCardVerticalAlign.CENTER,
+                timeCardHAlign = TimeCardHorizontalAlign.entries.find { it.id == hAlignId } ?: TimeCardHorizontalAlign.CENTER,
+                timeCardOffsetX = fastBootPrefs.getFloat("time_card_offset_x", 0f),
+                timeCardOffsetY = fastBootPrefs.getFloat("time_card_offset_y", 0f),
+                timeCardScale = fastBootPrefs.getFloat("time_card_scale", 1.0f),
+                fontFamily = LauncherFont.entries.find { it.id == fontId } ?: LauncherFont.MONOSPACE,
+                themeMode = LauncherThemeMode.entries.find { it.id == themeId } ?: LauncherThemeMode.OLED_BLACK,
+                wallpaperId = fastBootPrefs.getString("wallpaper_id", "system_wallpaper") ?: "system_wallpaper",
+                customWallpaperUri = fastBootPrefs.getString("custom_wallpaper_uri", null)?.takeIf { it.isNotBlank() },
+                wallpaperDim = fastBootPrefs.getFloat("wallpaper_dim", 0.25f),
+                customGreeting = fastBootPrefs.getString("custom_greeting", "auto") ?: "auto",
+                cachedGeminiGreeting = fastBootPrefs.getString("cached_gemini_greeting", "") ?: "",
+                showOnboardingGuide = !fastBootPrefs.getBoolean("onboarding_completed", false),
+                showWeatherBatteryGlance = fastBootPrefs.getBoolean("show_weather_battery_glance", false),
+                clockBackgroundStyle = fastBootPrefs.getString("clock_background_style", "none") ?: "none",
+                homeQuickIconsStyle = fastBootPrefs.getString("home_quick_icons_style", "frosted") ?: "frosted",
+                homeQuickIconsSizeDp = fastBootPrefs.getInt("home_quick_icons_size_dp", 38),
+                homeQuickIconKeys = quickKeys,
+                showHomeStickyNote = fastBootPrefs.getBoolean("show_home_sticky_note", false),
+                homeStickyNoteText = fastBootPrefs.getString("home_sticky_note_text", "") ?: "",
+                finderButtonOffsetXDp = fastBootPrefs.getInt("finder_button_offset_x_dp", 24),
+                finderButtonOffsetYDp = fastBootPrefs.getInt("finder_button_offset_y_dp", 44),
+                homeElementsConfig = homeElements
+            )
+        } catch (_: Throwable) {
+            LauncherUiState()
+        }
+    }
+
+    private fun persistFastBootState(s: LauncherUiState) {
+        try {
+            fastBootPrefs.edit()
+                .putBoolean("has_snapshot", true)
+                .putString("clock_style", s.clockStyle.id)
+                .putString("time_card_v_align", s.timeCardVAlign.id)
+                .putString("time_card_h_align", s.timeCardHAlign.id)
+                .putFloat("time_card_offset_x", s.timeCardOffsetX)
+                .putFloat("time_card_offset_y", s.timeCardOffsetY)
+                .putFloat("time_card_scale", s.timeCardScale)
+                .putString("font_family", s.fontFamily.id)
+                .putString("theme_style", s.themeMode.id)
+                .putString("wallpaper_id", s.wallpaperId)
+                .putString("custom_wallpaper_uri", s.customWallpaperUri ?: "")
+                .putFloat("wallpaper_dim", s.wallpaperDim)
+                .putString("custom_greeting", s.customGreeting)
+                .putString("cached_gemini_greeting", s.cachedGeminiGreeting)
+                .putBoolean("onboarding_completed", !s.showOnboardingGuide)
+                .putBoolean("show_weather_battery_glance", s.showWeatherBatteryGlance)
+                .putString("clock_background_style", s.clockBackgroundStyle)
+                .putString("home_quick_icons_style", s.homeQuickIconsStyle)
+                .putInt("home_quick_icons_size_dp", s.homeQuickIconsSizeDp)
+                .putString("home_quick_icon_keys", s.homeQuickIconKeys.joinToString(","))
+                .putBoolean("show_home_sticky_note", s.showHomeStickyNote)
+                .putString("home_sticky_note_text", s.homeStickyNoteText)
+                .putInt("finder_button_offset_x_dp", s.finderButtonOffsetXDp)
+                .putInt("finder_button_offset_y_dp", s.finderButtonOffsetYDp)
+                .putString("home_elements_config", HomeElementsConfig.serialize(s.homeElementsConfig))
+                .apply()
+        } catch (_: Throwable) {}
+    }
 
     private val _scribbleSearchState = MutableStateFlow(com.freelauncher.app.ui.util.ScribbleSearchState())
     val scribbleSearchState: StateFlow<com.freelauncher.app.ui.util.ScribbleSearchState> = _scribbleSearchState.asStateFlow()
@@ -275,6 +376,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val scribbleRecognizer = com.freelauncher.app.data.service.ScribbleRecognizer(application)
 
     init {
+        try {
+            launcherAppsService?.registerCallback(launcherAppsCallback)
+        } catch (_: Throwable) {}
         startTimeTicker()
         observeMediaSession()
         observeScribbleModelStatus()
@@ -718,6 +822,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         rssFontScale = rssFontScale
                     )
                 }
+                persistFastBootState(_uiState.value)
             }
         }
     }
@@ -1379,6 +1484,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? android.content.pm.LauncherApps
             val userManager = context.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
 
+            val launchBundle = try {
+                android.app.ActivityOptions.makeCustomAnimation(
+                    context,
+                    android.R.anim.fade_in,
+                    android.R.anim.fade_out
+                ).toBundle()
+            } catch (_: Throwable) {
+                null
+            }
+
             if (app.isDualApp && launcherApps != null && userManager != null) {
                 val targetUser = userManager.getUserForSerialNumber(app.userSerialNumber)
                 if (targetUser != null) {
@@ -1389,7 +1504,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         activities.firstOrNull()?.componentName
                     }
                     if (componentName != null) {
-                        launcherApps.startMainActivity(componentName, targetUser, null, null)
+                        launcherApps.startMainActivity(componentName, targetUser, null, launchBundle)
                         return
                     }
                 }
@@ -1417,7 +1532,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
             if (intent != null) {
                 com.freelauncher.app.ui.util.LauncherHaptics.playAppLaunch(context)
-                context.startActivity(intent)
+                if (launchBundle != null) {
+                    context.startActivity(intent, launchBundle)
+                } else {
+                    context.startActivity(intent)
+                }
             } else {
                 android.widget.Toast.makeText(context, "${app.label} is not installed", android.widget.Toast.LENGTH_SHORT).show()
             }
@@ -3033,12 +3152,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(isRefreshingGeminiGreeting = true) }
         viewModelScope.launch {
             try {
+                val historyRaw = geminiHistoryPrefs.getString("recent_greetings", "") ?: ""
+                val recentHistory = historyRaw.split("\n").map { it.trim() }.filter { it.isNotBlank() }
                 val fresh = com.freelauncher.app.data.service.GeminiService.fetchGeminiLiteraryGreeting(
                     apiKey = key,
-                    previousGreeting = currentState.cachedGeminiGreeting
+                    previousGreeting = currentState.cachedGeminiGreeting,
+                    recentHistory = recentHistory
                 )
                 if (!fresh.isNullOrBlank()) {
                     val savedTs = System.currentTimeMillis()
+                    val updatedHistory = (recentHistory + fresh).distinct().takeLast(25)
+                    geminiHistoryPrefs.edit().putString("recent_greetings", updatedHistory.joinToString("\n")).apply()
                     _uiState.update {
                         it.copy(
                             cachedGeminiGreeting = fresh,
@@ -3604,6 +3728,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     override fun onCleared() {
         super.onCleared()
+        try {
+            launcherAppsService?.unregisterCallback(launcherAppsCallback)
+        } catch (_: Throwable) {}
         scribbleRecognizer.close()
         mediaSessionManager.release()
         weatherJob?.cancel()

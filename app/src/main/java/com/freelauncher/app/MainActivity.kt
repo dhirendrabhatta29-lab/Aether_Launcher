@@ -801,74 +801,23 @@ class MainActivity : FragmentActivity() {
                                     }
                                 },
                             transitionSpec = {
-                                val easingCurve = when (state.pageTransitionPreset) {
-                                    "metro_smooth" -> androidx.compose.animation.core.CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
-                                    "silky_quart" -> androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
-                                    "linear_glide" -> androidx.compose.animation.core.LinearOutSlowInEasing
-                                    "minimal_fade" -> androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
-                                    else -> androidx.compose.animation.core.CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
-                                }
-                                val offsetAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> =
-                                    if (state.animUseSpringPhysics) {
-                                        androidx.compose.animation.core.spring(
-                                            dampingRatio = state.animSpringDamping,
-                                            stiffness = state.animSpringStiffness
-                                        )
-                                    } else {
-                                        tween(durationMillis = state.animSlideDurationMs, easing = easingCurve)
-                                    }
-                                val floatAnimSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
-                                    if (state.animUseSpringPhysics) {
-                                        androidx.compose.animation.core.spring(
-                                            dampingRatio = state.animSpringDamping,
-                                            stiffness = state.animSpringStiffness
-                                        )
-                                    } else {
-                                        tween(durationMillis = state.animSlideDurationMs, easing = easingCurve)
-                                    }
-                                val fadeInPart: EnterTransition = if (state.animFadeEnabled) {
-                                    fadeIn(tween(durationMillis = state.animFadeDurationMs, easing = easingCurve))
-                                } else EnterTransition.None
-                                val fadeOutPart: ExitTransition = if (state.animFadeEnabled) {
-                                    fadeOut(tween(durationMillis = state.animFadeDurationMs, easing = easingCurve))
-                                } else ExitTransition.None
-                                val zoomIn: EnterTransition = if (state.animScaleEnabled) {
-                                    scaleIn(floatAnimSpec, initialScale = state.animScaleFactor)
-                                } else EnterTransition.None
-                                val zoomOut: ExitTransition = if (state.animScaleEnabled) {
-                                    scaleOut(floatAnimSpec, targetScale = state.animScaleFactor)
-                                } else ExitTransition.None
-                                val slideFrac = state.animSlideDistanceFraction.coerceIn(0.15f, 1.0f)
-                                fun dist(full: Int): Int = (full * slideFrac).toInt()
-                                fun directionalVertical(enterFromBottom: Boolean): ContentTransform {
-                                    val slideIn = if (state.animSlideEnabled) {
-                                        slideInVertically(offsetAnimSpec) { if (enterFromBottom) dist(it) else -dist(it) }
-                                    } else EnterTransition.None
-                                    val slideOut = if (state.animSlideEnabled) {
-                                        slideOutVertically(offsetAnimSpec) { if (enterFromBottom) -dist(it) / 3 else dist(it) / 3 }
-                                    } else ExitTransition.None
-                                    return (slideIn + fadeInPart + zoomIn).togetherWith(slideOut + fadeOutPart + zoomOut)
-                                }
-
+                                val homeEase = androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.90f, 0.22f, 1.0f)
                                 if (targetState) {
-                                    directionalVertical(enterFromBottom = true)
-                                } else if (state.uniformSwipeToHomeAnim) {
-                                    when (state.uniformHomeAnimStyle) {
-                                        "slide_up" -> (slideInVertically(offsetAnimSpec) { dist(it) } + fadeInPart + zoomIn)
-                                            .togetherWith(slideOutVertically(offsetAnimSpec) { -dist(it) } + fadeOutPart + zoomOut)
-                                        "slide_down" -> (slideInVertically(offsetAnimSpec) { -dist(it) } + fadeInPart + zoomIn)
-                                            .togetherWith(slideOutVertically(offsetAnimSpec) { dist(it) } + fadeOutPart + zoomOut)
-                                        "crossfade" -> fadeIn(tween(state.animFadeDurationMs, easing = easingCurve))
-                                            .togetherWith(fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)))
-                                        else -> (fadeIn(tween(state.animFadeDurationMs, easing = easingCurve)) +
-                                            scaleIn(floatAnimSpec, initialScale = state.animScaleFactor.coerceAtMost(0.94f)))
-                                            .togetherWith(
-                                                fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)) +
-                                                    scaleOut(floatAnimSpec, targetScale = 1.05f)
-                                            )
-                                    }
+                                    // Opening All Apps or Finder overlay
+                                    (slideInVertically(tween(280, easing = homeEase)) { (it * 0.14f).toInt() } +
+                                        fadeIn(tween(240, easing = homeEase)))
+                                        .togetherWith(
+                                            fadeOut(tween(200, easing = homeEase)) +
+                                                scaleOut(tween(260, easing = homeEase), targetScale = 0.96f)
+                                        )
                                 } else {
-                                    directionalVertical(enterFromBottom = false)
+                                    // Unified Home Return Animation (identical from All Apps, Finder, or any screen)
+                                    (fadeIn(tween(280, easing = homeEase)) +
+                                        scaleIn(tween(280, easing = homeEase), initialScale = 0.94f))
+                                        .togetherWith(
+                                            fadeOut(tween(220, easing = homeEase)) +
+                                                scaleOut(tween(240, easing = homeEase), targetScale = 1.04f)
+                                        )
                                 }
                             },
                             label = "samsung_canvas_overlay_transition"
@@ -1151,22 +1100,15 @@ class MainActivity : FragmentActivity() {
                                 return (slideIn + fadeInPart + zoomIn).togetherWith(slideOut + fadeOutPart + zoomOut)
                             }
 
-                            // Uniform Swipe-to-Home Animation override when enabled (identical return animation from ANY screen)
-                            if (state.uniformSwipeToHomeAnim && targetState == LauncherScreen.HOME && initialState != LauncherScreen.HOME) {
-                                when (state.uniformHomeAnimStyle) {
-                                    "slide_up" -> (slideInVertically(offsetAnimSpec) { dist(it) } + fadeInPart + zoomIn)
-                                        .togetherWith(slideOutVertically(offsetAnimSpec) { -dist(it) } + fadeOutPart + zoomOut)
-                                    "slide_down" -> (slideInVertically(offsetAnimSpec) { -dist(it) } + fadeInPart + zoomIn)
-                                        .togetherWith(slideOutVertically(offsetAnimSpec) { dist(it) } + fadeOutPart + zoomOut)
-                                    "crossfade" -> fadeIn(tween(state.animFadeDurationMs, easing = easingCurve))
-                                        .togetherWith(fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)))
-                                    else -> (fadeIn(tween(state.animFadeDurationMs, easing = easingCurve)) +
-                                        scaleIn(floatAnimSpec, initialScale = state.animScaleFactor.coerceAtMost(0.94f)))
-                                        .togetherWith(
-                                            fadeOut(tween(state.animFadeDurationMs, easing = easingCurve)) +
-                                                scaleOut(floatAnimSpec, targetScale = 1.05f)
-                                        )
-                                }
+                            // Unified Home Return Animation from ANY screen (All Apps, Finder, Quick Access, Widgets, News, Time Away)
+                            if (targetState == LauncherScreen.HOME && initialState != LauncherScreen.HOME) {
+                                val homeEase = androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.90f, 0.22f, 1.0f)
+                                (fadeIn(tween(280, easing = homeEase)) +
+                                    scaleIn(tween(280, easing = homeEase), initialScale = 0.94f))
+                                    .togetherWith(
+                                        fadeOut(tween(220, easing = homeEase)) +
+                                            scaleOut(tween(240, easing = homeEase), targetScale = 1.04f)
+                                    )
                             } else if (targetState != LauncherScreen.HOME && initialState != LauncherScreen.HOME) {
                                 when (state.lastSwipeDirection) {
                                     com.freelauncher.app.ui.viewmodel.SwipeDirection.LEFT -> directionalHorizontal(enterFromRight = true)
@@ -1464,14 +1406,10 @@ class MainActivity : FragmentActivity() {
         if (unlockAt > 0L && (android.os.SystemClock.elapsedRealtime() - unlockAt) in 0L..900L) {
             viewModel.triggerUnlockRipple()
         }
-        // Re-assert translucent wallpaper surface on unlock/return so live/system wallpaper never flashes black
-        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
         com.freelauncher.app.ui.util.SystemPanelHelper.pingLsposedBridge(this)
-        viewModel.refreshApps(forceRefresh = true)
+        viewModel.refreshApps(forceRefresh = false)
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()
         if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {
