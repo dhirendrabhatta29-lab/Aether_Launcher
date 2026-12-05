@@ -784,46 +784,31 @@ class MainActivity : FragmentActivity() {
                     ) {
                     if (state.enableSamsungPagerCanvas) {
                         val isOverlayScreen = state.currentScreen !in horizontalRingScreens
-                        AnimatedContent(
-                            targetState = isOverlayScreen,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    if (predictiveBackProgress > 0.001f) {
-                                        val s = 1f - (predictiveBackProgress * 0.14f)
-                                        scaleX = s
-                                        scaleY = s
-                                        val dir = if (predictiveBackEdge == 0) 1f else -1f
-                                        translationX = dir * predictiveBackProgress * 92f
-                                        alpha = 1f - (predictiveBackProgress * 0.22f)
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape((predictiveBackProgress * 32f).dp)
-                                        clip = true
+                        var lastOverlayScreen by remember { mutableStateOf(LauncherScreen.ALL_APPS) }
+                        if (isOverlayScreen) {
+                            lastOverlayScreen = state.currentScreen
+                        }
+                        val homeEase = remember { androidx.compose.animation.core.CubicBezierEasing(0.20f, 0.90f, 0.24f, 1.0f) }
+                        val homeLayerAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (isOverlayScreen) 0f else 1f,
+                            animationSpec = tween(durationMillis = 240, easing = homeEase),
+                            label = "home_underlay_alpha"
+                        )
+                        val homeLayerScale by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (isOverlayScreen) 0.95f else 1f,
+                            animationSpec = tween(durationMillis = 260, easing = homeEase),
+                            label = "home_underlay_scale"
+                        )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = homeLayerAlpha
+                                        scaleX = homeLayerScale
+                                        scaleY = homeLayerScale
                                     }
-                                },
-                            transitionSpec = {
-                                val homeEase = androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.90f, 0.22f, 1.0f)
-                                if (targetState) {
-                                    // Opening All Apps or Finder overlay
-                                    (slideInVertically(tween(280, easing = homeEase)) { (it * 0.14f).toInt() } +
-                                        fadeIn(tween(240, easing = homeEase)))
-                                        .togetherWith(
-                                            fadeOut(tween(200, easing = homeEase)) +
-                                                scaleOut(tween(260, easing = homeEase), targetScale = 0.96f)
-                                        )
-                                } else {
-                                    // Unified One UI-style Swipe-Up-to-Home Return Animation
-                                    (fadeIn(tween(260, easing = homeEase)) +
-                                        scaleIn(tween(260, easing = homeEase), initialScale = 0.96f))
-                                        .togetherWith(
-                                            fadeOut(tween(220, easing = homeEase)) +
-                                                scaleOut(tween(260, easing = homeEase), targetScale = 0.88f) +
-                                                slideOutVertically(tween(260, easing = homeEase)) { -(it * 0.06f).toInt() }
-                                        )
-                                }
-                            },
-                            label = "samsung_canvas_overlay_transition"
-                        ) { showingOverlay ->
-                            if (!showingOverlay) {
+                            ) {
                                 SamsungContinuousHomePager(
                                     state = state,
                                     currentTimeFlow = viewModel.currentTime,
@@ -900,8 +885,31 @@ class MainActivity : FragmentActivity() {
                                     onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) },
                                     onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) }
                                 )
-                            } else {
-                                when (state.currentScreen) {
+                            }
+
+                            AnimatedVisibility(
+                                visible = isOverlayScreen,
+                                enter = slideInVertically(tween(260, easing = homeEase)) { (it * 0.12f).toInt() } +
+                                    fadeIn(tween(220, easing = homeEase)),
+                                exit = fadeOut(tween(200, easing = homeEase)) +
+                                    scaleOut(tween(240, easing = homeEase), targetScale = 0.90f) +
+                                    slideOutVertically(tween(240, easing = homeEase)) { -(it * 0.05f).toInt() },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        if (predictiveBackProgress > 0.001f) {
+                                            val s = 1f - (predictiveBackProgress * 0.14f)
+                                            scaleX = s
+                                            scaleY = s
+                                            val dir = if (predictiveBackEdge == 0) 1f else -1f
+                                            translationX = dir * predictiveBackProgress * 92f
+                                            alpha = 1f - (predictiveBackProgress * 0.22f)
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape((predictiveBackProgress * 32f).dp)
+                                            clip = true
+                                        }
+                                    }
+                            ) {
+                                when (lastOverlayScreen) {
                                     LauncherScreen.ALL_APPS -> AllAppsScreen(
                                         state = state,
                                         onLaunchApp = onLaunchApp,
