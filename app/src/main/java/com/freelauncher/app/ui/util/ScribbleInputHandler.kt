@@ -181,8 +181,8 @@ fun Modifier.scribbleInputHandler(
                         }
 
                         val dist = hypot(currentX - lastX, currentY - lastY)
-                        // Record points cleanly from initial hooks/stems (>2.5px) so ML Kit keeps complete letter geometry
-                        if (dist > 2.5f) {
+                        // Record points cleanly from initial hooks/stems (>2.0px) so ML Kit keeps complete letter geometry
+                        if (dist > 2.0f) {
                             val pt = ScribblePoint(
                                 x = currentX,
                                 y = currentY,
@@ -192,15 +192,15 @@ fun Modifier.scribbleInputHandler(
                             lastX = currentX
                             lastY = currentY
 
-                            val strokeStartThreshold = if (currentScribbleEnabled && !startedAboveScribbleZone) 6f else 12f
+                            val strokeStartThreshold = if (currentScribbleEnabled && !startedAboveScribbleZone) 5f else 12f
                             if (totalDist > strokeStartThreshold || isStrokeActive) {
                                 isStrokeActive = true
                                 dragChange.consume()
 
                                 if (allowHandwriting) {
                                     val suppressInkForSwipe = !currentHasPendingStrokes &&
-                                        totalDist < 120f &&
-                                        elapsedMs < 95L &&
+                                        totalDist < 105f &&
+                                        elapsedMs < 75L &&
                                         ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
                                             points = strokePoints,
                                             smartFilterEnabled = currentSmartSwipeFilter

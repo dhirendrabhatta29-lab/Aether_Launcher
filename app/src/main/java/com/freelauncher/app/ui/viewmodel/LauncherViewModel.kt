@@ -2478,10 +2478,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             clearScribbleSearch()
             return
         }
+        val appContext = getApplication<Application>()
+        val learnedBoosts = com.freelauncher.app.data.service.SearchLearningStore.getBoostsForQuery(
+            appContext,
+            cleanQuery
+        )
         val matchingApps = com.freelauncher.app.data.service.InstalledAppMatcher.matchAppsWithHighlight(
             installedApps = _uiState.value.installedApps,
             query = cleanQuery,
-            isScribbleSearch = true
+            isScribbleSearch = true,
+            learnedBoosts = learnedBoosts
         )
         _scribbleSearchState.update {
             it.copy(
@@ -2491,10 +2497,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 currentStroke = null
             )
         }
-        if (_uiState.value.autoLaunchSingleScribbleMatch && matchingApps.size == 1) {
-            val soleMatch = matchingApps.first().app
-            clearScribbleSearch()
-            launchApp(getApplication(), soleMatch)
+        if (_uiState.value.autoLaunchSingleScribbleMatch && matchingApps.isNotEmpty()) {
+            val top = matchingApps.first().app
+            val second = matchingApps.getOrNull(1)?.app
+            val normQ = cleanQuery.lowercase(java.util.Locale.ROOT)
+            val topLearned = learnedBoosts[top.packageName] ?: 0
+            val secondLearned = if (second != null) learnedBoosts[second.packageName] ?: 0 else 0
+            val topExactLabel = top.label.trim().lowercase(java.util.Locale.ROOT) == normQ
+            val secondExactLabel = second?.label?.trim()?.lowercase(java.util.Locale.ROOT) == normQ
+
+            val shouldAutoLaunch = when {
+                matchingApps.size == 1 -> true
+                cleanQuery.length >= 3 && topLearned >= 2 && topLearned >= secondLearned * 2 -> true
+                cleanQuery.length >= 4 && topExactLabel && !secondExactLabel && secondLearned <= topLearned -> true
+                else -> false
+            }
+            if (shouldAutoLaunch) {
+                com.freelauncher.app.data.service.SearchLearningStore.recordSelection(
+                    appContext,
+                    cleanQuery,
+                    top.packageName
+                )
+                clearScribbleSearch()
+                launchApp(appContext, top)
+            }
         }
     }
 

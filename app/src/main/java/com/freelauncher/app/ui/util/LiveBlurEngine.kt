@@ -7,6 +7,16 @@ import android.os.Build
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.viewinterop.AndroidView
 
 /**
  * Native Hardware GPU Live Blur Engine for Aether (Samsung OneUI + AOSP Android 12–15).
@@ -89,5 +99,99 @@ object LiveBlurEngine {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    /**
+     * Applies Samsung OneUI real-time GPU canvas blur (BLUR_MODE_CANVAS = 2) to a single view
+     * so floating pills (like Search Bars) genuinely blur live scrolling content behind them.
+     */
+    fun applySamsungCanvasBlur(
+        view: View,
+        radiusPx: Int,
+        cornerRadiusPx: Float,
+        tintColorArgb: Int
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        return try {
+            val semBlurInfoClass = Class.forName("android.view.SemBlurInfo")
+            val setBlurMethod = View::class.java.getMethod("semSetBlurInfo", semBlurInfoClass)
+            if (radiusPx <= 0) {
+                setBlurMethod.invoke(view, null)
+                true
+            } else {
+                val builderClass = Class.forName("android.view.SemBlurInfo\$Builder")
+                // BLUR_MODE_CANVAS = 2 (blurs the live UI canvas directly behind this view)
+                val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(2)
+                builderClass.getMethod("setRadius", Int::class.javaPrimitiveType).invoke(builder, radiusPx.coerceIn(16, 180))
+                try {
+                    builderClass.getMethod("setBackgroundCornerRadius", Float::class.javaPrimitiveType)
+                        .invoke(builder, cornerRadiusPx)
+                } catch (_: Throwable) {}
+                try {
+                    builderClass.getMethod("setBackgroundColor", Int::class.javaPrimitiveType)
+                        .invoke(builder, tintColorArgb)
+                } catch (_: Throwable) {}
+                val blurInfo = builderClass.getMethod("build").invoke(builder)
+                setBlurMethod.invoke(view, blurInfo)
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+}
+
+/**
+ * Real-time GPU live-blur backdrop for search bars & floating docks.
+ * Uses Samsung OneUI SemBlurInfo(BLUR_MODE_CANVAS) on Galaxy devices so icons/content
+ * scrolling directly underneath are live-blurred on GPU, with a clean frosted fallback on AOSP.
+ */
+@Composable
+fun LiveBlurGlassBackdrop(
+    cornerRadius: Dp,
+    tintColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    blurRadiusPx: Int = 96
+) {
+    val density = LocalDensity.current
+    val cornerPx = with(density) { cornerRadius.toPx() }
+    val supportsSemCanvasBlur = remember {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && try {
+            Class.forName("android.view.SemBlurInfo")
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    Box(modifier = modifier) {
+        if (supportsSemCanvasBlur) {
+            AndroidView(
+                factory = { ctx ->
+                    View(ctx).apply {
+                        LiveBlurEngine.applySamsungCanvasBlur(this, blurRadiusPx, cornerPx, 0x00000000)
+                    }
+                },
+                update = { view ->
+                    LiveBlurEngine.applySamsungCanvasBlur(view, blurRadiusPx, cornerPx, 0x00000000)
+                },
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        // Rich frosted glass gradient overlay so content beneath is smoothly diffused even inside a single ComposeView surface
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(
+                            tintColor.copy(alpha = (tintColor.alpha + 0.42f).coerceIn(0.76f, 0.90f)),
+                            tintColor.copy(alpha = (tintColor.alpha + 0.34f).coerceIn(0.70f, 0.85f)),
+                            tintColor.copy(alpha = (tintColor.alpha + 0.46f).coerceIn(0.80f, 0.92f))
+                        )
+                    ),
+                    shape = RoundedCornerShape(cornerRadius)
+                )
+        )
     }
 }

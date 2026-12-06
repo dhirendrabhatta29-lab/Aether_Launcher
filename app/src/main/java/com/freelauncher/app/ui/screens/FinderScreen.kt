@@ -183,6 +183,12 @@ fun FinderScreen(
     val rootCmdScope = rememberCoroutineScope()
     val finderListState = rememberLazyListState()
     TrackScrollHaptics(finderListState)
+    LaunchedEffect(finderListState.isScrollInProgress) {
+        if (finderListState.isScrollInProgress) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
 
     // Auto-open queries ending with '?' directly in Chrome
     var lastAutoChromeQuery by remember { mutableStateOf("") }
@@ -301,7 +307,7 @@ fun FinderScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -309,14 +315,19 @@ fun FinderScreen(
                     val suggestions = state.mostUsedApps
                         .ifEmpty { state.installedApps.take(8) }
                         .take(8)
+                    val suggestionIconMode = if (state.iconDisplayMode == IconDisplayMode.TEXT_ONLY) {
+                        IconDisplayMode.ORIGINAL
+                    } else {
+                        state.iconDisplayMode
+                    }
                     if (suggestions.isNotEmpty()) {
                         item(key = "finder_app_suggestions") {
                             LiquidGlassCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 20.dp
+                                cornerRadius = 22.dp
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(
@@ -327,38 +338,53 @@ fun FinderScreen(
                                         ),
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    suggestions.chunked(2).forEach { rowApps ->
+                                    suggestions.chunked(4).forEach { rowApps ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             rowApps.forEach { suggestedApp ->
-                                                Surface(
-                                                    onClick = {
-                                                        LauncherHaptics.playClick(context)
-                                                        keyboardController?.hide()
-                                                        onLaunchApp(suggestedApp)
-                                                    },
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = suggestedApp.label,
-                                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .combinedClickable(
+                                                            onClick = {
+                                                                LauncherHaptics.playClick(context)
+                                                                keyboardController?.hide()
+                                                                onLaunchApp(suggestedApp)
+                                                            },
+                                                            onLongClick = {
+                                                                LauncherHaptics.playLongPress(context)
+                                                                onLongPressApp(suggestedApp)
+                                                            }
                                                         )
-                                                    }
+                                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    AppIcon(
+                                                        app = suggestedApp,
+                                                        mode = suggestionIconMode,
+                                                        iconPackPackage = state.selectedIconPackPackage,
+                                                        iconPackManager = effectiveIconPackManager,
+                                                        minimalConfig = state.minimalIconPackConfig,
+                                                        size = 42.dp
+                                                    )
+                                                    Text(
+                                                        text = suggestedApp.label,
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.Medium,
+                                                            fontSize = 11.sp
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        textAlign = TextAlign.Center,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
                                                 }
                                             }
-                                            if (rowApps.size == 1) {
+                                            repeat((4 - rowApps.size).coerceAtLeast(0)) {
                                                 Spacer(modifier = Modifier.weight(1f))
                                             }
                                         }
@@ -553,7 +579,7 @@ fun FinderScreen(
                             }
                         }
 
-                        // Matching Apps
+                        // Matching Apps in a neat, minimal LiquidGlass card
                         if (matchingApps.isNotEmpty()) {
                             item(key = "finder_apps_header") {
                                 Text(
@@ -566,90 +592,72 @@ fun FinderScreen(
                                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
                                 )
                             }
-                            items(
-                                items = matchingApps,
-                                key = { "finder_app_${it.id.ifBlank { "${it.packageName}/${it.activityName}" }}" }
-                            ) { app ->
-                                val appTextAlignment = when (state.allAppsAlignment) {
-                                    AllAppsAlignment.LEFT -> TextAlign.Start
-                                    AllAppsAlignment.CENTER -> TextAlign.Center
-                                    AllAppsAlignment.RIGHT -> TextAlign.End
+                            item(key = "finder_apps_card") {
+                                val resultIconMode = if (state.iconDisplayMode == IconDisplayMode.TEXT_ONLY) {
+                                    IconDisplayMode.ORIGINAL
+                                } else {
+                                    state.iconDisplayMode
                                 }
-                                val boxContentAlignment = when (state.allAppsAlignment) {
-                                    AllAppsAlignment.LEFT -> Alignment.CenterStart
-                                    AllAppsAlignment.CENTER -> Alignment.Center
-                                    AllAppsAlignment.RIGHT -> Alignment.CenterEnd
-                                }
-                                val showIcon = state.iconDisplayMode != IconDisplayMode.TEXT_ONLY
-
-                                Box(
+                                LiquidGlassCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 44.dp)
-                                        .combinedClickable(
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                if (state.finderQuery.isNotBlank()) {
-                                                    com.freelauncher.app.data.service.SearchLearningStore.recordSelection(
-                                                        context,
-                                                        state.finderQuery,
-                                                        app.packageName
-                                                    )
-                                                }
-                                                keyboardController?.hide()
-                                                onLaunchApp(app)
-                                            },
-                                            onLongClick = {
-                                                LauncherHaptics.playClick(context)
-                                                onLongPressApp(app)
-                                            }
-                                        )
-                                        .padding(vertical = 5.dp),
-                                    contentAlignment = boxContentAlignment
+                                        .animateItem(),
+                                    cornerRadius = 20.dp
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = when (state.allAppsAlignment) {
-                                            AllAppsAlignment.LEFT -> Arrangement.Start
-                                            AllAppsAlignment.CENTER -> Arrangement.Center
-                                            AllAppsAlignment.RIGHT -> Arrangement.End
-                                        }
-                                    ) {
-                                        if (showIcon && state.allAppsAlignment != AllAppsAlignment.RIGHT) {
-                                            AppIcon(
-                                                app = app,
-                                                mode = state.iconDisplayMode,
-                                                iconPackPackage = state.selectedIconPackPackage,
-                                                iconPackManager = effectiveIconPackManager,
-                                                minimalConfig = state.minimalIconPackConfig,
-                                                size = (26.sp.value * state.sixAppsScale).dp
-                                            )
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                        }
-
-                                        Text(
-                                            text = app.label,
-                                            style = MaterialTheme.typography.headlineMedium.copy(
-                                                fontSize = 22.sp * state.sixAppsScale,
-                                                fontWeight = FontWeight.Normal,
-                                                letterSpacing = 0.3.sp,
-                                                textAlign = appTextAlignment
-                                            ),
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-
-                                        if (showIcon && state.allAppsAlignment == AllAppsAlignment.RIGHT) {
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                            AppIcon(
-                                                app = app,
-                                                mode = state.iconDisplayMode,
-                                                iconPackPackage = state.selectedIconPackPackage,
-                                                iconPackManager = effectiveIconPackManager,
-                                                minimalConfig = state.minimalIconPackConfig,
-                                                size = (26.sp.value * state.sixAppsScale).dp
-                                            )
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        matchingApps.forEachIndexed { idx, app ->
+                                            if (idx > 0) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                    thickness = 0.5.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            LauncherHaptics.playClick(context)
+                                                            if (state.finderQuery.isNotBlank()) {
+                                                                com.freelauncher.app.data.service.SearchLearningStore.recordSelection(
+                                                                    context,
+                                                                    state.finderQuery,
+                                                                    app.packageName
+                                                                )
+                                                            }
+                                                            keyboardController?.hide()
+                                                            onLaunchApp(app)
+                                                        },
+                                                        onLongClick = {
+                                                            LauncherHaptics.playLongPress(context)
+                                                            onLongPressApp(app)
+                                                        }
+                                                    )
+                                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                AppIcon(
+                                                    app = app,
+                                                    mode = resultIconMode,
+                                                    iconPackPackage = state.selectedIconPackPackage,
+                                                    iconPackManager = effectiveIconPackManager,
+                                                    minimalConfig = state.minimalIconPackConfig,
+                                                    size = 32.dp
+                                                )
+                                                Text(
+                                                    text = app.label,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                                        fontSize = 16.sp,
+                                                        fontWeight = FontWeight.Medium
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1124,26 +1132,19 @@ fun FinderScreen(
             }
         }
 
-        // Dedicated Bottom Floating Finder Dock
+        // Dedicated Bottom Floating Live-Blur Finder Dock
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .imePadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
-            val pillFill = Brush.verticalGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
-                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.84f)
-                )
-            )
             val pillBorder = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.34f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.38f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
                     Color.White.copy(alpha = 0.14f)
                 )
             )
@@ -1152,14 +1153,19 @@ fun FinderScreen(
                     .fillMaxWidth()
                     .height(56.dp)
                     .clip(RoundedCornerShape(28.dp))
-                    .background(pillFill, RoundedCornerShape(28.dp))
-                    .border(1.2.dp, pillBorder, RoundedCornerShape(28.dp))
+                    .border(1.1.dp, pillBorder, RoundedCornerShape(28.dp))
                     .clickable {
                         isInputFocused = true
                         focusRequester.requestFocus()
                         keyboardController?.show()
                     }
             ) {
+                com.freelauncher.app.ui.util.LiveBlurGlassBackdrop(
+                    cornerRadius = 28.dp,
+                    tintColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.44f),
+                    blurRadiusPx = 110,
+                    modifier = Modifier.matchParentSize()
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxSize()

@@ -110,61 +110,68 @@ fun BoxScope.ExpandableBottomRightSearchDock(
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .imePadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 10.dp, vertical = 14.dp),
         contentAlignment = Alignment.BottomEnd
     ) {
         AnimatedContent(
             targetState = showExpanded,
             transitionSpec = {
-                (fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.85f))
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                    androidx.compose.animation.scaleIn(
+                        androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 460f),
+                        initialScale = 0.88f
+                    ))
+                    .togetherWith(
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) +
+                            androidx.compose.animation.scaleOut(
+                                androidx.compose.animation.core.tween(160),
+                                targetScale = 0.90f
+                            )
+                    )
             },
             label = "bottom_right_search_expand"
         ) { expanded ->
             if (!expanded) {
-                Surface(
-                    onClick = {
-                        LauncherHaptics.playClick(context)
-                        onExpand()
-                    },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.34f),
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                Color.White.copy(alpha = 0.14f)
-                            )
-                        )
-                    ),
-                    tonalElevation = 4.dp,
-                    shadowElevation = 6.dp,
+                Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .testTag("all_apps_expand_search_fab")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search Apps",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
+                        .clip(CircleShape)
+                        .border(
+                            1.dp,
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.38f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                                    Color.White.copy(alpha = 0.12f)
+                                )
+                            ),
+                            CircleShape
                         )
-                    }
+                        .clickable {
+                            LauncherHaptics.playClick(context)
+                            onExpand()
+                        }
+                        .testTag("all_apps_expand_search_fab"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    com.freelauncher.app.ui.util.LiveBlurGlassBackdrop(
+                        cornerRadius = 28.dp,
+                        tintColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.44f),
+                        blurRadiusPx = 100,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search Apps",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             } else {
-                val pillFill = Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.86f)
-                    )
-                )
                 val pillBorder = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.34f),
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.38f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
                         Color.White.copy(alpha = 0.14f)
                     )
                 )
@@ -173,13 +180,18 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                         .fillMaxWidth()
                         .height(56.dp)
                         .clip(RoundedCornerShape(28.dp))
-                        .background(pillFill, RoundedCornerShape(28.dp))
-                        .border(1.2.dp, pillBorder, RoundedCornerShape(28.dp))
+                        .border(1.1.dp, pillBorder, RoundedCornerShape(28.dp))
                         .clickable {
                             focusRequester.requestFocus()
                             keyboardController?.show()
                         }
                 ) {
+                    com.freelauncher.app.ui.util.LiveBlurGlassBackdrop(
+                        cornerRadius = 28.dp,
+                        tintColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.46f),
+                        blurRadiusPx = 110,
+                        modifier = Modifier.matchParentSize()
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1047,7 +1059,15 @@ fun PixelAppDrawer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            LauncherHaptics.playTick(context)
+                            sliderScope.launch { listState.animateScrollToItem(0) }
+                        }
+                        .padding(end = 8.dp)
+                ) {
                     Text(
                         text = if (state.searchQuery.isNotBlank()) state.searchQuery.lowercase(Locale.ROOT) else "apps",
                         style = MaterialTheme.typography.displaySmall.copy(
