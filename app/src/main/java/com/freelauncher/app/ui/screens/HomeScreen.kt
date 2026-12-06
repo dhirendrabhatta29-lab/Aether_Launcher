@@ -1945,7 +1945,7 @@ fun HomeScreen(
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
                             )
-                            Text("Edit Layout", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                            Text("Layout", style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
                         }
                     }
                 }

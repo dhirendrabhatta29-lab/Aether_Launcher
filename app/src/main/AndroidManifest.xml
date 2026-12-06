@@ -56,6 +56,17 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="Aether Settings"
+            android:taskAffinity="com.aether.launcher.settings"
+            android:documentLaunchMode="intoExisting"
+            android:excludeFromRecents="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApplication" />
+
         <!-- Optional Vector / LSPosed Module Metadata for 1:1 OneUI SystemUI Shade Pull-Down -->
         <meta-data
             android:name="xposedmodule"

@@ -389,7 +389,7 @@ class MainActivity : FragmentActivity() {
                     viewModel.navigateTo(screen)
                 }
             } }
-            val onOpenSettings = remember { { viewModel.setSettingsSheetVisible(true) } }
+            val onOpenSettings = remember { { SettingsActivity.launch(this@MainActivity) } }
             val onClockStyleChanged = remember { { style: ClockStyle -> viewModel.setClockStyle(style) } }
             val onTimeCardOffsetChanged = remember { { x: Float, y: Float -> viewModel.setTimeCardOffset(x, y) } }
             val onResetTimeCardOffset = remember { { viewModel.resetTimeCardOffset() } }
@@ -788,15 +788,18 @@ class MainActivity : FragmentActivity() {
                         if (isOverlayScreen) {
                             lastOverlayScreen = state.currentScreen
                         }
-                        val homeEase = remember { androidx.compose.animation.core.CubicBezierEasing(0.20f, 0.90f, 0.24f, 1.0f) }
+                        val homeEase = remember { androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
                         val homeLayerAlpha by androidx.compose.animation.core.animateFloatAsState(
                             targetValue = if (isOverlayScreen) 0f else 1f,
-                            animationSpec = tween(durationMillis = 240, easing = homeEase),
+                            animationSpec = tween(durationMillis = 220, easing = homeEase),
                             label = "home_underlay_alpha"
                         )
                         val homeLayerScale by androidx.compose.animation.core.animateFloatAsState(
                             targetValue = if (isOverlayScreen) 0.95f else 1f,
-                            animationSpec = tween(durationMillis = 260, easing = homeEase),
+                            animationSpec = androidx.compose.animation.core.spring(
+                                dampingRatio = 0.86f,
+                                stiffness = 420f
+                            ),
                             label = "home_underlay_scale"
                         )
                         Box(modifier = Modifier.fillMaxSize()) {

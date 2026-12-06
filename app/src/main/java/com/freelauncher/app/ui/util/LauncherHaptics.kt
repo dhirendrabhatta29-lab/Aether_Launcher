@@ -74,6 +74,8 @@ data class HapticsConfig(
     companion object {
         val ALL_STYLES: List<Pair<String, String>> = listOf(
             "crisp" to "Crisp Click",
+            "velvet_tap" to "Velvet Tap",
+            "liquid_pop" to "Liquid Pop",
             "mechanical" to "Mechanical",
             "soft_glass" to "Soft Glass",
             "heavy_thud" to "Deep Thud",
@@ -132,6 +134,29 @@ object LauncherHaptics {
     var config: HapticsConfig = HapticsConfig()
 
     private val hapticsScope = CoroutineScope(Dispatchers.Default)
+    @Volatile private var lastTriggerUptimeMs: Long = 0L
+    @Volatile private var cachedPrimitiveSupport: PrimitiveSupport? = null
+
+    private data class PrimitiveSupport(
+        val click: Boolean,
+        val tick: Boolean,
+        val lowTick: Boolean,
+        val thud: Boolean,
+        val quickRise: Boolean,
+        val quickFall: Boolean
+    )
+
+    fun playDrawerOpen(context: Context) {
+        val cfg = config
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("swipe")) return
+        triggerAction(context, HapticActionConfig(true, "liquid_pop", (cfg.intensity * 0.72f).coerceIn(0.2f, 1f)), cfg.intensity)
+    }
+
+    fun playDrawerClose(context: Context) {
+        val cfg = config
+        if (!cfg.masterEnabled || !cfg.isChannelEnabled("swipe")) return
+        triggerAction(context, HapticActionConfig(true, "velvet_tap", (cfg.intensity * 0.65f).coerceIn(0.2f, 1f)), cfg.intensity)
+    }
 
     fun playTick(context: Context) {
         val cfg = config
@@ -191,6 +216,9 @@ object LauncherHaptics {
         actionCfg: HapticActionConfig,
         globalIntensity: Float
     ) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastTriggerUptimeMs < 18L) return
+        lastTriggerUptimeMs = now
         hapticsScope.launch {
             try {
                 val vibrator = getVibrator(context) ?: return@launch
@@ -200,23 +228,35 @@ object LauncherHaptics {
                 val style = actionCfg.style
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val hasClick = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_CLICK)
-                    val hasTick = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_TICK)
-                    if (hasClick || hasTick) {
-                        val clickPrim = if (hasClick) VibrationEffect.Composition.PRIMITIVE_CLICK else VibrationEffect.Composition.PRIMITIVE_TICK
-                        val tickPrim = if (hasTick) VibrationEffect.Composition.PRIMITIVE_TICK else VibrationEffect.Composition.PRIMITIVE_CLICK
-                        val hasLowTick = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                            safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
-                        val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                            safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_THUD)
-                        val hasRise = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)
+                    val caps = cachedPrimitiveSupport ?: PrimitiveSupport(
+                        click = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_CLICK),
+                        tick = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_TICK),
+                        lowTick = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_LOW_TICK),
+                        thud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_THUD),
+                        quickRise = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_QUICK_RISE),
+                        quickFall = safeSupportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_QUICK_FALL)
+                    ).also { cachedPrimitiveSupport = it }
 
-                        val lowTickPrim = if (hasLowTick) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else tickPrim
-                        val thudPrim = if (hasThud) VibrationEffect.Composition.PRIMITIVE_THUD else clickPrim
-                        val risePrim = if (hasRise) VibrationEffect.Composition.PRIMITIVE_QUICK_RISE else tickPrim
+                    if (caps.click || caps.tick) {
+                        val clickPrim = if (caps.click) VibrationEffect.Composition.PRIMITIVE_CLICK else VibrationEffect.Composition.PRIMITIVE_TICK
+                        val tickPrim = if (caps.tick) VibrationEffect.Composition.PRIMITIVE_TICK else VibrationEffect.Composition.PRIMITIVE_CLICK
+                        val lowTickPrim = if (caps.lowTick) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else tickPrim
+                        val thudPrim = if (caps.thud) VibrationEffect.Composition.PRIMITIVE_THUD else clickPrim
+                        val risePrim = if (caps.quickRise) VibrationEffect.Composition.PRIMITIVE_QUICK_RISE else tickPrim
+                        val fallPrim = if (caps.quickFall) VibrationEffect.Composition.PRIMITIVE_QUICK_FALL else lowTickPrim
 
                         val comp = VibrationEffect.startComposition()
                         when (style) {
+                            "velvet_tap" -> {
+                                comp.addPrimitive(lowTickPrim, (effectiveStrength * 0.62f).coerceIn(0.18f, 1f))
+                                comp.addPrimitive(fallPrim, (effectiveStrength * 0.42f).coerceIn(0.15f, 1f), 8)
+                            }
+                            "liquid_pop" -> {
+                                comp.addPrimitive(risePrim, (effectiveStrength * 0.58f).coerceIn(0.18f, 1f))
+                                comp.addPrimitive(tickPrim, (effectiveStrength * 0.84f).coerceIn(0.24f, 1f), 11)
+                            }
                             "mechanical" -> {
                                 comp.addPrimitive(clickPrim, (effectiveStrength * 0.90f).coerceIn(0.25f, 1f))
                                 comp.addPrimitive(tickPrim, (effectiveStrength * 0.65f).coerceIn(0.20f, 1f), 10)
@@ -239,7 +279,7 @@ object LauncherHaptics {
                                 comp.addPrimitive(clickPrim, (effectiveStrength * 0.88f).coerceIn(0.24f, 1f))
                             }
                         }
-                        vibrator.vibrate(comp.compose())
+                        vibrateWithTouchAttributes(vibrator, comp.compose())
                         return@launch
                     }
                 }
@@ -279,6 +319,17 @@ object LauncherHaptics {
                     vibrator.vibrate(if (style == "heavy_thud" || style == "double_pulse") 22L else 12L)
                 }
             } catch (_: Exception) {}
+        }
+    }
+
+    private fun vibrateWithTouchAttributes(vibrator: Vibrator, effect: VibrationEffect) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attrs = android.os.VibrationAttributes.Builder()
+                .setUsage(android.os.VibrationAttributes.USAGE_TOUCH)
+                .build()
+            vibrator.vibrate(effect, attrs)
+        } else {
+            vibrator.vibrate(effect)
         }
     }
 

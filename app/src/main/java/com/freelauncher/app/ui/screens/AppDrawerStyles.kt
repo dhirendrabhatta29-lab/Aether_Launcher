@@ -127,19 +127,19 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                         onExpand()
                     },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.26f),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f),
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.36f),
+                                Color.White.copy(alpha = 0.34f),
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                Color.White.copy(alpha = 0.10f)
+                                Color.White.copy(alpha = 0.14f)
                             )
                         )
                     ),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 6.dp,
                     modifier = Modifier
                         .size(56.dp)
                         .testTag("all_apps_expand_search_fab")
@@ -156,16 +156,16 @@ fun BoxScope.ExpandableBottomRightSearchDock(
             } else {
                 val pillFill = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
-                        Color.White.copy(alpha = 0.08f)
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.86f)
                     )
                 )
                 val pillBorder = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.36f),
+                        Color.White.copy(alpha = 0.34f),
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                        Color.White.copy(alpha = 0.10f)
+                        Color.White.copy(alpha = 0.14f)
                     )
                 )
                 Box(

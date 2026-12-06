@@ -1135,16 +1135,16 @@ fun FinderScreen(
         ) {
             val pillFill = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.16f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
-                    Color.White.copy(alpha = 0.08f)
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.84f)
                 )
             )
             val pillBorder = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.36f),
+                    Color.White.copy(alpha = 0.34f),
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                    Color.White.copy(alpha = 0.10f)
+                    Color.White.copy(alpha = 0.14f)
                 )
             )
             Box(
