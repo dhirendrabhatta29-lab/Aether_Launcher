@@ -64,6 +64,9 @@ object DefaultWidgetsCatalog {
         DefaultWidgetDef("battery_health", "Battery Health & Power", "Live battery %, temperature, voltage, health & wattage", "Power", 172, 6, 4),
         DefaultWidgetDef("inline_calculator", "Quick Calculator", "Interactive glass calculator with tap-to-copy result", "Tools", 256, 6, 6),
         DefaultWidgetDef("live_compass", "Glass Compass", "Live magnetic heading dial with cardinal & degree readout", "Tools", 172, 3, 4),
+        DefaultWidgetDef("spirit_level", "Spirit Level", "Live 2-axis bubble level with pitch & roll degrees", "Tools", 172, 3, 4),
+        DefaultWidgetDef("decibel_meter", "Decibel Meter", "Live ambient sound level (dB) with dot level meter", "Tools", 172, 3, 4),
+        DefaultWidgetDef("barometer_pressure", "Barometer & Altitude", "Live atmospheric pressure (hPa), altitude & gauge", "Tools", 172, 3, 4),
         DefaultWidgetDef("device_network_glance", "Device & Network", "Live RAM, storage, network type & speed monitor", "System", 168, 6, 4),
         DefaultWidgetDef("world_clock", "Dual World Clock", "Display live time for up to 2 selectable countries", "Smart", 168, 3, 4),
         DefaultWidgetDef("screen_time_glance", "Screen Time & Focus", "Today's active screen hours, unlocks & phone-free pace", "Wellbeing", 168, 6, 4),
@@ -102,6 +105,9 @@ fun ExtraDefaultWidgetCard(
                 "battery_health" -> BatteryHealthWidgetContent(context)
                 "inline_calculator" -> QuickCalculatorWidgetContent(context)
                 "live_compass" -> LiveCompassWidgetContent(context)
+                "spirit_level" -> SpiritLevelWidgetContent(context)
+                "decibel_meter" -> DecibelMeterWidgetContent(context)
+                "barometer_pressure" -> BarometerPressureWidgetContent(context)
                 "device_network_glance" -> DeviceNetworkGlanceWidgetContent(context)
                 "world_clock" -> WorldClockWidgetContent(context)
                 "screen_time_glance" -> ScreenTimeGlanceContent(state)
@@ -519,6 +525,7 @@ private fun SolarDayYearChronometerContent() {
     }
 
     val bsDaysRemaining = (bsYearDays - bsDoy).coerceAtLeast(0)
+    val currentHour = cal.get(Calendar.HOUR_OF_DAY)
     val accent = MaterialTheme.colorScheme.primary
     val remainingCellColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
     val todayOutlineColor = MaterialTheme.colorScheme.onSurface
@@ -534,18 +541,11 @@ private fun SolarDayYearChronometerContent() {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    "BS CHRONOMETER • ${todayBs.year} BS",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                    color = accent
-                )
-                Text(
-                    phase,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            Text(
+                phase,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -607,7 +607,7 @@ private fun SolarDayYearChronometerContent() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "$bsDoy / $bsYearDays BS days (${(bsYearPct * 100).toInt()}%)",
+                text = "${todayBs.year} BS • $bsDoy/$bsYearDays (${(bsYearPct * 100).toInt()}%)",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -618,29 +618,94 @@ private fun SolarDayYearChronometerContent() {
             )
         }
 
-        // Compact bottom row for Today, Week & BS Month progress
+        // Compact bottom row for Today, Week & BS Month progress using dot grids
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChronoMiniStat("Today", dayPct, "${(dayPct * 100).toInt()}%", Modifier.weight(1f))
-            ChronoMiniStat("Week", weekPct, "${(weekPct * 100).toInt()}%", Modifier.weight(1f))
-            ChronoMiniStat(todayBs.shortMonthName, bsMonthPct, "${todayBs.day}/$bsMonthDays", Modifier.weight(1f))
+            ChronoMiniStat(
+                label = "Today",
+                totalDots = 24,
+                filledDots = currentHour + 1,
+                currentDotIndex = currentHour,
+                rows = 2,
+                suffix = "${(dayPct * 100).toInt()}%",
+                modifier = Modifier.weight(1f)
+            )
+            ChronoMiniStat(
+                label = "Week",
+                totalDots = 7,
+                filledDots = dayOfWeek + 1,
+                currentDotIndex = dayOfWeek,
+                rows = 1,
+                suffix = "${(weekPct * 100).toInt()}%",
+                modifier = Modifier.weight(1f)
+            )
+            ChronoMiniStat(
+                label = todayBs.shortMonthName,
+                totalDots = bsMonthDays,
+                filledDots = todayBs.day,
+                currentDotIndex = todayBs.day - 1,
+                rows = 2,
+                suffix = "${todayBs.day}/$bsMonthDays",
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
 
 @Composable
-private fun ChronoMiniStat(label: String, progress: Float, suffix: String, modifier: Modifier = Modifier) {
+private fun ChronoMiniStat(
+    label: String,
+    totalDots: Int,
+    filledDots: Int,
+    currentDotIndex: Int,
+    rows: Int,
+    suffix: String,
+    modifier: Modifier = Modifier
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val remainingCellColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val currentOutlineColor = MaterialTheme.colorScheme.onSurface
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Text(suffix, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.secondary, maxLines = 1)
         }
-        LinearProgressIndicator(
-            progress = { progress },
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
-                .clip(RoundedCornerShape(3.dp))
-        )
+                .height(16.dp)
+        ) {
+            val safeRows = rows.coerceAtLeast(1)
+            val cols = ((totalDots + safeRows - 1) / safeRows).coerceAtLeast(1)
+            val spacing = 2.dp.toPx()
+            val cellW = ((size.width - (cols - 1) * spacing) / cols).coerceAtLeast(1f)
+            val cellH = ((size.height - (safeRows - 1) * spacing) / safeRows).coerceAtLeast(1f)
+            val cellSize = minOf(cellW, cellH, 6.dp.toPx())
+            val totalGridH = safeRows * cellSize + (safeRows - 1) * spacing
+            val startY = ((size.height - totalGridH) / 2f).coerceAtLeast(0f)
+            val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+
+            for (i in 0 until totalDots) {
+                val r = i / cols
+                val c = i % cols
+                val x = c * (cellSize + spacing)
+                val y = startY + r * (cellSize + spacing)
+                drawRoundRect(
+                    color = if (i < filledDots) accent else remainingCellColor,
+                    topLeft = Offset(x, y),
+                    size = Size(cellSize, cellSize),
+                    cornerRadius = radius
+                )
+                if (i == currentDotIndex) {
+                    drawRoundRect(
+                        color = currentOutlineColor,
+                        topLeft = Offset(x - 0.8.dp.toPx(), y - 0.8.dp.toPx()),
+                        size = Size(cellSize + 1.6.dp.toPx(), cellSize + 1.6.dp.toPx()),
+                        cornerRadius = radius,
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -702,12 +767,7 @@ private fun WorldClockWidgetContent(context: Context) {
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (dualEnabled) "WORLD (2)" else "WORLD",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                color = MaterialTheme.colorScheme.primary
-            )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Language, contentDescription = "Select Countries", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
         }
 
@@ -842,7 +902,6 @@ private fun ScreenTimeGlanceContent(state: LauncherUiState) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("FOCUS & SCREEN TIME", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp), color = MaterialTheme.colorScheme.primary)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("${screenMins / 60}h ${screenMins % 60}m", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
@@ -899,8 +958,7 @@ private fun UpcomingCountdownContent(context: Context) {
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("COUNTDOWN", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.primary)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Text("Pick", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
         val remainingMs = (targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
@@ -1064,7 +1122,6 @@ private fun SmartBreathingContent() {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("BREATHE", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp), color = MaterialTheme.colorScheme.primary)
             Text(phase, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
         }
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(54.dp)) {
@@ -1094,9 +1151,8 @@ private fun SmartQuickAppsContent(
         modifier = Modifier
             .fillMaxSize()
             .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.Center
     ) {
-        Text("QUICK APPS DOCK", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp), color = MaterialTheme.colorScheme.primary)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             apps.forEach { app ->
                 Surface(

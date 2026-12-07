@@ -1,15 +1,20 @@
 package com.freelauncher.app.ui.components
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.TrafficStats
@@ -17,6 +22,8 @@ import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -33,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -44,14 +52,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.freelauncher.app.ui.util.LauncherHaptics
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 private data class BatteryTelemetry(
     val pct: Int = 0,
@@ -176,13 +193,8 @@ fun BatteryHealthWidgetContent(context: Context) {
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "BATTERY HEALTH",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                color = accent
-            )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TelemetryPill(
                     label = "TEMP",
@@ -367,7 +379,7 @@ fun QuickCalculatorWidgetContent(context: Context) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = pendingOp?.let { op -> "${operand1?.let(::formatDecimal) ?: ""} $op" } ?: "CALC • TAP COPY",
+                text = pendingOp?.let { op -> "${operand1?.let(::formatDecimal) ?: ""} $op" } ?: "",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = MaterialTheme.colorScheme.secondary,
                 maxLines = 1
@@ -483,14 +495,9 @@ fun LiveCompassWidgetContent(context: Context) {
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "COMPASS",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                color = accent
-            )
             Text(
                 text = if (active) "LIVE" else "PAUSED",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
@@ -620,18 +627,13 @@ fun DeviceNetworkGlanceWidgetContent(context: Context) {
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "DEVICE & NETWORK",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                color = accent
-            )
-            Text(
                 text = snap.netLabel,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
+                color = accent
             )
         }
 
@@ -659,6 +661,434 @@ fun DeviceNetworkGlanceWidgetContent(context: Context) {
                 value = "${snap.upKbps} KB/s",
                 modifier = Modifier.weight(1f)
             )
+        }
+    }
+}
+
+@Composable
+fun SpiritLevelWidgetContent(context: Context) {
+    var active by remember { mutableStateOf(true) }
+    var rollDeg by remember { mutableFloatStateOf(0f) }
+    var pitchDeg by remember { mutableFloatStateOf(0f) }
+    var wasLevel by remember { mutableStateOf(false) }
+
+    DisposableEffect(active) {
+        if (!active) return@DisposableEffect onDispose {}
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            ?: return@DisposableEffect onDispose {}
+        val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val accelSensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val rotMatrix = FloatArray(9)
+        val orientation = FloatArray(3)
+        var lastEmitNs = 0L
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val now = event.timestamp
+                if (now - lastEmitNs < 50_000_000L) return
+                lastEmitNs = now
+                when (event.sensor.type) {
+                    Sensor.TYPE_ROTATION_VECTOR -> {
+                        SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
+                        SensorManager.getOrientation(rotMatrix, orientation)
+                        pitchDeg = Math.toDegrees(orientation[1].toDouble()).toFloat().coerceIn(-90f, 90f)
+                        rollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat().coerceIn(-90f, 90f)
+                    }
+                    Sensor.TYPE_ACCELEROMETER -> {
+                        val ax = event.values[0]
+                        val ay = event.values[1]
+                        val az = event.values[2]
+                        rollDeg = Math.toDegrees(atan2(-ax.toDouble(), sqrt((ay * ay + az * az).toDouble()))).toFloat()
+                        pitchDeg = Math.toDegrees(atan2(ay.toDouble(), sqrt((ax * ax + az * az).toDouble()))).toFloat()
+                    }
+                }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+
+        val targetSensor = rotSensor ?: accelSensor
+        if (targetSensor != null) {
+            sm.registerListener(listener, targetSensor, SensorManager.SENSOR_DELAY_UI)
+        }
+        onDispose {
+            sm.unregisterListener(listener)
+        }
+    }
+
+    val smoothRoll by animateFloatAsState(
+        targetValue = rollDeg,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 280f),
+        label = "level_roll"
+    )
+    val smoothPitch by animateFloatAsState(
+        targetValue = pitchDeg,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 280f),
+        label = "level_pitch"
+    )
+    val isLevel = abs(smoothRoll) <= 1.2f && abs(smoothPitch) <= 1.2f
+
+    LaunchedEffect(isLevel) {
+        if (isLevel && !wasLevel && active) {
+            LauncherHaptics.playTick(context)
+        }
+        wasLevel = isLevel
+    }
+
+    val accent = MaterialTheme.colorScheme.primary
+    val ringColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable {
+                LauncherHaptics.playTick(context)
+                active = !active
+            }
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (active) "LIVE" else "PAUSED",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                color = if (active) accent else MaterialTheme.colorScheme.secondary
+            )
+        }
+
+        Box(modifier = Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val outerR = size.minDimension / 2f - 3.dp.toPx()
+                val c = center
+                drawCircle(color = ringColor, radius = outerR, center = c, style = Stroke(width = 2.dp.toPx()))
+                drawCircle(
+                    color = if (isLevel) accent else ringColor,
+                    radius = 13.dp.toPx(),
+                    center = c,
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+                drawLine(
+                    color = ringColor,
+                    start = Offset(c.x - outerR, c.y),
+                    end = Offset(c.x + outerR, c.y),
+                    strokeWidth = 1.dp.toPx()
+                )
+                drawLine(
+                    color = ringColor,
+                    start = Offset(c.x, c.y - outerR),
+                    end = Offset(c.x, c.y + outerR),
+                    strokeWidth = 1.dp.toPx()
+                )
+                val maxTravel = outerR - 10.dp.toPx()
+                val normX = (smoothRoll / 45f).coerceIn(-1f, 1f)
+                val normY = (smoothPitch / 45f).coerceIn(-1f, 1f)
+                val bubbleCenter = Offset(c.x + normX * maxTravel, c.y + normY * maxTravel)
+                drawCircle(
+                    color = if (isLevel) accent else accent.copy(alpha = 0.8f),
+                    radius = 9.dp.toPx(),
+                    center = bubbleCenter
+                )
+            }
+        }
+
+        Text(
+            text = if (isLevel) "LEVEL • 0°" else "R ${smoothRoll.roundToInt()}°  P ${smoothPitch.roundToInt()}°",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace
+            ),
+            color = if (isLevel) accent else MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+fun DecibelMeterWidgetContent(context: Context) {
+    var hasMicPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var active by remember { mutableStateOf(false) }
+    var currentDb by remember { mutableDoubleStateOf(0.0) }
+    var peakDb by remember { mutableDoubleStateOf(0.0) }
+
+    val permLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasMicPermission = granted
+        if (granted) {
+            active = true
+        } else {
+            Toast.makeText(context, "Microphone permission required for Decibel Meter", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(active, hasMicPermission) {
+        if (!active || !hasMicPermission) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val sampleRate = 44100
+            val minBuf = AudioRecord.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBuf <= 0) return@withContext
+            val bufSize = minBuf * 2
+            var recorder: AudioRecord? = null
+            try {
+                recorder = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufSize
+                )
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) return@withContext
+                val buffer = ShortArray(bufSize)
+                recorder.startRecording()
+                while (isActive) {
+                    val read = recorder.read(buffer, 0, bufSize)
+                    if (read > 0) {
+                        var sum = 0.0
+                        for (i in 0 until read) {
+                            sum += buffer[i].toDouble() * buffer[i].toDouble()
+                        }
+                        val rms = sqrt(sum / read)
+                        val db = if (rms > 0) (20.0 * log10(rms / 32767.0) + 96.0).coerceIn(0.0, 120.0) else 0.0
+                        withContext(Dispatchers.Main) {
+                            currentDb = db
+                            if (db > peakDb) peakDb = db
+                        }
+                    }
+                    delay(120L)
+                }
+            } catch (_: SecurityException) {
+                withContext(Dispatchers.Main) {
+                    hasMicPermission = false
+                    active = false
+                }
+            } catch (_: Throwable) {
+                withContext(Dispatchers.Main) { active = false }
+            } finally {
+                try {
+                    recorder?.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    recorder?.release()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    val accent = MaterialTheme.colorScheme.primary
+    val mutedDot = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val dbInt = currentDb.roundToInt()
+    val levelLabel = when {
+        !active -> "Tap to measure"
+        dbInt < 40 -> "Quiet"
+        dbInt < 65 -> "Moderate"
+        dbInt < 85 -> "Loud"
+        else -> "Very Loud"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable {
+                LauncherHaptics.playTick(context)
+                if (!hasMicPermission) {
+                    permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    active = !active
+                    if (!active) currentDb = 0.0
+                }
+            }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (active) "LIVE" else "TAP",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                color = if (active) accent else MaterialTheme.colorScheme.secondary
+            )
+        }
+
+        Column {
+            Text(
+                text = "$dbInt dB",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (peakDb > 0.0) "$levelLabel · Peak ${peakDb.roundToInt()} dB" else levelLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) accent else MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+        ) {
+            val totalDots = 16
+            val spacing = 3.dp.toPx()
+            val dotW = ((size.width - (totalDots - 1) * spacing) / totalDots).coerceAtLeast(1f)
+            val dotSize = minOf(dotW, size.height)
+            val totalW = totalDots * dotSize + (totalDots - 1) * spacing
+            val startX = ((size.width - totalW) / 2f).coerceAtLeast(0f)
+            val startY = ((size.height - dotSize) / 2f).coerceAtLeast(0f)
+            val filledCount = ((currentDb / 110.0) * totalDots).roundToInt().coerceIn(0, totalDots)
+            val radius = CornerRadius(dotSize / 2f, dotSize / 2f)
+
+            for (i in 0 until totalDots) {
+                drawRoundRect(
+                    color = if (i < filledCount) accent else mutedDot,
+                    topLeft = Offset(startX + i * (dotSize + spacing), startY),
+                    size = Size(dotSize, dotSize),
+                    cornerRadius = radius
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun BarometerPressureWidgetContent(context: Context) {
+    val sm = remember(context) { context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
+    val hasSensor = remember(sm) { sm?.getDefaultSensor(Sensor.TYPE_PRESSURE) != null }
+    var pressureHpa by remember { mutableFloatStateOf(0f) }
+    var initialPressureHpa by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(sm, hasSensor) {
+        if (sm == null || !hasSensor) return@DisposableEffect onDispose {}
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_PRESSURE) ?: return@DisposableEffect onDispose {}
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                if (event.sensor.type != Sensor.TYPE_PRESSURE) return
+                val value = event.values[0]
+                if (initialPressureHpa <= 0f) initialPressureHpa = value
+                if (abs(value - pressureHpa) > 0.05f || pressureHpa <= 0f) {
+                    pressureHpa = value
+                }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        onDispose {
+            sm.unregisterListener(listener)
+        }
+    }
+
+    val accent = MaterialTheme.colorScheme.primary
+    val mutedDot = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val outlineColor = MaterialTheme.colorScheme.onSurface
+
+    val altitudeM = if (pressureHpa > 0f) {
+        (44330f * (1f - (pressureHpa / 1013.25f).toDouble().pow(0.1903).toFloat())).roundToInt()
+    } else 0
+
+    val trend = when {
+        pressureHpa <= 0f || initialPressureHpa <= 0f -> ""
+        pressureHpa - initialPressureHpa > 0.5f -> "Rising"
+        pressureHpa - initialPressureHpa < -0.5f -> "Falling"
+        else -> "Stable"
+    }
+    val stateLabel = when {
+        !hasSensor -> "No Sensor"
+        pressureHpa <= 0f -> "Reading..."
+        pressureHpa < 1000f -> "Low"
+        pressureHpa > 1020f -> "High"
+        else -> "Normal"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (trend.isNotEmpty()) "$stateLabel · $trend" else stateLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                color = accent
+            )
+        }
+
+        Column {
+            Text(
+                text = if (!hasSensor) "N/A" else if (pressureHpa > 0f) String.format(Locale.US, "%.1f hPa", pressureHpa) else "--.- hPa",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            Text(
+                text = if (!hasSensor) "No Barometer" else if (pressureHpa > 0f) "Alt ~${altitudeM} m" else "Waiting for sensor",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1
+            )
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+        ) {
+            val totalDots = 16
+            val spacing = 3.dp.toPx()
+            val dotW = ((size.width - (totalDots - 1) * spacing) / totalDots).coerceAtLeast(1f)
+            val dotSize = minOf(dotW, size.height)
+            val totalW = totalDots * dotSize + (totalDots - 1) * spacing
+            val startX = ((size.width - totalW) / 2f).coerceAtLeast(0f)
+            val startY = ((size.height - dotSize) / 2f).coerceAtLeast(0f)
+            val norm = if (pressureHpa > 0f) ((pressureHpa - 960f) / 90f).coerceIn(0f, 1f) else 0f
+            val activeIdx = if (pressureHpa > 0f) (norm * (totalDots - 1)).roundToInt().coerceIn(0, totalDots - 1) else -1
+            val radius = CornerRadius(dotSize / 2f, dotSize / 2f)
+
+            for (i in 0 until totalDots) {
+                val x = startX + i * (dotSize + spacing)
+                drawRoundRect(
+                    color = if (i <= activeIdx) accent else mutedDot,
+                    topLeft = Offset(x, startY),
+                    size = Size(dotSize, dotSize),
+                    cornerRadius = radius
+                )
+                if (i == activeIdx) {
+                    drawRoundRect(
+                        color = outlineColor,
+                        topLeft = Offset(x - 0.8.dp.toPx(), startY - 0.8.dp.toPx()),
+                        size = Size(dotSize + 1.6.dp.toPx(), dotSize + 1.6.dp.toPx()),
+                        cornerRadius = radius,
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+            }
         }
     }
 }
