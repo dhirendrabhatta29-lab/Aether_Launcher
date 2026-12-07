@@ -554,7 +554,14 @@ fun FinderScreen(
                         if (calcAnswer != null) {
                             item(key = "finder_calculator_card") {
                                 LiquidGlassCard(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            LauncherHaptics.playClick(context)
+                                            val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                            cb?.setPrimaryClip(android.content.ClipData.newPlainText("Finder Result", calcAnswer))
+                                            android.widget.Toast.makeText(context, "Copied $calcAnswer", android.widget.Toast.LENGTH_SHORT).show()
+                                        },
                                     cornerRadius = 18.dp
                                 ) {
                                     Row(

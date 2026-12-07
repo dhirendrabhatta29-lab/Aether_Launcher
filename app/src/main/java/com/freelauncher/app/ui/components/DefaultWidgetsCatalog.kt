@@ -2,6 +2,7 @@ package com.freelauncher.app.ui.components
 
 import android.content.Context
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +21,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +60,11 @@ object DefaultWidgetsCatalog {
     val all: List<DefaultWidgetDef> = listOf(
         DefaultWidgetDef("dashboard", "Weather & Media Duo", "Atmosphere, battery & active media controls", "Aether", 168, 6, 4),
         DefaultWidgetDef("bs_calendar", "Bikram Sambat Calendar", "BS calendar synced with device events & add events in BS", "Nepal", 344, 6, 8),
-        DefaultWidgetDef("solar_day_progress", "Day & Year Chronometer (BS)", "Today, week, BS month & BS year progress", "Chrono", 212, 6, 5),
+        DefaultWidgetDef("solar_day_progress", "Day & Year Chronometer (BS)", "Launch-style BS year dot-matrix, countdown & progress", "Chrono", 232, 6, 5),
+        DefaultWidgetDef("battery_health", "Battery Health & Power", "Live battery %, temperature, voltage, health & wattage", "Power", 172, 6, 4),
+        DefaultWidgetDef("inline_calculator", "Quick Calculator", "Interactive glass calculator with tap-to-copy result", "Tools", 256, 6, 6),
+        DefaultWidgetDef("live_compass", "Glass Compass", "Live magnetic heading dial with cardinal & degree readout", "Tools", 172, 3, 4),
+        DefaultWidgetDef("device_network_glance", "Device & Network", "Live RAM, storage, network type & speed monitor", "System", 168, 6, 4),
         DefaultWidgetDef("world_clock", "Dual World Clock", "Display live time for up to 2 selectable countries", "Smart", 168, 3, 4),
         DefaultWidgetDef("screen_time_glance", "Screen Time & Focus", "Today's active screen hours, unlocks & phone-free pace", "Wellbeing", 168, 6, 4),
         DefaultWidgetDef("upcoming_countdown", "Milestone Countdown", "Pick any calendar date & count down days left", "Smart", 168, 3, 4),
@@ -90,6 +99,10 @@ fun ExtraDefaultWidgetCard(
             when (widgetId) {
                 "bs_calendar" -> BikramSambatCalendarWidgetContent(context)
                 "solar_day_progress" -> SolarDayYearChronometerContent()
+                "battery_health" -> BatteryHealthWidgetContent(context)
+                "inline_calculator" -> QuickCalculatorWidgetContent(context)
+                "live_compass" -> LiveCompassWidgetContent(context)
+                "device_network_glance" -> DeviceNetworkGlanceWidgetContent(context)
                 "world_clock" -> WorldClockWidgetContent(context)
                 "screen_time_glance" -> ScreenTimeGlanceContent(state)
                 "upcoming_countdown" -> UpcomingCountdownContent(context)
@@ -505,11 +518,16 @@ private fun SolarDayYearChronometerContent() {
         else -> "Rest & Night"
     }
 
+    val bsDaysRemaining = (bsYearDays - bsDoy).coerceAtLeast(0)
+    val accent = MaterialTheme.colorScheme.primary
+    val remainingCellColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val todayOutlineColor = MaterialTheme.colorScheme.onSurface
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -517,35 +535,110 @@ private fun SolarDayYearChronometerContent() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("BS CHRONOMETER", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp), color = MaterialTheme.colorScheme.primary)
-                Text(phase, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "BS CHRONOMETER • ${todayBs.year} BS",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                    color = accent
+                )
+                Text(
+                    phase,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.16f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "${remainMins / 60}h ${remainMins % 60}m left today",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = accent
+                )
+            }
+        }
+
+        // Launch-inspired 53x7 BS Year Dot-Matrix Grid
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+        ) {
+            val cols = 53
+            val rows = 7
+            val spacing = 2.dp.toPx()
+            val cellW = ((size.width - (cols - 1) * spacing) / cols).coerceAtLeast(1f)
+            val cellH = ((size.height - (rows - 1) * spacing) / rows).coerceAtLeast(1f)
+            val cellSize = minOf(cellW, cellH)
+            val totalGridW = cols * cellSize + (cols - 1) * spacing
+            val startX = ((size.width - totalGridW) / 2f).coerceAtLeast(0f)
+            val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+
+            for (day in 1..bsYearDays) {
+                val week = (day - 1) / 7
+                val dow = (day - 1) % 7
+                if (week >= cols) break
+                val x = startX + week * (cellSize + spacing)
+                val y = dow * (cellSize + spacing)
+                drawRoundRect(
+                    color = if (day <= bsDoy) accent else remainingCellColor,
+                    topLeft = Offset(x, y),
+                    size = Size(cellSize, cellSize),
+                    cornerRadius = radius
+                )
+                if (day == bsDoy) {
+                    drawRoundRect(
+                        color = todayOutlineColor,
+                        topLeft = Offset(x - 1.dp.toPx(), y - 1.dp.toPx()),
+                        size = Size(cellSize + 2.dp.toPx(), cellSize + 2.dp.toPx()),
+                        cornerRadius = radius,
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        // Launch Countdown-style summary row for BS Year
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = "${remainMins / 60}h ${remainMins % 60}m left",
+                text = "$bsDoy / $bsYearDays BS days (${(bsYearPct * 100).toInt()}%)",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "${bsDaysRemaining}d remaining",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = accent
             )
         }
 
-        ChronoMeterRow("Today", dayPct, "${(dayPct * 100).toInt()}%")
-        ChronoMeterRow("Week", weekPct, "${(weekPct * 100).toInt()}%")
-        ChronoMeterRow("${todayBs.monthName} (BS)", bsMonthPct, "${todayBs.day}/$bsMonthDays")
-        ChronoMeterRow("${todayBs.year} BS", bsYearPct, "$bsDoy/$bsYearDays d")
+        // Compact bottom row for Today, Week & BS Month progress
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChronoMiniStat("Today", dayPct, "${(dayPct * 100).toInt()}%", Modifier.weight(1f))
+            ChronoMiniStat("Week", weekPct, "${(weekPct * 100).toInt()}%", Modifier.weight(1f))
+            ChronoMiniStat(todayBs.shortMonthName, bsMonthPct, "${todayBs.day}/$bsMonthDays", Modifier.weight(1f))
+        }
     }
 }
 
 @Composable
-private fun ChronoMeterRow(label: String, progress: Float, suffix: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+private fun ChronoMiniStat(label: String, progress: Float, suffix: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-            Text(suffix, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.secondary)
+            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(suffix, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.secondary, maxLines = 1)
         }
         LinearProgressIndicator(
             progress = { progress },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(5.dp)
                 .clip(RoundedCornerShape(3.dp))
         )
     }
@@ -810,9 +903,16 @@ private fun UpcomingCountdownContent(context: Context) {
             Text("COUNTDOWN", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.primary)
             Text("Pick", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
+        val remainingMs = (targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+        val hoursLeft = ((remainingMs % 86_400_000L) / 3_600_000L).toInt()
+        val minsLeft = ((remainingMs % 3_600_000L) / 60_000L).toInt()
         Column {
             Text(
-                text = if (daysLeft == 0) "Today!" else "${daysLeft}d",
+                text = when {
+                    remainingMs == 0L -> "Today!"
+                    daysLeft == 0 -> "${hoursLeft}h ${minsLeft}m"
+                    else -> "${daysLeft}d ${hoursLeft}h"
+                },
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )
