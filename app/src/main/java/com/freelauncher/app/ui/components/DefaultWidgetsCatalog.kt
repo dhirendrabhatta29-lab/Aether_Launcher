@@ -932,50 +932,290 @@ private fun UpcomingCountdownContent(context: Context) {
         System.currentTimeMillis() + prefs.getInt("countdown_days", 14).coerceIn(1, 365).toLong() * 86_400_000L
     }
     var targetMillis by remember { mutableLongStateOf(prefs.getLong("countdown_target_ms", defaultTargetMs)) }
+    var startMillis by remember {
+        mutableLongStateOf(prefs.getLong("countdown_start_ms", targetMillis - 30L * 86_400_000L))
+    }
     var showCalendarPicker by remember { mutableStateOf(false) }
 
-    val todayStartMs = remember {
-        Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(30_000L)
+        }
     }
-    val daysLeft = ((targetMillis - todayStartMs) / 86_400_000L).toInt().coerceAtLeast(0)
+
     val targetBs = remember(targetMillis) {
         val c = Calendar.getInstance().apply { timeInMillis = targetMillis }
         BikramSambatCalendar.adToBs(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
     }
 
-    Column(
+    val remainingMs = (targetMillis - nowMs).coerceAtLeast(0L)
+    val totalDays = (remainingMs / 86_400_000L).toInt()
+    val hoursLeft = ((remainingMs % 86_400_000L) / 3_600_000L).toInt()
+    val minsLeft = ((remainingMs % 3_600_000L) / 60_000L).toInt()
+    val totalSpanMs = (targetMillis - startMillis).coerceAtLeast(60_000L)
+    val progress = (1f - (remainingMs.toFloat() / totalSpanMs.toFloat())).coerceIn(0f, 1f)
+
+    val accent = MaterialTheme.colorScheme.primary
+    val mutedDot = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val outlineColor = MaterialTheme.colorScheme.onSurface
+    val bsFullDate = "${targetBs.shortMonthName} ${targetBs.day}, ${targetBs.year} BS"
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .clickable {
                 LauncherHaptics.playTick(context)
                 showCalendarPicker = true
             }
-            .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Text("Pick", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-        }
-        val remainingMs = (targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
-        val hoursLeft = ((remainingMs % 86_400_000L) / 3_600_000L).toInt()
-        val minsLeft = ((remainingMs % 3_600_000L) / 60_000L).toInt()
-        Column {
-            Text(
-                text = when {
-                    remainingMs == 0L -> "Today!"
-                    daysLeft == 0 -> "${hoursLeft}h ${minsLeft}m"
-                    else -> "${daysLeft}d ${hoursLeft}h"
-                },
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(targetName, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${targetBs.shortMonthName} ${targetBs.day}, ${targetBs.year} BS", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+        val boxMaxWidth = maxWidth
+        val boxMaxHeight = maxHeight
+        when {
+            // Case A — Short wide banner
+            boxMaxHeight < 105.dp && boxMaxWidth >= 190.dp -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = targetName,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = bsFullDate,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = 0.16f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                remainingMs == 0L -> "Today!"
+                                totalDays == 0 -> "${hoursLeft}h ${minsLeft}m"
+                                else -> "${totalDays}d ${hoursLeft}h"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            color = accent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            // Case B — Compact / Tiny tile
+            boxMaxWidth < 140.dp || boxMaxHeight < 115.dp -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = when {
+                            remainingMs == 0L -> "Today!"
+                            totalDays == 0 -> "${hoursLeft}h"
+                            else -> "${totalDays}d"
+                        },
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        color = accent,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Column {
+                        Text(
+                            text = targetName,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (boxMaxHeight >= 86.dp) {
+                            Text(
+                                text = "${targetBs.shortMonthName} ${targetBs.day}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Case C — Large / Wide card
+            boxMaxWidth >= 240.dp && boxMaxHeight >= 115.dp -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        ) {
+                            Text(
+                                text = targetName,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = bsFullDate,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.Event,
+                            contentDescription = "Pick Milestone",
+                            tint = accent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+
+                    if (remainingMs == 0L) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(accent.copy(alpha = 0.16f))
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Today!",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                color = accent
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CountdownUnitPill("DAYS", totalDays.toString(), Modifier.weight(1f))
+                            CountdownUnitPill("HRS", hoursLeft.toString(), Modifier.weight(1f))
+                            CountdownUnitPill("MIN", minsLeft.toString(), Modifier.weight(1f))
+                        }
+                    }
+
+                    CountdownDotProgress(
+                        dotCount = 20,
+                        progress = progress,
+                        accent = accent,
+                        mutedDot = mutedDot,
+                        outlineColor = outlineColor
+                    )
+                }
+            }
+
+            // Case D — Standard square / portrait card
+            else -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = bsFullDate,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 6.dp)
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.Event,
+                            contentDescription = "Pick Milestone",
+                            tint = accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = when {
+                                remainingMs == 0L -> "Today!"
+                                totalDays == 0 -> "${hoursLeft}h ${minsLeft}m"
+                                else -> "${totalDays}d ${hoursLeft}h"
+                            },
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = targetName,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = if (boxMaxHeight >= 175.dp) 2 else 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    CountdownDotProgress(
+                        dotCount = 12,
+                        progress = progress,
+                        accent = accent,
+                        mutedDot = mutedDot,
+                        outlineColor = outlineColor
+                    )
+                }
+            }
         }
     }
 
@@ -1082,12 +1322,15 @@ private fun UpcomingCountdownContent(context: Context) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(onClick = {
                             val newMs = BikramSambatCalendar.bsToLocalEpochMillis(pickedBs, 0, 0)
+                            val savedAtMs = System.currentTimeMillis()
                             val cleanName = draftTitle.trim().ifBlank { "Milestone" }
                             targetName = cleanName
                             targetMillis = newMs
+                            startMillis = savedAtMs
                             prefs.edit()
                                 .putString("countdown_title", cleanName)
                                 .putLong("countdown_target_ms", newMs)
+                                .putLong("countdown_start_ms", savedAtMs)
                                 .apply()
                             showCalendarPicker = false
                         }) {
@@ -1095,6 +1338,77 @@ private fun UpcomingCountdownContent(context: Context) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountdownUnitPill(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun CountdownDotProgress(
+    dotCount: Int,
+    progress: Float,
+    accent: Color,
+    mutedDot: Color,
+    outlineColor: Color
+) {
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(8.dp)
+    ) {
+        val spacing = 3.dp.toPx()
+        val dotW = ((size.width - (dotCount - 1) * spacing) / dotCount).coerceAtLeast(1f)
+        val dotSize = minOf(dotW, size.height)
+        val totalW = dotCount * dotSize + (dotCount - 1) * spacing
+        val startX = ((size.width - totalW) / 2f).coerceAtLeast(0f)
+        val startY = ((size.height - dotSize) / 2f).coerceAtLeast(0f)
+        val filled = (progress * dotCount).toInt().coerceIn(0, dotCount)
+        val currentIdx = if (filled > 0) (filled - 1).coerceAtMost(dotCount - 1) else 0
+        val radius = CornerRadius(dotSize / 2f, dotSize / 2f)
+
+        for (i in 0 until dotCount) {
+            val x = startX + i * (dotSize + spacing)
+            drawRoundRect(
+                color = if (i < filled) accent else mutedDot,
+                topLeft = Offset(x, startY),
+                size = Size(dotSize, dotSize),
+                cornerRadius = radius
+            )
+            if (i == currentIdx && filled > 0) {
+                drawRoundRect(
+                    color = outlineColor,
+                    topLeft = Offset(x - 0.8.dp.toPx(), startY - 0.8.dp.toPx()),
+                    size = Size(dotSize + 1.6.dp.toPx(), dotSize + 1.6.dp.toPx()),
+                    cornerRadius = radius,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
             }
         }
     }
