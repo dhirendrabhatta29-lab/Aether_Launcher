@@ -55,6 +55,7 @@ import com.freelauncher.app.ui.components.ClockStyle
 import com.freelauncher.app.ui.components.MinimalistClock
 import com.freelauncher.app.ui.components.ScribbleSearchOverlay
 import com.freelauncher.app.ui.components.getContextualGreeting
+import com.freelauncher.app.ui.util.BikramSambatCalendar
 import com.freelauncher.app.ui.util.DateTimeUtils
 import com.freelauncher.app.ui.util.GesturalAction
 import com.freelauncher.app.ui.util.LauncherHaptics
@@ -145,11 +146,26 @@ fun HomeScreen(
     var lastScribbleTime by remember { mutableLongStateOf(0L) }
 
     val dateText by produceState(
-        initialValue = DateTimeUtils.format(Calendar.getInstance().time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D),
-        currentTimeFlow
+        initialValue = if (state.homeElementsConfig.useBikramSambatDate) {
+            val cal = Calendar.getInstance()
+            val bs = BikramSambatCalendar.adToBs(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+            val dow = DateTimeUtils.format(cal.time, "EEEE")
+            "$dow, ${bs.monthName} ${bs.day}, ${bs.year} BS"
+        } else {
+            DateTimeUtils.format(Calendar.getInstance().time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D)
+        },
+        currentTimeFlow,
+        state.homeElementsConfig.useBikramSambatDate
     ) {
         currentTimeFlow.collect { time ->
-            value = DateTimeUtils.format(time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D)
+            value = if (state.homeElementsConfig.useBikramSambatDate) {
+                val cal = Calendar.getInstance().apply { this.time = time }
+                val bs = BikramSambatCalendar.adToBs(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+                val dow = DateTimeUtils.format(time, "EEEE")
+                "$dow, ${bs.monthName} ${bs.day}, ${bs.year} BS"
+            } else {
+                DateTimeUtils.format(time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D)
+            }
         }
     }
     
@@ -229,15 +245,33 @@ fun HomeScreen(
         showHomeLongPressMenu = false
     }
 
+    var isEditingSticky by remember { mutableStateOf(false) }
+    var stickyDraft by remember(state.homeStickyNoteText) { mutableStateOf(state.homeStickyNoteText) }
+    val stickyFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val stickyKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+    fun saveAndCloseSticky() {
+        if (isEditingSticky) {
+            onUpdateStickyNote(stickyDraft.trim())
+            stickyFocusManager.clearFocus()
+            stickyKeyboard?.hide()
+            isEditingSticky = false
+        }
+    }
+
+    BackHandler(enabled = isEditingSticky) {
+        saveAndCloseSticky()
+    }
+
     val homeMenuBlurDp by animateDpAsState(
-        targetValue = if (showHomeLongPressMenu) 22.dp else 0.dp,
+        targetValue = if (showHomeLongPressMenu || isEditingSticky) 22.dp else 0.dp,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 340f),
         label = "home_menu_blur"
     )
 
-    // Only engage window live blur for the Home Long-Press Menu (never fight OneUI's own shade blur!)
-    LaunchedEffect(showHomeLongPressMenu) {
-        onHomeMenuBlurChanged(showHomeLongPressMenu)
+    // Engage window live blur for Home Long-Press Menu or Sticky Note Popup
+    LaunchedEffect(showHomeLongPressMenu, isEditingSticky) {
+        onHomeMenuBlurChanged(showHomeLongPressMenu || isEditingSticky)
     }
     DisposableEffect(Unit) {
         onDispose { onHomeMenuBlurChanged(false) }
@@ -286,7 +320,7 @@ fun HomeScreen(
                 )
             }
             .scribbleInputHandler(
-                enabled = !isEditMode && !showHomeLongPressMenu,
+                enabled = !isEditMode && !showHomeLongPressMenu && !isEditingSticky,
                 screenWidthPx = screenWidthPx,
                 scribbleEnabled = state.enableScribbleSearch,
                 isResultViewActive = scribbleState.isActive,
@@ -488,6 +522,19 @@ fun HomeScreen(
                     Spacer(Modifier.width(4.dp))
                     Text("Add Widget", fontSize = 12.sp)
                 }
+                Button(
+                    onClick = {
+                        LauncherHaptics.playClick(context)
+                        onClockEditModeToggled(false)
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp).testTag("exit_clock_edit_button")
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -687,15 +734,20 @@ fun HomeScreen(
                     }
                     var isTorchOn by remember { mutableStateOf(false) }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(elCfg.quickActionsSpacingDp.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(elCfg.quickActionsSpacingDp.dp),
                         modifier = Modifier
                             .scale(clockAnimScale.coerceAtMost(1.1f))
                             .graphicsLayer { alpha = elCfg.quickActionsOpacity }
                             .padding(vertical = 4.dp)
                     ) {
-                        state.homeQuickIconKeys.forEach { key ->
+                        state.homeQuickIconKeys.chunked(6).forEach { rowKeys ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(elCfg.quickActionsSpacingDp.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                        rowKeys.forEach { key ->
                             val customApp = remember(key, state.installedApps) {
                                 if (key.startsWith("app:")) {
                                     val pkg = key.removePrefix("app:")
@@ -776,6 +828,8 @@ fun HomeScreen(
                                 val quickIconVec = if (key.startsWith("app:")) resolveQuickActionIconForApp(customApp, key.removePrefix("app:")) else iconVec
                                 Icon(imageVector = quickIconVec, contentDescription = contentDesc, tint = iconGlyphColor, modifier = Modifier.size((quickSizeDp * 0.47f).dp))
                             }
+                        }
+                        }
                         }
                     }
                 }
@@ -999,190 +1053,7 @@ fun HomeScreen(
             }
         }
 
-        // Clock & Time Card Edit Overlay Panel at Bottom
-        if (isEditMode) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("time_card_editor_panel"),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                tonalElevation = 6.dp,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    PrimaryTabRow(
-                        selectedTabIndex = editTab,
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        divider = {}
-                    ) {
-                        Tab(
-                            selected = editTab == 0,
-                            onClick = { editTab = 0 },
-                            text = { Text("Style", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)) }
-                        )
-                        Tab(
-                            selected = editTab == 1,
-                            onClick = { editTab = 1 },
-                            text = { Text("Resize", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)) }
-                        )
-                    }
-
-                    when (editTab) {
-                        0 -> {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp)
-                                ) {
-                                    IconButton(
-                                        onClick = {
-                                            val prevIndex = if ((latestStyleIndex - 1) < 0) allClockStyles.size - 1 else latestStyleIndex - 1
-                                            onClockStyleChanged(allClockStyles[prevIndex])
-                                        }
-                                    ) {
-                                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Style")
-                                    }
-                                    Text(
-                                        text = "${state.clockStyle.displayName} (${latestStyleIndex + 1}/${allClockStyles.size})",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            val nextIndex = (latestStyleIndex + 1) % allClockStyles.size
-                                            onClockStyleChanged(allClockStyles[nextIndex])
-                                        }
-                                    ) {
-                                        Icon(Icons.Default.ChevronRight, contentDescription = "Next Style")
-                                    }
-                                }
-                                Text(
-                                    text = "Swipe horizontally on the clock or use arrows to change style",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-                        1 -> {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    val sizePresets = listOf(
-                                        "75%" to 0.75f,
-                                        "100%" to 1.0f,
-                                        "125%" to 1.25f,
-                                        "150%" to 1.5f
-                                    )
-                                    sizePresets.forEach { (label, scale) ->
-                                        val isSelected = abs(state.timeCardScale - scale) < 0.05f
-                                        FilterChip(
-                                            selected = isSelected,
-                                            onClick = { onTimeCardScaleChanged(scale) },
-                                            label = { Text(label, fontSize = 12.sp) },
-                                            shape = RoundedCornerShape(10.dp)
-                                        )
-                                    }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "Scale:",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                    Slider(
-                                        value = state.timeCardScale,
-                                        onValueChange = { onTimeCardScaleChanged(it) },
-                                        valueRange = 0.6f..1.6f,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "${(state.timeCardScale * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.width(44.dp)
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Touch & drag clock to place anywhere",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        fontSize = 11.sp
-                                    )
-                                    TextButton(
-                                        onClick = {
-                                            localOffsetX = 0f
-                                            localOffsetY = 0f
-                                            onResetTimeCardOffset()
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Icon(Icons.Default.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Center Card", fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Button(
-                        onClick = { onClockEditModeToggled(false) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("exit_clock_edit_button")
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Apply & Save Setup", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                    }
-                }
-            }
-        }
-
-        // 5. Telemetry, Sticky Note, Widgets & Finder Pill render underneath live scribble ink
-
+        // Top-Right Home Sticky Note (shows contents on Home, opens blurred popup on tap)
         // Top-Left Vertically Stacked Live Telemetry Pills
         if (state.showTelemetryHomeWidget && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
             com.freelauncher.app.ui.components.SystemTelemetryGlassWidget(
@@ -1195,59 +1066,7 @@ fun HomeScreen(
             )
         }
 
-        // Top-Right Editable Home Sticky Note (toggled in Settings, edited directly on HomeScreen;
-        // auto-saves & closes editor on swipe/back/home gesture!)
         if (state.showHomeStickyNote && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
-            var isEditingSticky by remember { mutableStateOf(false) }
-            var stickyDraft by remember(state.homeStickyNoteText) { mutableStateOf(state.homeStickyNoteText) }
-            val stickyKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-            val stickyFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
-            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-
-            fun saveAndCloseSticky() {
-                if (isEditingSticky) {
-                    onUpdateStickyNote(stickyDraft.trim())
-                    stickyFocusManager.clearFocus()
-                    stickyKeyboard?.hide()
-                    isEditingSticky = false
-                }
-            }
-
-            // Close & save immediately on Back gesture
-            BackHandler(enabled = isEditingSticky) {
-                saveAndCloseSticky()
-            }
-
-            // Close & save immediately when user swipes Home / leaves foreground (ON_PAUSE / ON_STOP)
-            DisposableEffect(lifecycleOwner, isEditingSticky) {
-                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                    if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE || event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                        saveAndCloseSticky()
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose {
-                    lifecycleOwner.lifecycle.removeObserver(observer)
-                }
-            }
-
-            // Transparent tap/swipe-outside scrim when editing so any home swipe or outside tap saves & closes immediately
-            if (isEditingSticky) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { saveAndCloseSticky() })
-                        }
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = { saveAndCloseSticky() },
-                                onDrag = { _, _ -> }
-                            )
-                        }
-                )
-            }
-
             val stickyFontFamily = remember(state.stickyNoteFontPath) {
                 if (state.stickyNoteFontPath.isNotBlank()) {
                     try {
@@ -1260,7 +1079,6 @@ fun HomeScreen(
                 } else null
             }
             val style = state.stickyNoteStyle
-            val isClassy = style == "classy"
             val stickyModifierBg = when (style) {
                 "classy" -> Modifier
                     .background(Color(0xFFFFF3B0).copy(alpha = 0.88f), RoundedCornerShape(18.dp))
@@ -1277,7 +1095,7 @@ fun HomeScreen(
                 "frosted" -> Modifier
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.44f), RoundedCornerShape(18.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
-                else -> Modifier // "liquid" matching exact Home Clock Liquid Glass
+                else -> Modifier
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
@@ -1327,78 +1145,34 @@ fun HomeScreen(
                     .widthIn(min = 138.dp, max = 192.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .then(stickyModifierBg)
-                    .clickable { if (!isEditingSticky) isEditingSticky = true }
+                    .clickable {
+                        LauncherHaptics.playClick(context)
+                        stickyDraft = state.homeStickyNoteText
+                        isEditingSticky = true
+                    }
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "STICKY NOTE",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
-                            ),
-                            color = stickyHeaderColor
-                        )
-                        if (isEditingSticky) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "✓",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isClassy) Color(0xFF2E7D32) else Color(0xFF81C784),
-                                    modifier = Modifier.clickable { saveAndCloseSticky() }
-                                )
-                                Text(
-                                    text = "✕",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isClassy) Color(0xFFB71C1C) else Color(0xFFFF8A80),
-                                    modifier = Modifier.clickable {
-                                        stickyDraft = ""
-                                        onUpdateStickyNote("")
-                                        stickyFocusManager.clearFocus()
-                                        stickyKeyboard?.hide()
-                                        isEditingSticky = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    if (isEditingSticky) {
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = stickyDraft,
-                            onValueChange = {
-                                stickyDraft = it
-                                onUpdateStickyNote(it)
-                            },
-                            textStyle = MaterialTheme.typography.bodySmall.copy(
-                                color = stickyTextColor,
-                                fontSize = 13.sp,
-                                fontFamily = stickyFontFamily ?: MaterialTheme.typography.bodySmall.fontFamily
-                            ),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(stickyHeaderColor),
-                            maxLines = 5,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Text(
-                            text = state.homeStickyNoteText.ifBlank { "Tap to jot a note..." },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 13.sp,
-                                fontFamily = stickyFontFamily ?: MaterialTheme.typography.bodySmall.fontFamily
-                            ),
-                            color = if (state.homeStickyNoteText.isBlank()) stickyHintColor else stickyTextColor,
-                            maxLines = 5
-                        )
-                    }
+                    Text(
+                        text = "STICKY NOTE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        ),
+                        color = stickyHeaderColor
+                    )
+                    Text(
+                        text = state.homeStickyNoteText.ifBlank { "Tap to jot a note..." },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            fontFamily = stickyFontFamily ?: MaterialTheme.typography.bodySmall.fontFamily
+                        ),
+                        color = if (state.homeStickyNoteText.isBlank()) stickyHintColor else stickyTextColor,
+                        maxLines = 5
+                    )
                 }
             }
         }
@@ -1719,27 +1493,28 @@ fun HomeScreen(
                         end = state.finderButtonOffsetXDp.coerceIn(8, 64).dp,
                         bottom = state.finderButtonOffsetYDp.coerceIn(12, 160).dp
                     )
+                    .heightIn(min = 48.dp)
                     .testTag("home_finder_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Finder Search",
-                        tint = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(16.dp)
+                        tint = Color.White.copy(alpha = 0.94f),
+                        modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = "Search",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            letterSpacing = 0.2.sp
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            letterSpacing = 0.25.sp
                         ),
-                        color = Color.White.copy(alpha = 0.92f)
+                        color = Color.White.copy(alpha = 0.94f)
                     )
                 }
             }
@@ -1823,6 +1598,126 @@ fun HomeScreen(
             }
         }
     } // end blurred home content box
+
+        // Blurred Sticky Note Popup (rendered crisp OUTSIDE the blurred home box)
+        AnimatedVisibility(
+            visible = isEditingSticky,
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.94f, animationSpec = tween(260, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) + scaleOut(targetScale = 0.94f, animationSpec = tween(180, easing = FastOutSlowInEasing)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .pointerInput(Unit) { detectTapGestures(onTap = { saveAndCloseSticky() }) }
+                    .imePadding(),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = Color(0xFF141822).copy(alpha = 0.88f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.1.dp,
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.12f)))
+                    ),
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .widthIn(min = 280.dp, max = 360.dp)
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "STICKY NOTE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${stickyDraft.length} chars",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.58f)
+                            )
+                        }
+
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = stickyDraft,
+                            onValueChange = { stickyDraft = it },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = Color.White.copy(alpha = 0.96f),
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp
+                            ),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                            minLines = 4,
+                            maxLines = 12,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .padding(12.dp),
+                            decorationBox = { inner ->
+                                if (stickyDraft.isEmpty()) {
+                                    Text(
+                                        text = "Jot down a quick note, checklist, or reminder...",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                        color = Color.White.copy(alpha = 0.45f)
+                                    )
+                                }
+                                inner()
+                            }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                        cb?.setPrimaryClip(android.content.ClipData.newPlainText("Sticky Note", stickyDraft))
+                                        android.widget.Toast.makeText(context, "Copied note", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                ) {
+                                    Text("Copy", color = Color.White.copy(alpha = 0.85f))
+                                }
+                                TextButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        stickyDraft = ""
+                                        onUpdateStickyNote("")
+                                    }
+                                ) {
+                                    Text("Clear", color = Color(0xFFFF8A80))
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    saveAndCloseSticky()
+                                },
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Done", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // Home Screen Long-Press Action Menu (rendered crisp OUTSIDE the blurred home box)
         AnimatedVisibility(

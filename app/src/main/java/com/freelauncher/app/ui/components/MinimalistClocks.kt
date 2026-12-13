@@ -67,7 +67,11 @@ enum class ClockStyle(val id: String, val displayName: String) {
     ANALOG_MINIMAL("analog_minimal", "Minimalist Analog"),
     GLASS_PILL("glass_pill", "Liquid Glass Capsule"),
     SWISS_RAILWAY("swiss_railway", "Swiss Railway"),
-    XOS_BUBBLE("xos_bubble", "XOS 3D Bubble")
+    XOS_BUBBLE("xos_bubble", "XOS 3D Bubble"),
+    DOT_MATRIX_CLOCK("dot_matrix_clock", "Dot Matrix LED"),
+    GRADIENT_AURORA("gradient_aurora", "Aurora Glass"),
+    VERTICAL_CAPSULE("vertical_capsule", "Vertical Capsule"),
+    BINARY_MATRIX("binary_matrix", "Binary Matrix")
 }
 
 enum class TimeCardVerticalAlign(val id: String, val displayName: String) {
@@ -122,6 +126,10 @@ fun MinimalistClock(
                 ClockStyle.GLASS_PILL -> LiquidGlassCapsuleClock(currentTime)
                 ClockStyle.SWISS_RAILWAY -> SwissRailwayClock(currentTime)
                 ClockStyle.XOS_BUBBLE -> XosBubbleClock(currentTime)
+                ClockStyle.DOT_MATRIX_CLOCK -> DotMatrixLedClock(currentTime)
+                ClockStyle.GRADIENT_AURORA -> AuroraGlassClock(currentTime)
+                ClockStyle.VERTICAL_CAPSULE -> VerticalCapsuleClock(currentTime)
+                ClockStyle.BINARY_MATRIX -> BinaryMatrixClock(currentTime)
             }
         }
     }
@@ -1323,5 +1331,159 @@ fun SwissRailwayClock(time: Date) {
             strokeWidth = 1.8.dp.toPx()
         )
         drawCircle(color = Color(0xFFE53935), radius = 5.dp.toPx(), center = Offset(tipX, tipY))
+    }
+}
+
+private val LED_FONT_5X7: Map<Char, IntArray> = mapOf(
+    '0' to intArrayOf(0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110),
+    '1' to intArrayOf(0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110),
+    '2' to intArrayOf(0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111),
+    '3' to intArrayOf(0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110),
+    '4' to intArrayOf(0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010),
+    '5' to intArrayOf(0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110),
+    '6' to intArrayOf(0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110),
+    '7' to intArrayOf(0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000),
+    '8' to intArrayOf(0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110),
+    '9' to intArrayOf(0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100),
+    ':' to intArrayOf(0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000)
+)
+
+@Composable
+fun DotMatrixLedClock(time: Date) {
+    val timeStr = DateTimeUtils.format(time, "HH:mm")
+    val onColor = MaterialTheme.colorScheme.primary
+    val offColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f)
+
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier
+            .width(236.dp)
+            .height(66.dp)
+    ) {
+        val colsPerChar = 5
+        val gapCols = 1
+        val totalCols = timeStr.length * colsPerChar + (timeStr.length - 1) * gapCols
+        val rows = 7
+        val spacing = 2.dp.toPx()
+        val dotW = ((size.width - (totalCols - 1) * spacing) / totalCols).coerceAtLeast(1f)
+        val dotH = ((size.height - (rows - 1) * spacing) / rows).coerceAtLeast(1f)
+        val dotSize = minOf(dotW, dotH)
+        val totalW = totalCols * dotSize + (totalCols - 1) * spacing
+        val startX = ((size.width - totalW) / 2f).coerceAtLeast(0f)
+
+        timeStr.forEachIndexed { charIdx, ch ->
+            val bitmap = LED_FONT_5X7[ch] ?: LED_FONT_5X7['0']!!
+            val colOffset = charIdx * (colsPerChar + gapCols)
+            for (r in 0 until rows) {
+                val rowMask = bitmap[r]
+                for (c in 0 until colsPerChar) {
+                    val lit = ((rowMask shr (colsPerChar - 1 - c)) and 1) == 1
+                    val x = startX + (colOffset + c) * (dotSize + spacing)
+                    val y = r * (dotSize + spacing)
+                    drawCircle(
+                        color = if (lit) onColor else offColor,
+                        radius = dotSize / 2f,
+                        center = Offset(x + dotSize / 2f, y + dotSize / 2f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AuroraGlassClock(time: Date) {
+    val timeStr = DateTimeUtils.format(time, "HH:mm")
+    val brush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.96f),
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f)
+        )
+    )
+    Text(
+        text = timeStr,
+        style = MaterialTheme.typography.displayLarge.copy(
+            fontSize = 72.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-2).sp,
+            brush = brush
+        )
+    )
+}
+
+@Composable
+fun VerticalCapsuleClock(time: Date) {
+    val hr = DateTimeUtils.format(time, "HH")
+    val min = DateTimeUtils.format(time, "mm")
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(32.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(32.dp))
+            .padding(horizontal = 24.dp, vertical = 14.dp)
+    ) {
+        Text(
+            text = hr,
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontSize = 46.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            ),
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Box(
+            modifier = Modifier
+                .width(24.dp)
+                .height(2.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Text(
+            text = min,
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontSize = 46.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = 1.sp
+            ),
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+fun BinaryMatrixClock(time: Date) {
+    val digits = DateTimeUtils.format(time, "HHmm").map { it.digitToIntOrNull() ?: 0 }
+    val onColor = MaterialTheme.colorScheme.primary
+    val offColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f)
+
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier
+            .width(148.dp)
+            .height(92.dp)
+    ) {
+        val cols = digits.size
+        val rows = 4
+        val spacing = 10.dp.toPx()
+        val dotW = ((size.width - (cols - 1) * spacing) / cols).coerceAtLeast(1f)
+        val dotH = ((size.height - (rows - 1) * spacing) / rows).coerceAtLeast(1f)
+        val dotSize = minOf(dotW, dotH)
+        val totalW = cols * dotSize + (cols - 1) * spacing
+        val startX = ((size.width - totalW) / 2f).coerceAtLeast(0f)
+
+        digits.forEachIndexed { colIdx, digit ->
+            for (bit in 0 until rows) {
+                val r = rows - 1 - bit
+                val lit = ((digit shr bit) and 1) == 1
+                val x = startX + colIdx * (dotSize + spacing)
+                val y = r * (dotSize + spacing)
+                drawRoundRect(
+                    color = if (lit) onColor else offColor,
+                    topLeft = Offset(x, y),
+                    size = Size(dotSize, dotSize),
+                    cornerRadius = CornerRadius(dotSize * 0.35f, dotSize * 0.35f)
+                )
+            }
+        }
     }
 }

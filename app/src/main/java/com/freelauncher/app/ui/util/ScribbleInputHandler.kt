@@ -98,8 +98,8 @@ fun Modifier.scribbleInputHandler(
                 // Always allow handwriting everywhere below the top notification/control zone!
                 val allowHandwriting = !startedAboveScribbleZone
 
-                // Immediately pause pending word recognition timer when touching down to continue a word
-                if (currentScribbleEnabled && !startedAboveScribbleZone && !currentIsResultViewActive) {
+                // Immediately pause pending word recognition timer only when continuing an active scribble word
+                if (currentScribbleEnabled && currentHasPendingStrokes && !startedAboveScribbleZone && !currentIsResultViewActive) {
                     currentOnTouchDown()
                 }
 
@@ -192,15 +192,15 @@ fun Modifier.scribbleInputHandler(
                             lastX = currentX
                             lastY = currentY
 
-                            val strokeStartThreshold = if (currentScribbleEnabled && !startedAboveScribbleZone) 5f else 12f
+                            val strokeStartThreshold = if (currentScribbleEnabled && !startedAboveScribbleZone) {
+                                if (currentHasPendingStrokes) 10f else 26f
+                            } else 12f
                             if (totalDist > strokeStartThreshold || isStrokeActive) {
                                 isStrokeActive = true
                                 dragChange.consume()
 
                                 if (allowHandwriting) {
                                     val suppressInkForSwipe = !currentHasPendingStrokes &&
-                                        totalDist < 105f &&
-                                        elapsedMs < 75L &&
                                         ScribbleGestureCoordinator.isLikelyNavigationSwipeInProgress(
                                             points = strokePoints,
                                             smartFilterEnabled = currentSmartSwipeFilter

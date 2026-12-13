@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -308,10 +310,23 @@ fun IosAppLibraryDrawer(
     var folderScale by remember(context) {
         mutableStateOf(context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE).getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f))
     }
+    var customFolderSizeEnabled by remember(context) {
+        mutableStateOf(context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE).getBoolean("custom_folder_size_enabled", false))
+    }
+    var perFolderScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    var perFolderWide by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     LaunchedEffect(state.currentScreen) {
         if (state.currentScreen == LauncherScreen.ALL_APPS) {
-            folderScale = context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
-                .getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f)
+            val iosPrefs = context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
+            folderScale = iosPrefs.getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f)
+            customFolderSizeEnabled = iosPrefs.getBoolean("custom_folder_size_enabled", false)
+            val allPrefs = iosPrefs.all
+            perFolderScales = allPrefs.entries
+                .filter { it.key.startsWith("folder_scale_") && it.value is Float }
+                .associate { it.key.removePrefix("folder_scale_") to ((it.value as Float).coerceIn(0.8f, 1.3f)) }
+            perFolderWide = allPrefs.entries
+                .filter { it.key.startsWith("folder_wide_") && it.value is Boolean }
+                .associate { it.key.removePrefix("folder_wide_") to (it.value as Boolean) }
         }
     }
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
@@ -534,7 +549,32 @@ fun IosAppLibraryDrawer(
                     }
                 }
             } else {
-                val rows = remember(folderGroups, colCount) { folderGroups.chunked(colCount) }
+                val rows = remember(folderGroups, colCount, customFolderSizeEnabled, perFolderWide) {
+                    if (!customFolderSizeEnabled || colCount <= 1) {
+                        folderGroups.chunked(colCount)
+                    } else {
+                        val built = mutableListOf<List<Triple<String, String, List<AppItem>>>>()
+                        val pending = mutableListOf<Triple<String, String, List<AppItem>>>()
+                        folderGroups.forEach { group ->
+                            val isWide = perFolderWide[group.first] == true
+                            if (isWide) {
+                                if (pending.isNotEmpty()) {
+                                    built.add(pending.toList())
+                                    pending.clear()
+                                }
+                                built.add(listOf(group))
+                            } else {
+                                pending.add(group)
+                                if (pending.size >= colCount) {
+                                    built.add(pending.toList())
+                                    pending.clear()
+                                }
+                            }
+                        }
+                        if (pending.isNotEmpty()) built.add(pending.toList())
+                        built
+                    }
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -542,16 +582,20 @@ fun IosAppLibraryDrawer(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(rows, key = { r -> r.joinToString("_") { it.first } }) { pair ->
+                        val isSingleWideRow = customFolderSizeEnabled && pair.size == 1 && perFolderWide[pair.first().first] == true
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             pair.forEach { (catId, catTitle, catApps) ->
                                 key(catId) {
+                                    val effectiveScale = if (customFolderSizeEnabled) {
+                                        perFolderScales[catId] ?: folderScale
+                                    } else 1.0f
                                     CompactSwipeableCategoryFolder(
                                         catTitle = catTitle,
                                         catApps = catApps,
-                                        folderScale = folderScale,
+                                        folderScale = effectiveScale,
                                         gridIconMode = gridIconMode,
                                         selectedIconPackPackage = state.selectedIconPackPackage,
                                         iconPackManager = effectiveIconPackManager,
@@ -567,7 +611,7 @@ fun IosAppLibraryDrawer(
                                     )
                                 }
                             }
-                            if (pair.size < colCount) {
+                            if (!isSingleWideRow && pair.size < colCount) {
                                 repeat(colCount - pair.size) {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
@@ -680,6 +724,45 @@ fun IosAppLibraryDrawer(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+
+                    if (customFolderSizeEnabled) {
+                        val activeFolderScale = perFolderScales[openCatId] ?: folderScale
+                        val isWideFolder = perFolderWide[openCatId] == true
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf("S" to 0.85f, "M" to 1.0f, "L" to 1.15f, "XL" to 1.3f).forEach { (szLabel, szVal) ->
+                                val isSelected = kotlin.math.abs(activeFolderScale - szVal) < 0.04f
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        perFolderScales = perFolderScales + (openCatId to szVal)
+                                        context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
+                                            .edit().putFloat("folder_scale_$openCatId", szVal).apply()
+                                    },
+                                    label = { Text(szLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                            FilterChip(
+                                selected = isWideFolder,
+                                onClick = {
+                                    LauncherHaptics.playTick(context)
+                                    val nextWide = !isWideFolder
+                                    perFolderWide = perFolderWide + (openCatId to nextWide)
+                                    context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
+                                        .edit().putBoolean("folder_wide_$openCatId", nextWide).apply()
+                                },
+                                label = { Text("Wide", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                        }
                     }
 
                     LazyVerticalGrid(

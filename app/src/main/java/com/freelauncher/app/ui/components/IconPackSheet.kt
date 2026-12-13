@@ -194,7 +194,9 @@ fun IconPackSheet(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconDisplayMode.entries.forEach { mode ->
+                    IconDisplayMode.entries
+                        .filter { it != IconDisplayMode.MINIMAL_CREATOR }
+                        .forEach { mode ->
                         val selected = iconDisplayMode == mode
                         FilterChip(
                             selected = selected,
@@ -210,7 +212,7 @@ fun IconPackSheet(
                                     text = when (mode) {
                                         IconDisplayMode.ORIGINAL -> "System Icons"
                                         IconDisplayMode.ICON_PACK -> "Icon Pack"
-                                        IconDisplayMode.MINIMAL_CREATOR -> "Minimal Studio"
+                                        IconDisplayMode.MINIMAL_CREATOR -> "System Icons"
                                         IconDisplayMode.MONOGRAM -> "Monogram"
                                         IconDisplayMode.TEXT_ONLY -> "Text Only"
                                     },
@@ -219,35 +221,6 @@ fun IconPackSheet(
                                 )
                             }
                         )
-                    }
-                }
-
-                // Minimal Icon Creator Shortcut
-                if (iconDisplayMode == IconDisplayMode.MINIMAL_CREATOR) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Minimal Icon Studio", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                                Text("Shape, monochrome strokes & border styling", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            }
-                            FilledTonalButton(onClick = {
-                                LauncherHaptics.playClick(context)
-                                onOpenMinimalIconPackCreator()
-                            }) {
-                                Icon(Icons.Outlined.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Customize")
-                            }
-                        }
                     }
                 }
 

@@ -3121,7 +3121,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val current = _uiState.value.homeQuickIconKeys.toMutableList()
         if (key in current) {
             if (current.size > 1) current.remove(key)
-        } else if (current.size < 6) {
+        } else {
             current.add(key)
         }
         _uiState.update { it.copy(homeQuickIconKeys = current) }

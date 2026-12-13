@@ -138,11 +138,12 @@ object ScribbleGestureCoordinator {
         val straightness = if (pathLength > 0f) totalDistance / pathLength else 1f
         val isStronglyAxisAligned = abs(deltaX) > abs(deltaY) * 1.35f || abs(deltaY) > abs(deltaX) * 1.35f
 
-        // Suppress ink only for genuinely fast linear flicks so deliberate letters (I, L, T, H)
-        // start rendering immediately without sacrificing swipe filtering.
-        if (sharpTurns == 0 && straightness > 0.94f) {
-            if (velocity > 1.38f && isStronglyAxisAligned) return true
-            if (durationMs < 75L && totalDistance < 105f && isStronglyAxisAligned) return true
+        // Suppress ink for fast linear flicks and straight upward All-Apps swipes so Magic Swipe
+        // keeps swipes clean while curved letter strokes emit immediately.
+        if (sharpTurns == 0 && straightness > 0.92f && isStronglyAxisAligned) {
+            if (deltaY < -36f && abs(deltaY) > abs(deltaX) * 1.45f && velocity > 0.45f) return true
+            if (velocity > 1.15f) return true
+            if (durationMs < 95L && totalDistance < 140f) return true
         }
         return false
     }
@@ -210,8 +211,17 @@ object ScribbleGestureCoordinator {
         // System Swipe Determination: strict linearity + long travel + high velocity so
         // vertical/horizontal letter strokes (I, L, T, Z, H, E) are NEVER lost as swipes.
         val effectiveSwipeDist = maxOf(swipeThresholdPx, screenWidthPx * 0.28f)
+        val upSwipeDist = maxOf(110f, screenWidthPx * 0.22f)
         val isLinearMovement = straightnessRatio > 0.90f && directionChanges == 0
         val effectiveVelocityMin = if (smartSwipeFilter) 0.72f else 0.78f
+        val upVelocityMin = if (smartSwipeFilter) 0.55f else 0.72f
+
+        if (isLinearMovement && abs(deltaY) > abs(deltaX) * 1.45f && deltaY < 0f &&
+            totalDistance > upSwipeDist && velocity > upVelocityMin &&
+            (smartSwipeFilter || start.y > 400f)
+        ) {
+            return GesturalAction.SWIPE_UP
+        }
 
         if (isLinearMovement && totalDistance > effectiveSwipeDist && velocity > effectiveVelocityMin) {
             if (abs(deltaX) > abs(deltaY) * 1.45f) {
@@ -221,17 +231,14 @@ object ScribbleGestureCoordinator {
                     if (deltaX > 0f) return GesturalAction.SWIPE_RIGHT
                 }
             } else if (abs(deltaY) > abs(deltaX) * 1.45f) {
-                if (deltaY < 0f && (smartSwipeFilter || start.y > 400f)) {
-                    return GesturalAction.SWIPE_UP
-                }
                 if (deltaY > 0f && (start.y < screenWidthPx * 0.75f || deltaY > screenWidthPx * 0.34f)) {
                     return GesturalAction.SWIPE_DOWN
                 }
             }
         }
 
-        // Handwriting Detection: capture even short stems/dots/hooks accurately
-        if (pathLength > 10f) {
+        // Handwriting Detection: ignore accidental taps/micro-jiggles (<34px)
+        if (pathLength > 34f) {
             return GesturalAction.HANDWRITING_STROKE
         }
 

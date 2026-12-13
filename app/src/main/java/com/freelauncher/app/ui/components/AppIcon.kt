@@ -101,7 +101,7 @@ fun AppIcon(
             )
         }
 
-        IconDisplayMode.ORIGINAL -> {
+        IconDisplayMode.ORIGINAL, IconDisplayMode.MINIMAL_CREATOR -> {
             val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName), app.packageName, app.activityName, iconPackManager) {
                 if (iconPackManager != null) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -145,23 +145,6 @@ fun AppIcon(
                     modifier = modifier
                 )
             }
-        }
-
-        IconDisplayMode.MINIMAL_CREATOR -> {
-            val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName), app.packageName, app.activityName, minimalConfig.useMonogramGlyph, iconPackManager) {
-                if (!minimalConfig.useMonogramGlyph && iconPackManager != null) {
-                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
-                    }
-                }
-            }
-            MinimalCreatorIcon(
-                monogram = app.monogram,
-                config = minimalConfig,
-                size = size,
-                modifier = modifier,
-                drawable = drawable
-            )
         }
     }
 }

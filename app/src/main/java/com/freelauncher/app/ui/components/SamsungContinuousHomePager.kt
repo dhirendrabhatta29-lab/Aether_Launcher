@@ -15,7 +15,14 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.unit.Velocity
 import com.freelauncher.app.data.models.AppItem
 import com.freelauncher.app.data.service.IconPackManager
 import com.freelauncher.app.data.service.ScribbleRecognizer
@@ -244,7 +251,41 @@ fun SamsungContinuousHomePager(
             }
         }
 
-        androidx.compose.runtime.CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+        val isOnScrollableSidePage by remember(pagerState, ringSlots, slotCount) {
+            derivedStateOf {
+                slotToScreen(ringSlots[Math.floorMod(pagerState.settledPage, slotCount)]) != LauncherScreen.HOME
+            }
+        }
+        val defaultViewConfig = LocalViewConfiguration.current
+        val pagerViewConfig = remember(defaultViewConfig) {
+            object : ViewConfiguration {
+                override val longPressTimeoutMillis: Long get() = defaultViewConfig.longPressTimeoutMillis
+                override val doubleTapTimeoutMillis: Long get() = defaultViewConfig.doubleTapTimeoutMillis
+                override val doubleTapMinTimeMillis: Long get() = defaultViewConfig.doubleTapMinTimeMillis
+                override val touchSlop: Float
+                    get() = if (isOnScrollableSidePage) defaultViewConfig.touchSlop * 2.35f else defaultViewConfig.touchSlop
+                override val minimumTouchTargetSize get() = defaultViewConfig.minimumTouchTargetSize
+                override val maximumFlingVelocity: Float get() = defaultViewConfig.maximumFlingVelocity
+                override val handwritingSlop: Float get() = defaultViewConfig.handwritingSlop
+                override val handwritingGestureLineMargin: Float get() = defaultViewConfig.handwritingGestureLineMargin
+            }
+        }
+        val verticalScrollGuard = remember {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    return if (abs(consumed.y) > 0.5f) Offset(x = available.x, y = 0f) else Offset.Zero
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                    return if (abs(consumed.y) > 10f) Velocity(x = available.x, y = 0f) else Velocity.Zero
+                }
+            }
+        }
+
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalOverscrollConfiguration provides null,
+            LocalViewConfiguration provides pagerViewConfig
+        ) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = flingBehavior,
@@ -284,7 +325,13 @@ fun SamsungContinuousHomePager(
                 }
             } else Modifier
 
-            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize().then(uniformModifier)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalViewConfiguration provides defaultViewConfig) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (pageScreen != LauncherScreen.HOME) Modifier.nestedScroll(verticalScrollGuard) else Modifier)
+                    .then(uniformModifier)
+            ) {
             when (pageScreen) {
                 LauncherScreen.HOME -> {
                     HomeScreen(
@@ -425,6 +472,7 @@ fun SamsungContinuousHomePager(
                     )
                 }
                 else -> {}
+            }
             }
             }
         }

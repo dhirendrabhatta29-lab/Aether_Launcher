@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.freelauncher.app.data.models.HomeElementsConfig
 import com.freelauncher.app.ui.theme.LiquidGlassPreset
+import com.freelauncher.app.ui.util.BikramSambatCalendar
 import com.freelauncher.app.ui.util.LauncherHaptics
 import java.util.Locale
 
@@ -58,34 +59,50 @@ fun HomeElementsIndependentCustomizer(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Independent Home Elements", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                    Text("Detach elements onto free grid or tune each independently", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("Home Elements Studio", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text("Layout presets, BS date, spacing & independent grid", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
-                TextButton(
+                Surface(
                     onClick = {
                         LauncherHaptics.playClick(context)
                         onConfigChanged(HomeElementsConfig())
-                    }
-                ) { Text("Reset", fontSize = 12.sp) }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                ) {
+                    Text(
+                        "Reset",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
 
             // Detached Free-Placement 6x12 Home Grid Toggle + One-Tap Layout Presets
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable {
+            Surface(
+                onClick = {
                     LauncherHaptics.playClick(context)
                     onConfigChanged(config.copy(freeGridEnabled = !config.freeGridEnabled))
                 },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                shape = RoundedCornerShape(16.dp),
+                color = if (config.freeGridEnabled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Detached Free-Grid Placement", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                    Text("Move Clock, Date, Weather, Actions & Greeting anywhere independently", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Detached Free-Grid Placement", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+                        Text("Drag Clock, Date, Weather, Actions & Greeting anywhere", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    Switch(
+                        checked = config.freeGridEnabled,
+                        onCheckedChange = { onConfigChanged(config.copy(freeGridEnabled = it)) }
+                    )
                 }
-                Switch(
-                    checked = config.freeGridEnabled,
-                    onCheckedChange = { onConfigChanged(config.copy(freeGridEnabled = it)) }
-                )
             }
 
             if (config.freeGridEnabled) {
@@ -94,14 +111,17 @@ fun HomeElementsIndependentCustomizer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
-                        "Top Clock + Bottom Greet" to {
+                        "Top Clock" to {
                             config.copy(clockPosX = 0.50f, clockPosY = 0.18f, datePosX = 0.50f, datePosY = 0.28f, weatherPosX = 0.50f, weatherPosY = 0.34f, quickActionsPosX = 0.50f, quickActionsPosY = 0.72f, greetingPosX = 0.50f, greetingPosY = 0.80f)
                         },
-                        "Centered Stack" to {
+                        "Centered" to {
                             config.copy(clockPosX = 0.50f, clockPosY = 0.28f, datePosX = 0.50f, datePosY = 0.42f, weatherPosX = 0.50f, weatherPosY = 0.48f, quickActionsPosX = 0.50f, quickActionsPosY = 0.56f, greetingPosX = 0.50f, greetingPosY = 0.65f)
                         },
                         "Editorial Left" to {
                             config.copy(clockPosX = 0.30f, clockPosY = 0.20f, datePosX = 0.30f, datePosY = 0.30f, weatherPosX = 0.72f, weatherPosY = 0.22f, quickActionsPosX = 0.50f, quickActionsPosY = 0.74f, greetingPosX = 0.50f, greetingPosY = 0.82f)
+                        },
+                        "Minimal Bottom" to {
+                            config.copy(clockPosX = 0.50f, clockPosY = 0.60f, datePosX = 0.50f, datePosY = 0.70f, weatherPosX = 0.50f, weatherPosY = 0.75f, quickActionsPosX = 0.50f, quickActionsPosY = 0.82f, greetingPosX = 0.50f, greetingPosY = 0.50f)
                         }
                     ).forEach { (presetName, applyFn) ->
                         AssistChip(
@@ -178,6 +198,24 @@ fun HomeElementsIndependentCustomizer(
                 }
 
                 "date" -> {
+                    val todayBsPreview = remember { BikramSambatCalendar.todayBs() }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            LauncherHaptics.playClick(context)
+                            onConfigChanged(config.copy(useBikramSambatDate = !config.useBikramSambatDate))
+                        },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Bikram Sambat (BS) Home Date", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                            Text("Preview: ${todayBsPreview.monthName} ${todayBsPreview.day}, ${todayBsPreview.year} BS", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Switch(
+                            checked = config.useBikramSambatDate,
+                            onCheckedChange = { onConfigChanged(config.copy(useBikramSambatDate = it)) }
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
                             LauncherHaptics.playClick(context)

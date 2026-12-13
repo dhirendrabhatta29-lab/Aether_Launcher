@@ -712,6 +712,51 @@ fun SettingsSheet(
                                             }
                                         }
                                     }
+
+                                    // 1-Tap Quick Toggles Strip
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        FilterChip(
+                                            selected = homeElementsConfig.useBikramSambatDate,
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onHomeElementsConfigChanged(homeElementsConfig.copy(useBikramSambatDate = !homeElementsConfig.useBikramSambatDate))
+                                            },
+                                            label = { Text("BS Date", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        FilterChip(
+                                            selected = homeElementsConfig.freeGridEnabled,
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onHomeElementsConfigChanged(homeElementsConfig.copy(freeGridEnabled = !homeElementsConfig.freeGridEnabled))
+                                            },
+                                            label = { Text("Free Grid", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        FilterChip(
+                                            selected = enableScribbleSearch,
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onScribbleSearchToggled(!enableScribbleSearch)
+                                            },
+                                            label = { Text("Scribble", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        FilterChip(
+                                            selected = showHomeStickyNote,
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                onShowHomeStickyNoteToggled(!showHomeStickyNote)
+                                            },
+                                            label = { Text("Sticky Note", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1186,7 +1231,7 @@ fun SettingsSheet(
                                 onHomeQuickIconsSizeDpChanged = onHomeQuickIconsSizeDpChanged
                             )
 
-                            MetroSectionHeader(title = "QUICK ACTION SHORTCUTS (${homeQuickIconKeys.size}/6)")
+                            MetroSectionHeader(title = "QUICK ACTION SHORTCUTS (${homeQuickIconKeys.size})")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Row(
@@ -2346,18 +2391,64 @@ fun SettingsSheet(
 
                             MetroSectionHeader(title = "IOS FOLDER SIZE")
                             MaterialYouCard {
-                                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Preview size: ${(iosFolderScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
-                                    Slider(
-                                        value = iosFolderScale,
-                                        onValueChange = { value ->
-                                            iosFolderScale = value
-                                            context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
-                                                .edit().putFloat("folder_scale", value).apply()
-                                        },
-                                        valueRange = 0.8f..1.3f
-                                    )
-                                    Text("Adjust the iOS style folder previews in the app menu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val iosPrefs = remember(context) {
+                                    context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
+                                }
+                                var customFolderSizeEnabled by remember {
+                                    mutableStateOf(iosPrefs.getBoolean("custom_folder_size_enabled", false))
+                                }
+                                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                val next = !customFolderSizeEnabled
+                                                customFolderSizeEnabled = next
+                                                iosPrefs.edit().putBoolean("custom_folder_size_enabled", next).apply()
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Custom Folder Size", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                                            Text("Resize folders globally or per-folder inside each folder sheet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Switch(
+                                            checked = customFolderSizeEnabled,
+                                            onCheckedChange = { next ->
+                                                customFolderSizeEnabled = next
+                                                iosPrefs.edit().putBoolean("custom_folder_size_enabled", next).apply()
+                                            }
+                                        )
+                                    }
+                                    if (customFolderSizeEnabled) {
+                                        Text("Default folder scale: ${(iosFolderScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+                                        Slider(
+                                            value = iosFolderScale,
+                                            onValueChange = { value ->
+                                                iosFolderScale = value
+                                                iosPrefs.edit().putFloat("folder_scale", value).apply()
+                                            },
+                                            valueRange = 0.8f..1.3f
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                val editor = iosPrefs.edit().putFloat("folder_scale", 1f)
+                                                iosPrefs.all.keys
+                                                    .filter { it.startsWith("folder_scale_") || it.startsWith("folder_wide_") }
+                                                    .forEach { editor.remove(it) }
+                                                editor.apply()
+                                                iosFolderScale = 1f
+                                                android.widget.Toast.makeText(context, "All folder sizes reset", android.widget.Toast.LENGTH_SHORT).show()
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Reset All Folder Sizes")
+                                        }
+                                    }
                                 }
                             }
 
