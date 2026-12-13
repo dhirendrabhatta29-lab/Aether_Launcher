@@ -355,6 +355,21 @@ class SettingsActivity : ComponentActivity() {
                             onConfirmPin = { viewModel.setCustomPin(it) }
                         )
                     }
+                    if (state.showOnboardingGuide) {
+                        OnboardingSheet(
+                            onSetDefaultLauncher = {
+                                try {
+                                    startActivity(
+                                        Intent(android.provider.Settings.ACTION_HOME_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            },
+                            onCompleteOnboarding = { viewModel.setOnboardingGuideVisible(false) },
+                            onDismiss = { viewModel.setOnboardingGuideVisible(false) }
+                        )
+                    }
     }
 
     companion object {

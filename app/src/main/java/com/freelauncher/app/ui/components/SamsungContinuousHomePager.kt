@@ -263,7 +263,7 @@ fun SamsungContinuousHomePager(
                 override val doubleTapTimeoutMillis: Long get() = defaultViewConfig.doubleTapTimeoutMillis
                 override val doubleTapMinTimeMillis: Long get() = defaultViewConfig.doubleTapMinTimeMillis
                 override val touchSlop: Float
-                    get() = if (isOnScrollableSidePage) defaultViewConfig.touchSlop * 2.35f else defaultViewConfig.touchSlop
+                    get() = if (isOnScrollableSidePage) defaultViewConfig.touchSlop * 1.45f else defaultViewConfig.touchSlop
                 override val minimumTouchTargetSize get() = defaultViewConfig.minimumTouchTargetSize
                 override val maximumFlingVelocity: Float get() = defaultViewConfig.maximumFlingVelocity
                 override val handwritingSlop: Float get() = defaultViewConfig.handwritingSlop
@@ -273,11 +273,19 @@ fun SamsungContinuousHomePager(
         val verticalScrollGuard = remember {
             object : NestedScrollConnection {
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    return if (abs(consumed.y) > 0.5f) Offset(x = available.x, y = 0f) else Offset.Zero
+                    return if (abs(consumed.y) > abs(available.x) * 1.4f && abs(consumed.y) > 4f) {
+                        Offset(x = available.x, y = 0f)
+                    } else {
+                        Offset.Zero
+                    }
                 }
 
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    return if (abs(consumed.y) > 10f) Velocity(x = available.x, y = 0f) else Velocity.Zero
+                    return if (abs(consumed.y) > abs(available.x) * 1.4f && abs(consumed.y) > 40f) {
+                        Velocity(x = available.x, y = 0f)
+                    } else {
+                        Velocity.Zero
+                    }
                 }
             }
         }

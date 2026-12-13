@@ -1234,11 +1234,11 @@ fun SettingsSheet(
                             MetroSectionHeader(title = "QUICK ACTION SHORTCUTS (${homeQuickIconKeys.size})")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         listOf(
                                             "music" to "Music",
@@ -1263,11 +1263,11 @@ fun SettingsSheet(
 
                                     val customQuickApps = homeQuickIconKeys.filter { it.startsWith("app:") }
                                     if (customQuickApps.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             customQuickApps.forEach { appKey ->
                                                 val pkg = appKey.removePrefix("app:")
@@ -1355,11 +1355,11 @@ fun SettingsSheet(
                                         "Hi there" to "👋 Hi there",
                                         "What's new?" to "📰 What's new?"
                                     )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         greetings.forEach { (value, label) ->
                                             val isSelected = currentGreeting == value
@@ -1383,11 +1383,11 @@ fun SettingsSheet(
                                             color = MaterialTheme.colorScheme.secondary
                                         )
                                         val intervals = listOf(15 to "15m", 30 to "30m", 60 to "1h", 180 to "3h", 360 to "6h", 1440 to "24h")
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             intervals.forEach { (mins, label) ->
                                                 FilterChip(
@@ -1426,6 +1426,7 @@ fun SettingsSheet(
 
                             MetroSectionHeader(title = "HOME FINDER PILL PLACEMENT")
                             MaterialYouCard {
+                                var showPillOffsets by remember { mutableStateOf(false) }
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text(
                                         text = "Choose where the Search pill sits on your Home screen",
@@ -1437,11 +1438,11 @@ fun SettingsSheet(
                                         "bottom_center" to "Bottom Middle",
                                         "bottom_left" to "Bottom Left"
                                     )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         placements.forEach { (key, label) ->
                                             FilterChip(
@@ -1453,50 +1454,60 @@ fun SettingsSheet(
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    TextButton(
+                                        onClick = {
+                                            LauncherHaptics.playTick(context)
+                                            showPillOffsets = !showPillOffsets
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
-                                        Text(
-                                            text = "Height From Bottom",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        Text(
-                                            text = "${finderButtonOffsetYDp} dp",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        Text(if (showPillOffsets) "Hide Pill Position Sliders" else "Adjust Pill Position", fontSize = 12.sp)
                                     }
-                                    Slider(
-                                        value = finderButtonOffsetYDp.toFloat(),
-                                        onValueChange = { onFinderButtonOffsetYDpChanged(it.toInt()) },
-                                        valueRange = 16f..140f
-                                    )
+                                    if (showPillOffsets) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Height From Bottom",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                            Text(
+                                                text = "${finderButtonOffsetYDp} dp",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Slider(
+                                            value = finderButtonOffsetYDp.toFloat(),
+                                            onValueChange = { onFinderButtonOffsetYDpChanged(it.toInt()) },
+                                            valueRange = 16f..140f
+                                        )
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Side Margin Offset",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        Text(
-                                            text = "${finderButtonOffsetXDp} dp",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Side Margin Offset",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                            Text(
+                                                text = "${finderButtonOffsetXDp} dp",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Slider(
+                                            value = finderButtonOffsetXDp.toFloat(),
+                                            onValueChange = { onFinderButtonOffsetXDpChanged(it.toInt()) },
+                                            valueRange = 8f..64f
                                         )
                                     }
-                                    Slider(
-                                        value = finderButtonOffsetXDp.toFloat(),
-                                        onValueChange = { onFinderButtonOffsetXDpChanged(it.toInt()) },
-                                        valueRange = 8f..64f
-                                    )
                                 }
                             }
 
@@ -2397,6 +2408,12 @@ fun SettingsSheet(
                                 var customFolderSizeEnabled by remember {
                                     mutableStateOf(iosPrefs.getBoolean("custom_folder_size_enabled", false))
                                 }
+                                var defaultGridCols by remember {
+                                    mutableIntStateOf(iosPrefs.getInt("folder_cols", 3).coerceIn(2, 4))
+                                }
+                                var defaultGridRows by remember {
+                                    mutableIntStateOf(iosPrefs.getInt("folder_rows", 2).coerceIn(1, 4))
+                                }
                                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier
@@ -2411,8 +2428,8 @@ fun SettingsSheet(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Custom Folder Size", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                                            Text("Resize folders globally or per-folder inside each folder sheet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Custom Folder Grid & Size", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                                            Text("Change folder grid (2×2, 3×3, 4×3...) globally or per-folder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Switch(
                                             checked = customFolderSizeEnabled,
@@ -2423,7 +2440,28 @@ fun SettingsSheet(
                                         )
                                     }
                                     if (customFolderSizeEnabled) {
-                                        Text("Default folder scale: ${(iosFolderScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+                                        Text("Default folder grid: ${defaultGridCols}×${defaultGridRows}", style = MaterialTheme.typography.bodyMedium)
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            listOf(2 to 2, 3 to 2, 2 to 3, 3 to 3, 4 to 2, 4 to 3).forEach { (cols, rows) ->
+                                                val selected = defaultGridCols == cols && defaultGridRows == rows
+                                                FilterChip(
+                                                    selected = selected,
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        defaultGridCols = cols
+                                                        defaultGridRows = rows
+                                                        iosPrefs.edit().putInt("folder_cols", cols).putInt("folder_rows", rows).apply()
+                                                    },
+                                                    label = { Text("${cols}×${rows}") },
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                            }
+                                        }
+                                        Text("Folder icon scale: ${(iosFolderScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
                                         Slider(
                                             value = iosFolderScale,
                                             onValueChange = { value ->
@@ -2435,18 +2473,28 @@ fun SettingsSheet(
                                         OutlinedButton(
                                             onClick = {
                                                 LauncherHaptics.playClick(context)
-                                                val editor = iosPrefs.edit().putFloat("folder_scale", 1f)
+                                                val editor = iosPrefs.edit()
+                                                    .putFloat("folder_scale", 1f)
+                                                    .putInt("folder_cols", 3)
+                                                    .putInt("folder_rows", 2)
                                                 iosPrefs.all.keys
-                                                    .filter { it.startsWith("folder_scale_") || it.startsWith("folder_wide_") }
+                                                    .filter {
+                                                        it.startsWith("folder_scale_") ||
+                                                            it.startsWith("folder_wide_") ||
+                                                            it.startsWith("folder_cols_") ||
+                                                            it.startsWith("folder_rows_")
+                                                    }
                                                     .forEach { editor.remove(it) }
                                                 editor.apply()
                                                 iosFolderScale = 1f
-                                                android.widget.Toast.makeText(context, "All folder sizes reset", android.widget.Toast.LENGTH_SHORT).show()
+                                                defaultGridCols = 3
+                                                defaultGridRows = 2
+                                                android.widget.Toast.makeText(context, "All folder grids reset to 3×2", android.widget.Toast.LENGTH_SHORT).show()
                                             },
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text("Reset All Folder Sizes")
+                                            Text("Reset All Folder Grids")
                                         }
                                     }
                                 }

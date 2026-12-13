@@ -1150,9 +1150,9 @@ fun FinderScreen(
         ) {
             val pillBorder = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.38f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-                    Color.White.copy(alpha = 0.14f)
+                    Color.White.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.16f),
+                    Color.White.copy(alpha = 0.10f)
                 )
             )
             Box(
@@ -1160,7 +1160,7 @@ fun FinderScreen(
                     .fillMaxWidth()
                     .height(56.dp)
                     .clip(RoundedCornerShape(28.dp))
-                    .border(1.1.dp, pillBorder, RoundedCornerShape(28.dp))
+                    .border(1.0.dp, pillBorder, RoundedCornerShape(28.dp))
                     .clickable {
                         isInputFocused = true
                         focusRequester.requestFocus()
@@ -1169,8 +1169,8 @@ fun FinderScreen(
             ) {
                 com.freelauncher.app.ui.util.LiveBlurGlassBackdrop(
                     cornerRadius = 28.dp,
-                    tintColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.44f),
-                    blurRadiusPx = 110,
+                    tintColor = Color.White.copy(alpha = 0.14f),
+                    blurRadiusPx = 85,
                     modifier = Modifier.matchParentSize()
                 )
                 Row(
@@ -1185,12 +1185,12 @@ fun FinderScreen(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f))
+                            .background(Color.White.copy(alpha = 0.16f))
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Finder",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = Color.White.copy(alpha = 0.94f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1204,7 +1204,7 @@ fun FinderScreen(
                                     fontWeight = FontWeight.Normal,
                                     letterSpacing = 0.2.sp
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                                color = Color.White.copy(alpha = 0.60f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1217,7 +1217,7 @@ fun FinderScreen(
                                 isInputFocused = true
                             },
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = Color.White.copy(alpha = 0.95f),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Medium
                             ),
@@ -1265,14 +1265,14 @@ fun FinderScreen(
                             }
                         },
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                        color = Color.White.copy(alpha = 0.14f),
                         modifier = Modifier.size(32.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = if (state.finderQuery.isNotBlank()) "Clear query" else "Close Finder",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = Color.White.copy(alpha = 0.88f),
                                 modifier = Modifier.size(16.dp)
                             )
                         }

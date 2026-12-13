@@ -59,6 +59,8 @@ import com.freelauncher.app.ui.util.BikramSambatCalendar
 import com.freelauncher.app.ui.util.DateTimeUtils
 import com.freelauncher.app.ui.util.GesturalAction
 import com.freelauncher.app.ui.util.LauncherHaptics
+import com.freelauncher.app.ui.util.LawniconGlyph
+import com.freelauncher.app.ui.util.LawniconsQuickIconRegistry
 import com.freelauncher.app.ui.util.ScribblePoint
 import com.freelauncher.app.ui.util.ScribbleSearchState
 import com.freelauncher.app.ui.util.scribbleInputHandler
@@ -149,8 +151,8 @@ fun HomeScreen(
         initialValue = if (state.homeElementsConfig.useBikramSambatDate) {
             val cal = Calendar.getInstance()
             val bs = BikramSambatCalendar.adToBs(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-            val dow = DateTimeUtils.format(cal.time, "EEEE")
-            "$dow, ${bs.monthName} ${bs.day}, ${bs.year} BS"
+            val dow = DateTimeUtils.format(cal.time, "EEE")
+            "$dow, ${bs.day} ${bs.monthName}"
         } else {
             DateTimeUtils.format(Calendar.getInstance().time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D)
         },
@@ -161,8 +163,8 @@ fun HomeScreen(
             value = if (state.homeElementsConfig.useBikramSambatDate) {
                 val cal = Calendar.getInstance().apply { this.time = time }
                 val bs = BikramSambatCalendar.adToBs(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-                val dow = DateTimeUtils.format(time, "EEEE")
-                "$dow, ${bs.monthName} ${bs.day}, ${bs.year} BS"
+                val dow = DateTimeUtils.format(time, "EEE")
+                "$dow, ${bs.day} ${bs.monthName}"
             } else {
                 DateTimeUtils.format(time, DateTimeUtils.Patterns.DATE_EEEE_MMMM_D)
             }
@@ -825,8 +827,20 @@ fun HomeScreen(
                                     .clickable(enabled = !isEditMode, onClick = onActionClick)
                                     .testTag("home_quick_icon_$key")
                             ) {
-                                val quickIconVec = if (key.startsWith("app:")) resolveQuickActionIconForApp(customApp, key.removePrefix("app:")) else iconVec
-                                Icon(imageVector = quickIconVec, contentDescription = contentDesc, tint = iconGlyphColor, modifier = Modifier.size((quickSizeDp * 0.47f).dp))
+                                val lookupKey = if (key.startsWith("app:")) key.removePrefix("app:") else key
+                                val lawnicon = remember(lookupKey) {
+                                    LawniconsQuickIconRegistry.resolve(context, lookupKey)
+                                }
+                                if (lawnicon != null) {
+                                    LawniconGlyph(
+                                        iconData = lawnicon,
+                                        tint = iconGlyphColor,
+                                        modifier = Modifier.size((quickSizeDp * 0.54f).dp)
+                                    )
+                                } else {
+                                    val quickIconVec = if (key.startsWith("app:")) resolveQuickActionIconForApp(customApp, lookupKey) else iconVec
+                                    Icon(imageVector = quickIconVec, contentDescription = contentDesc, tint = iconGlyphColor, modifier = Modifier.size((quickSizeDp * 0.47f).dp))
+                                }
                             }
                         }
                         }

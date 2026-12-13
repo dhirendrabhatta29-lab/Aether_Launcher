@@ -92,12 +92,7 @@ fun ExtraDefaultWidgetCard(
         cornerRadius = 26.dp,
         forceGlass = true
     ) {
-        val usesScrollWrapper = widgetId in setOf("bs_calendar", "solar_day_progress", "screen_time_glance")
-        val contentModifier = if (usesScrollWrapper) {
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        } else {
-            Modifier.fillMaxSize()
-        }
+        val contentModifier = Modifier.fillMaxSize()
         Box(modifier = contentModifier) {
             when (widgetId) {
                 "bs_calendar" -> BikramSambatCalendarWidgetContent(context)

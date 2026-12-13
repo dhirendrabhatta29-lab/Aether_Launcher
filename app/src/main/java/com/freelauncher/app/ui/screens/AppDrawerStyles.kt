@@ -315,11 +315,21 @@ fun IosAppLibraryDrawer(
     }
     var perFolderScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
     var perFolderWide by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var defaultGridCols by remember(context) {
+        mutableIntStateOf(context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE).getInt("folder_cols", 3).coerceIn(2, 4))
+    }
+    var defaultGridRows by remember(context) {
+        mutableIntStateOf(context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE).getInt("folder_rows", 2).coerceIn(1, 4))
+    }
+    var perFolderCols by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var perFolderRows by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     LaunchedEffect(state.currentScreen) {
         if (state.currentScreen == LauncherScreen.ALL_APPS) {
             val iosPrefs = context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
             folderScale = iosPrefs.getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f)
             customFolderSizeEnabled = iosPrefs.getBoolean("custom_folder_size_enabled", false)
+            defaultGridCols = iosPrefs.getInt("folder_cols", 3).coerceIn(2, 4)
+            defaultGridRows = iosPrefs.getInt("folder_rows", 2).coerceIn(1, 4)
             val allPrefs = iosPrefs.all
             perFolderScales = allPrefs.entries
                 .filter { it.key.startsWith("folder_scale_") && it.value is Float }
@@ -327,6 +337,12 @@ fun IosAppLibraryDrawer(
             perFolderWide = allPrefs.entries
                 .filter { it.key.startsWith("folder_wide_") && it.value is Boolean }
                 .associate { it.key.removePrefix("folder_wide_") to (it.value as Boolean) }
+            perFolderCols = allPrefs.entries
+                .filter { it.key.startsWith("folder_cols_") && it.value is Int }
+                .associate { it.key.removePrefix("folder_cols_") to ((it.value as Int).coerceIn(2, 4)) }
+            perFolderRows = allPrefs.entries
+                .filter { it.key.startsWith("folder_rows_") && it.value is Int }
+                .associate { it.key.removePrefix("folder_rows_") to ((it.value as Int).coerceIn(1, 4)) }
         }
     }
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
@@ -592,10 +608,18 @@ fun IosAppLibraryDrawer(
                                     val effectiveScale = if (customFolderSizeEnabled) {
                                         perFolderScales[catId] ?: folderScale
                                     } else 1.0f
+                                    val effectiveCols = if (customFolderSizeEnabled) {
+                                        perFolderCols[catId] ?: defaultGridCols
+                                    } else 3
+                                    val effectiveRows = if (customFolderSizeEnabled) {
+                                        perFolderRows[catId] ?: defaultGridRows
+                                    } else 2
                                     CompactSwipeableCategoryFolder(
                                         catTitle = catTitle,
                                         catApps = catApps,
                                         folderScale = effectiveScale,
+                                        gridCols = effectiveCols,
+                                        gridRows = effectiveRows,
                                         gridIconMode = gridIconMode,
                                         selectedIconPackPackage = state.selectedIconPackPackage,
                                         iconPackManager = effectiveIconPackManager,
@@ -727,7 +751,8 @@ fun IosAppLibraryDrawer(
                     }
 
                     if (customFolderSizeEnabled) {
-                        val activeFolderScale = perFolderScales[openCatId] ?: folderScale
+                        val activeCols = perFolderCols[openCatId] ?: defaultGridCols
+                        val activeRows = perFolderRows[openCatId] ?: defaultGridRows
                         val isWideFolder = perFolderWide[openCatId] == true
                         Row(
                             modifier = Modifier
@@ -736,17 +761,21 @@ fun IosAppLibraryDrawer(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf("S" to 0.85f, "M" to 1.0f, "L" to 1.15f, "XL" to 1.3f).forEach { (szLabel, szVal) ->
-                                val isSelected = kotlin.math.abs(activeFolderScale - szVal) < 0.04f
+                            listOf(2 to 2, 3 to 2, 2 to 3, 3 to 3, 4 to 2, 4 to 3).forEach { (cols, rows) ->
+                                val isSelected = activeCols == cols && activeRows == rows
                                 FilterChip(
                                     selected = isSelected,
                                     onClick = {
                                         LauncherHaptics.playTick(context)
-                                        perFolderScales = perFolderScales + (openCatId to szVal)
+                                        perFolderCols = perFolderCols + (openCatId to cols)
+                                        perFolderRows = perFolderRows + (openCatId to rows)
                                         context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE)
-                                            .edit().putFloat("folder_scale_$openCatId", szVal).apply()
+                                            .edit()
+                                            .putInt("folder_cols_$openCatId", cols)
+                                            .putInt("folder_rows_$openCatId", rows)
+                                            .apply()
                                     },
-                                    label = { Text(szLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                    label = { Text("${cols}×${rows}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                                     shape = RoundedCornerShape(10.dp)
                                 )
                             }
@@ -887,6 +916,8 @@ private fun CompactSwipeableCategoryFolder(
     catTitle: String,
     catApps: List<AppItem>,
     folderScale: Float,
+    gridCols: Int = 3,
+    gridRows: Int = 2,
     gridIconMode: IconDisplayMode,
     selectedIconPackPackage: String,
     iconPackManager: IconPackManager,
@@ -897,7 +928,10 @@ private fun CompactSwipeableCategoryFolder(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val pages = remember(catApps) { catApps.chunked(6) }
+    val safeCols = gridCols.coerceIn(2, 4)
+    val safeRows = gridRows.coerceIn(1, 4)
+    val pageSize = (safeCols * safeRows).coerceAtLeast(1)
+    val pages = remember(catApps, pageSize) { catApps.chunked(pageSize) }
     val folderPagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
     var isFirstSettle by remember { mutableStateOf(true) }
 
@@ -909,6 +943,18 @@ private fun CompactSwipeableCategoryFolder(
         }
     }
 
+    val cardHeightDp = (52.dp * safeRows + 22.dp) * folderScale
+    val slotSizeDp = (when {
+        safeCols <= 2 -> 48.dp
+        safeCols == 3 -> 42.dp
+        else -> 34.dp
+    }) * folderScale
+    val iconSizeDp = (when {
+        safeCols <= 2 -> 40.dp
+        safeCols == 3 -> 36.dp
+        else -> 28.dp
+    }) * folderScale
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -917,7 +963,7 @@ private fun CompactSwipeableCategoryFolder(
         LiquidGlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(126.dp * folderScale),
+                .height(cardHeightDp),
             cornerRadius = 20.dp,
             forceGlass = true
         ) {
@@ -941,17 +987,17 @@ private fun CompactSwipeableCategoryFolder(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        for (rowIndex in 0..1) {
+                        for (rowIndex in 0 until safeRows) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                for (colIndex in 0..2) {
-                                    val app = pageApps.getOrNull(rowIndex * 3 + colIndex)
+                                for (colIndex in 0 until safeCols) {
+                                    val app = pageApps.getOrNull(rowIndex * safeCols + colIndex)
                                     Box(
                                         modifier = Modifier
-                                            .size(42.dp * folderScale)
+                                            .size(slotSizeDp)
                                             .clip(RoundedCornerShape(11.dp))
                                             .then(
                                                 if (app != null) Modifier.combinedClickable(
@@ -971,7 +1017,7 @@ private fun CompactSwipeableCategoryFolder(
                                                 iconPackPackage = selectedIconPackPackage,
                                                 iconPackManager = iconPackManager,
                                                 minimalConfig = minimalConfig,
-                                                size = 36.dp * folderScale
+                                                size = iconSizeDp
                                             )
                                         }
                                     }

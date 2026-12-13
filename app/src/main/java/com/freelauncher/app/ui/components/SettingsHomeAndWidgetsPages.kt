@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.sp
 import com.freelauncher.app.data.models.HomeElementsConfig
 import com.freelauncher.app.ui.theme.LiquidGlassPreset
 import com.freelauncher.app.ui.util.BikramSambatCalendar
+import com.freelauncher.app.ui.util.DateTimeUtils
 import com.freelauncher.app.ui.util.LauncherHaptics
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -106,9 +108,11 @@ fun HomeElementsIndependentCustomizer(
             }
 
             if (config.freeGridEnabled) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
                         "Top Clock" to {
@@ -135,11 +139,11 @@ fun HomeElementsIndependentCustomizer(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 listOf(
                     "clock" to "Clock",
@@ -199,6 +203,8 @@ fun HomeElementsIndependentCustomizer(
 
                 "date" -> {
                     val todayBsPreview = remember { BikramSambatCalendar.todayBs() }
+                    val dowPreview = remember { DateTimeUtils.format(Date(), "EEE") }
+                    var showFineTune by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
                             LauncherHaptics.playClick(context)
@@ -209,7 +215,7 @@ fun HomeElementsIndependentCustomizer(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Bikram Sambat (BS) Home Date", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                            Text("Preview: ${todayBsPreview.monthName} ${todayBsPreview.day}, ${todayBsPreview.year} BS", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            Text("Preview: $dowPreview, ${todayBsPreview.day} ${todayBsPreview.monthName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
                         Switch(
                             checked = config.useBikramSambatDate,
@@ -230,18 +236,29 @@ fun HomeElementsIndependentCustomizer(
                         }
                         Switch(checked = config.showDate, onCheckedChange = { onConfigChanged(config.copy(showDate = it)) })
                     }
-                    LabeledFloatSlider("Date Scale", "${(config.dateScale * 100).toInt()}%", config.dateScale, 0.7f..1.45f) {
-                        onConfigChanged(config.copy(dateScale = it))
+                    TextButton(
+                        onClick = {
+                            LauncherHaptics.playTick(context)
+                            showFineTune = !showFineTune
+                        },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text(if (showFineTune) "Hide Size & Position" else "Adjust Size & Position", fontSize = 12.sp)
                     }
-                    LabeledFloatSlider("Top Gap Above Date", "${config.dateTopGapDp}dp", config.dateTopGapDp.toFloat(), 0f..28f) {
-                        onConfigChanged(config.copy(dateTopGapDp = it.toInt()))
-                    }
-                    if (config.freeGridEnabled) {
-                        LabeledFloatSlider("Horizontal Position (X)", "${(config.datePosX * 100).toInt()}%", config.datePosX, 0.10f..0.90f) {
-                            onConfigChanged(config.copy(datePosX = it))
+                    if (showFineTune) {
+                        LabeledFloatSlider("Date Scale", "${(config.dateScale * 100).toInt()}%", config.dateScale, 0.7f..1.45f) {
+                            onConfigChanged(config.copy(dateScale = it))
                         }
-                        LabeledFloatSlider("Vertical Position (Y)", "${(config.datePosY * 100).toInt()}%", config.datePosY, 0.12f..0.88f) {
-                            onConfigChanged(config.copy(datePosY = it))
+                        LabeledFloatSlider("Top Gap Above Date", "${config.dateTopGapDp}dp", config.dateTopGapDp.toFloat(), 0f..28f) {
+                            onConfigChanged(config.copy(dateTopGapDp = it.toInt()))
+                        }
+                        if (config.freeGridEnabled) {
+                            LabeledFloatSlider("Horizontal Position (X)", "${(config.datePosX * 100).toInt()}%", config.datePosX, 0.10f..0.90f) {
+                                onConfigChanged(config.copy(datePosX = it))
+                            }
+                            LabeledFloatSlider("Vertical Position (Y)", "${(config.datePosY * 100).toInt()}%", config.datePosY, 0.12f..0.88f) {
+                                onConfigChanged(config.copy(datePosY = it))
+                            }
                         }
                     }
                 }
