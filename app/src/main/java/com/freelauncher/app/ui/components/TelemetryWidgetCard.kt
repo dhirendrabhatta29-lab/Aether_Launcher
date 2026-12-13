@@ -17,7 +17,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.freelauncher.app.ui.util.RootPowerToolkit
 import com.freelauncher.app.ui.util.SystemTelemetrySnapshot
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
@@ -31,7 +33,9 @@ fun SystemTelemetryGlassWidget(
 
     LaunchedEffect(Unit) {
         while (true) {
-            snapshot = RootPowerToolkit.readTelemetry(context)
+            snapshot = withContext(Dispatchers.IO) {
+                runCatching { RootPowerToolkit.readTelemetry(context) }.getOrDefault(snapshot)
+            }
             delay(2500L)
         }
     }

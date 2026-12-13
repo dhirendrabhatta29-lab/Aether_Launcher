@@ -132,31 +132,33 @@ object RootPowerToolkit {
         // 1. Battery temp, voltage & current (mA -> W)
         val batteryIntent = try {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        } catch (_: Exception) { null }
+        } catch (_: Throwable) { null }
         val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
         val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3850) ?: 3850
         val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
 
-        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         val rawCurrent = try {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
             bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
-        } catch (_: Exception) { 0 }
+        } catch (_: Throwable) { 0 }
         // Samsung S23 reports uA or mA depending on kernel; normalize to mA
         val currentMa = if (abs(rawCurrent) > 15000) rawCurrent / 1000 else rawCurrent
         val watts = (abs(currentMa) * (voltageMv / 1000f)) / 1000f
 
         // 2. RAM usage
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
-        am?.getMemoryInfo(memInfo)
+        try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            am?.getMemoryInfo(memInfo)
+        } catch (_: Throwable) {}
         val totalGb = (memInfo.totalMem / (1024f * 1024f * 1024f)).coerceAtLeast(1f)
         val usedGb = ((memInfo.totalMem - memInfo.availMem) / (1024f * 1024f * 1024f)).coerceAtLeast(0f)
 
         // 3. Live Network Speed (KB/s)
         val now = System.currentTimeMillis()
-        val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
-        val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+        val rx = try { TrafficStats.getTotalRxBytes().coerceAtLeast(0L) } catch (_: Throwable) { 0L }
+        val tx = try { TrafficStats.getTotalTxBytes().coerceAtLeast(0L) } catch (_: Throwable) { 0L }
         var dlKbps = 0f
         var ulKbps = 0f
         if (lastTrafficTimeMs > 0L && now > lastTrafficTimeMs) {

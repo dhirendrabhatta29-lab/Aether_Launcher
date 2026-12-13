@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -186,12 +187,14 @@ fun SamsungContinuousHomePager(
                     dragOffsetPx = value
                 }
                 if (targetSlot != null && targetSlot != currentSlotIndex && targetSlot in 0 until slotCount) {
-                    currentSlotIndex = targetSlot
-                    dragOffsetPx = 0f
                     val settled = slotToScreen(ringSlots[targetSlot])
-                    lastReportedScreen = settled
-                    pendingReportedScreens.addLast(settled)
-                    if (pendingReportedScreens.size > 4) pendingReportedScreens.removeFirst()
+                    Snapshot.withMutableSnapshot {
+                        currentSlotIndex = targetSlot
+                        dragOffsetPx = 0f
+                        lastReportedScreen = settled
+                        pendingReportedScreens.addLast(settled)
+                        if (pendingReportedScreens.size > 4) pendingReportedScreens.removeFirst()
+                    }
                     onScreenSettled(settled)
                 } else {
                     dragOffsetPx = 0f
@@ -536,19 +539,29 @@ fun SamsungContinuousHomePager(
                 }
             }
 
-            // Render active page
-            RenderSlot(slotIdx = currentSlotIndex, offsetPx = dragOffsetPx, isIncoming = false)
-
-            // Render only the single incoming neighbor during horizontal drag/snap
             val dragVal = dragOffsetPx
-            if (abs(dragVal) > 0.5f && slotCount > 1) {
-                val neighborIdx = when {
+            val neighborIdx = if (abs(dragVal) > 0.5f && slotCount > 1) {
+                val idx = when {
                     dragVal < 0f -> if (isInfiniteLoop) Math.floorMod(currentSlotIndex + 1, slotCount) else (currentSlotIndex + 1).coerceAtMost(slotCount - 1)
                     else -> if (isInfiniteLoop) Math.floorMod(currentSlotIndex - 1, slotCount) else (currentSlotIndex - 1).coerceAtLeast(0)
                 }
-                if (neighborIdx != currentSlotIndex) {
-                    val neighborOffset = if (dragVal < 0f) dragVal + containerWidthPx else dragVal - containerWidthPx
-                    RenderSlot(slotIdx = neighborIdx, offsetPx = neighborOffset, isIncoming = true)
+                if (idx != currentSlotIndex) idx else -1
+            } else {
+                -1
+            }
+            val neighborOffset = if (dragVal < 0f) dragVal + containerWidthPx else dragVal - containerWidthPx
+
+            ringSlots.forEachIndexed { idx, slotKey ->
+                val isCurrent = idx == currentSlotIndex
+                val isNeighbor = idx == neighborIdx
+                if (isCurrent || isNeighbor) {
+                    key(slotKey) {
+                        RenderSlot(
+                            slotIdx = idx,
+                            offsetPx = if (isCurrent) dragVal else neighborOffset,
+                            isIncoming = isNeighbor
+                        )
+                    }
                 }
             }
         }

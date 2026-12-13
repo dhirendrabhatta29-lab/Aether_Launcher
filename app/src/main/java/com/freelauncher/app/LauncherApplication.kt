@@ -29,9 +29,27 @@ class LauncherApplication : Application() {
         setupGlobalExceptionHandler()
     }
 
+    private fun isDeadSystemThrowable(throwable: Throwable): Boolean {
+        var current: Throwable? = throwable
+        var depth = 0
+        while (current != null && depth < 12) {
+            val name = current.javaClass.name
+            if (name == "android.os.DeadSystemException" || name == "android.os.DeadSystemRuntimeException") {
+                return true
+            }
+            current = current.cause
+            depth++
+        }
+        return false
+    }
+
     private fun setupGlobalExceptionHandler() {
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            if (thread.name != "main" && isDeadSystemThrowable(throwable)) {
+                Log.w(TAG, "Ignoring transient DeadSystemException on background thread ${thread.name}", throwable)
+                return@setDefaultUncaughtExceptionHandler
+            }
             Log.e(TAG, "Uncaught exception on thread ${thread.name}", throwable)
             try {
                 val trace = Log.getStackTraceString(throwable)
