@@ -176,6 +176,7 @@ fun SamsungContinuousHomePager(
         val pagerScope = rememberCoroutineScope()
         var activeSnapJob by remember { mutableStateOf<Job?>(null) }
         var lastReportedScreen by remember { mutableStateOf(slotToScreen(ringSlots[initialSlot])) }
+        val pendingReportedScreens = remember { kotlin.collections.ArrayDeque<LauncherScreen>() }
 
         fun startSnapAnimation(targetOffset: Float, targetSlot: Int?) {
             activeSnapJob?.cancel()
@@ -189,6 +190,8 @@ fun SamsungContinuousHomePager(
                     dragOffsetPx = 0f
                     val settled = slotToScreen(ringSlots[targetSlot])
                     lastReportedScreen = settled
+                    pendingReportedScreens.addLast(settled)
+                    if (pendingReportedScreens.size > 4) pendingReportedScreens.removeFirst()
                     onScreenSettled(settled)
                 } else {
                     dragOffsetPx = 0f
@@ -248,6 +251,11 @@ fun SamsungContinuousHomePager(
 
         // Sync external navigation into ring screens (Home button, back handler, Settings)
         LaunchedEffect(state.currentScreen, ringSlots, isInfiniteLoop) {
+            val echoIdx = pendingReportedScreens.indexOf(state.currentScreen)
+            if (echoIdx >= 0) {
+                repeat(echoIdx + 1) { pendingReportedScreens.removeFirst() }
+                return@LaunchedEffect
+            }
             if (state.currentScreen !in ringScreens || state.currentScreen == lastReportedScreen || isDraggingHorizontal || activeSnapJob?.isActive == true) {
                 return@LaunchedEffect
             }
@@ -297,9 +305,11 @@ fun SamsungContinuousHomePager(
                                         val offset = dragOffsetPx
                                         val threshold = containerWidthPx * 0.22f
                                         isDraggingHorizontal = false
+                                        val goNext = offset < -threshold || (offset < -24f && vx < -580f)
+                                        val goPrev = offset > threshold || (offset > 24f && vx > 580f)
                                         when {
-                                            offset < -threshold || vx < -580f -> stepBy(1)
-                                            offset > threshold || vx > 580f -> stepBy(-1)
+                                            goNext -> stepBy(1)
+                                            goPrev -> stepBy(-1)
                                             else -> startSnapAnimation(0f, null)
                                         }
                                     }
@@ -311,17 +321,17 @@ fun SamsungContinuousHomePager(
                                 val dy = change.position.y - downPos.y
 
                                 if (mode == 0) {
-                                    if (abs(dy) > 10f && abs(dy) > abs(dx) * 0.85f) {
+                                    if (abs(dy) > 18f && abs(dy) >= abs(dx) * 0.90f) {
                                         // Vertical/diagonal scroll: never touch events so LazyColumn owns 100% of scroll!
                                         mode = 1
-                                    } else if (horizontalAllowedHere && abs(dx) > 22f && abs(dx) > abs(dy) * 1.75f) {
+                                    } else if (horizontalAllowedHere && abs(dx) > 20f && abs(dx) > abs(dy) * 1.35f) {
                                         val canMove = isInfiniteLoop ||
                                             (dx < 0f && currentSlotIndex < slotCount - 1) ||
                                             (dx > 0f && currentSlotIndex > 0)
                                         if (canMove) {
                                             activeSnapJob?.cancel()
                                             activeSnapJob = null
-                                            dragStartOffset = dragOffsetPx
+                                            dragStartOffset = dragOffsetPx.coerceIn(-containerWidthPx * 0.45f, containerWidthPx * 0.45f)
                                             mode = 2
                                             isDraggingHorizontal = true
                                         } else {

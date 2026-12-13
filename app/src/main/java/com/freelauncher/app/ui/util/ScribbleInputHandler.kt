@@ -93,7 +93,7 @@ fun Modifier.scribbleInputHandler(
                 val startedAboveScribbleZone = !currentIsResultViewActive && startPt.y < currentScribbleZoneTopPx
                 val startedOnClockAnchor = !currentIsResultViewActive &&
                     (currentClockBounds?.contains(Offset(startPt.x, startPt.y)) == true)
-                val startedNearHorizontalEdge = startPt.x < screenWidthPx * 0.07f || startPt.x > screenWidthPx * 0.93f
+                val startedNearHorizontalEdge = startPt.x < screenWidthPx * 0.16f || startPt.x > screenWidthPx * 0.84f
                 val downUptimeMs = System.currentTimeMillis()
                 // Always allow handwriting everywhere below the top notification/control zone!
                 val allowHandwriting = !startedAboveScribbleZone
@@ -108,6 +108,10 @@ fun Modifier.scribbleInputHandler(
                     val dragChange = event.changes.find { it.id == pointerId } ?: break
 
                     if (dragChange.pressed) {
+                        if (currentAllowPagerPassThrough && dragChange.isConsumed && !isStrokeActive && !isPulldownGesture && !isStreamingLsposedShade) {
+                            passedToPager = true
+                            break
+                        }
                         val currentX = dragChange.position.x
                         val currentY = dragChange.position.y
                         val deltaX = currentX - startPt.x
