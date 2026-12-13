@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +110,7 @@ fun RssFeedScreen(
                 )
             }
 
+            val rssScope = rememberCoroutineScope()
             Text(
                 text = "news",
                 style = MaterialTheme.typography.displaySmall.copy(
@@ -116,7 +118,14 @@ fun RssFeedScreen(
                     letterSpacing = (-0.5).sp,
                     fontSize = 32.sp
                 ),
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        LauncherHaptics.playTick(context)
+                        rssScope.launch { lazyListState.animateScrollToItem(0) }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 2.dp)
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {

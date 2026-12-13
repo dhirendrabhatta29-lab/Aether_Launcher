@@ -63,6 +63,7 @@ import com.freelauncher.app.ui.theme.LiquidGlassPreset
 import com.freelauncher.app.ui.util.LauncherHaptics
 import com.freelauncher.app.ui.viewmodel.LauncherScreen
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val GRID_COLUMNS = 6
@@ -383,6 +384,8 @@ fun WidgetsScreen(
             .testTag("widgets_screen_root")
     ) {
         // Header
+        val widgetsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val widgetsScope = rememberCoroutineScope()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -398,7 +401,16 @@ fun WidgetsScreen(
                 )
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        LauncherHaptics.playTick(context)
+                        widgetsScope.launch { widgetsListState.animateScrollToItem(0) }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 2.dp)
+            ) {
                 Text(
                     text = screenTitle,
                     style = MaterialTheme.typography.displaySmall.copy(
@@ -483,6 +495,7 @@ fun WidgetsScreen(
             }
 
             LazyColumn(
+                state = widgetsListState,
                 // Android widget RemoteViews participate in nested scrolling through the
                 // AndroidView bridge. This lets the widgets list take over when a child reaches
                 // its vertical scroll boundary, while leaving widget interactions intact.

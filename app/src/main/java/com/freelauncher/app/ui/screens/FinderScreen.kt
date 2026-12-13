@@ -281,6 +281,7 @@ fun FinderScreen(
                         overflow = TextOverflow.Ellipsis
                     )
 
+                    val unitAnswer = evaluateQuickUnitConversion(state.finderQuery)
                     val totalMatches = matchingApps.size +
                         matchingSettings.size +
                         matchingRootCommands.size +
@@ -289,7 +290,7 @@ fun FinderScreen(
                         state.finderSearchBundle.shortcuts.size +
                         state.finderSearchBundle.calendarEvents.size +
                         state.finderSearchBundle.rootResults.size +
-                        (if (state.finderSearchBundle.calculatorAnswer != null) 1 else 0)
+                        (if (state.finderSearchBundle.calculatorAnswer != null || unitAnswer != null) 1 else 0)
 
                     Text(
                         text = if (state.finderQuery.isBlank()) "universal search" else "$totalMatches local results",
@@ -1141,6 +1142,7 @@ fun FinderScreen(
         }
 
         // Dedicated Bottom Floating Live-Blur Finder Dock
+        val searchBarConfig by com.freelauncher.app.ui.util.SearchBarBlurStore.observe(context).collectAsState()
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1151,7 +1153,7 @@ fun FinderScreen(
         ) {
             val pillBorder = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.28f),
                     Color.White.copy(alpha = 0.14f),
                     Color.White.copy(alpha = 0.08f)
                 )
@@ -1161,12 +1163,6 @@ fun FinderScreen(
                     .fillMaxWidth()
                     .height(56.dp)
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xFF16131C).copy(alpha = 0.34f))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.08f), Color.Transparent)
-                        )
-                    )
                     .border(0.9.dp, pillBorder, RoundedCornerShape(28.dp))
                     .clickable {
                         isInputFocused = true
@@ -1174,6 +1170,11 @@ fun FinderScreen(
                         keyboardController?.show()
                     }
             ) {
+                com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
+                    config = searchBarConfig,
+                    cornerRadius = 28.dp,
+                    modifier = Modifier.matchParentSize()
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1284,18 +1285,85 @@ fun FinderScreen(
     }
 }
 
-private fun evaluateQuickUnitConversion(raw: String): String? {
+internal fun evaluateQuickUnitConversion(raw: String): String? {
     val trimmed = raw.trim().lowercase(Locale.ROOT)
     if (trimmed.isBlank()) return null
-    val m = Regex("""^(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in)\s+([a-z]+)$""").matchEntire(trimmed) ?: return null
-    val value = m.groupValues[1].toDoubleOrNull() ?: return null
-    val from = m.groupValues[2]
-    val to = m.groupValues[3]
+
+    // Quick percentage helpers: "20% of 450", "15% off 2000"
+    Regex("""^(-?\d+(?:\.\d+)?)\s*%\s*(of|off)\s+(-?\d+(?:\.\d+)?)$""").matchEntire(trimmed)?.let { pm ->
+        val pct = pm.groupValues[1].toDoubleOrNull() ?: return null
+        val op = pm.groupValues[2]
+        val base = pm.groupValues[3].toDoubleOrNull() ?: return null
+        val out = if (op == "off") base * (1.0 - pct / 100.0) else base * (pct / 100.0)
+        return formatCleanNumber(out)
+    }
+
+    fun normalizeUnit(u: String): String = when (u.trim().removePrefix("°")) {
+        "km", "kilometer", "kilometers", "kilometre", "kilometres" -> "km"
+        "mi", "mile", "miles" -> "mi"
+        "kg", "kilo", "kilos", "kilogram", "kilograms" -> "kg"
+        "lb", "lbs", "pound", "pounds" -> "lb"
+        "c", "celsius", "centigrade" -> "c"
+        "f", "fahrenheit" -> "f"
+        "cm", "centimeter", "centimeters", "centimetre", "centimetres" -> "cm"
+        "in", "inch", "inches" -> "in"
+        "m", "meter", "meters", "metre", "metres" -> "m"
+        "ft", "foot", "feet" -> "ft"
+        "gb", "gigabyte", "gigabytes" -> "gb"
+        "mb", "megabyte", "megabytes" -> "mb"
+        "tb", "terabyte", "terabytes" -> "tb"
+        "l", "liter", "liters", "litre", "litres" -> "l"
+        "gal", "gallon", "gallons" -> "gal"
+        "hr", "hrs", "h", "hour", "hours" -> "hr"
+        "min", "mins", "minute", "minutes" -> "min"
+        "sec", "secs", "s", "second", "seconds" -> "sec"
+        else -> u.trim()
+    }
+
+    val explicitMatch = Regex("""^(-?\d+(?:\.\d+)?)\s*°?([a-z]+)\s*(?:to|in|=|->|\s)\s*°?([a-z]+)$""").matchEntire(trimmed)
+    val singleMatch = if (explicitMatch == null) {
+        Regex("""^(-?\d+(?:\.\d+)?)\s*°?([a-z]+)$""").matchEntire(trimmed)
+    } else null
+
+    val value: Double
+    val from: String
+    val to: String
+    if (explicitMatch != null) {
+        value = explicitMatch.groupValues[1].toDoubleOrNull() ?: return null
+        from = normalizeUnit(explicitMatch.groupValues[2])
+        to = normalizeUnit(explicitMatch.groupValues[3])
+    } else if (singleMatch != null) {
+        value = singleMatch.groupValues[1].toDoubleOrNull() ?: return null
+        from = normalizeUnit(singleMatch.groupValues[2])
+        to = when (from) {
+            "km" -> "mi"
+            "mi" -> "km"
+            "kg" -> "lb"
+            "lb" -> "kg"
+            "c" -> "f"
+            "f" -> "c"
+            "cm" -> "in"
+            "in" -> "cm"
+            "m" -> "ft"
+            "ft" -> "m"
+            "gb" -> "mb"
+            "mb" -> "gb"
+            "tb" -> "gb"
+            "l" -> "gal"
+            "gal" -> "l"
+            "hr" -> "min"
+            "min" -> "hr"
+            else -> return null
+        }
+    } else {
+        return null
+    }
+
     val converted: Pair<Double, String>? = when (from to to) {
         "km" to "mi" -> (value * 0.621371) to "mi"
         "mi" to "km" -> (value / 0.621371) to "km"
-        "kg" to "lb", "kg" to "lbs" -> (value * 2.20462) to "lb"
-        "lb" to "kg", "lbs" to "kg" -> (value / 2.20462) to "kg"
+        "kg" to "lb" -> (value * 2.20462) to "lb"
+        "lb" to "kg" -> (value / 2.20462) to "kg"
         "c" to "f" -> (value * 9.0 / 5.0 + 32.0) to "°F"
         "f" to "c" -> ((value - 32.0) * 5.0 / 9.0) to "°C"
         "cm" to "in" -> (value / 2.54) to "in"
@@ -1304,15 +1372,26 @@ private fun evaluateQuickUnitConversion(raw: String): String? {
         "ft" to "m" -> (value / 3.28084) to "m"
         "gb" to "mb" -> (value * 1024.0) to "MB"
         "mb" to "gb" -> (value / 1024.0) to "GB"
+        "tb" to "gb" -> (value * 1024.0) to "GB"
+        "gb" to "tb" -> (value / 1024.0) to "TB"
+        "l" to "gal" -> (value * 0.264172) to "gal"
+        "gal" to "l" -> (value / 0.264172) to "L"
+        "hr" to "min" -> (value * 60.0) to "min"
+        "min" to "hr" -> (value / 60.0) to "hr"
+        "min" to "sec" -> (value * 60.0) to "s"
+        "sec" to "min" -> (value / 60.0) to "min"
         else -> null
     }
     val (res, unitLabel) = converted ?: return null
-    val formatted = if (kotlin.math.abs(res - res.toLong()) < 1e-4) {
+    return "${formatCleanNumber(res)} $unitLabel"
+}
+
+private fun formatCleanNumber(res: Double): String {
+    return if (kotlin.math.abs(res - res.toLong()) < 1e-4) {
         res.toLong().toString()
     } else {
         String.format(Locale.US, "%.2f", res).trimEnd('0').trimEnd('.')
     }
-    return "$formatted $unitLabel"
 }
 
 @Composable

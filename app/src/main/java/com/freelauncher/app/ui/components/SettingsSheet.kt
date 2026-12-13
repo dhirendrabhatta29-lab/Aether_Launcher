@@ -1451,79 +1451,117 @@ fun SettingsSheet(
                             if (selectedSubMenu == "layout_greetings") {
                             MetroSectionHeader(title = "CONTEXTUAL & GEMINI GREETING")
                             MaterialYouCard {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column {
                                     val greetings = listOf(
-                                        "auto" to "Dynamic (Time-based)",
-                                        "literary" to "📖 Literary & Writers",
-                                        "gemini_ai" to "✨ Gemini AI Literary",
-                                        "Less phone. More freedom." to "✨ Less phone. More freedom.",
-                                        "Stay present" to "🌿 Stay present",
-                                        "Hi there" to "👋 Hi there",
-                                        "What's new?" to "📰 What's new?"
+                                        "auto" to ("Dynamic (Time-based)" to "Adapts naturally to morning, afternoon & night"),
+                                        "literary" to ("Literary & Writers" to "Classic quotes from authors & poets"),
+                                        "gemini_ai" to ("Gemini AI Literary" to "Fresh AI-crafted reflections on demand"),
+                                        "Less phone. More freedom." to ("Less phone. More freedom." to "Minimalist digital wellbeing mantra"),
+                                        "Stay present" to ("Stay present" to "Short mindful reminder"),
+                                        "Hi there" to ("Hi there" to "Simple friendly greeting"),
+                                        "What's new?" to ("What's new?" to "Clean daily check-in")
                                     )
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        greetings.forEach { (value, label) ->
-                                            val isSelected = currentGreeting == value
-                                            FilterChip(
-                                                selected = isSelected,
-                                                onClick = { onGreetingChanged(value) },
-                                                label = { Text(label) },
-                                                shape = RoundedCornerShape(12.dp)
+                                    greetings.forEachIndexed { idx, (value, meta) ->
+                                        val isSelected = currentGreeting == value
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    LauncherHaptics.playClick(context)
+                                                    onGreetingChanged(value)
+                                                }
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = meta.first,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                                    ),
+                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = meta.second,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.secondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        if (idx < greetings.lastIndex) {
+                                            HorizontalDivider(
+                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f),
+                                                modifier = Modifier.padding(horizontal = 16.dp)
                                             )
                                         }
                                     }
 
                                     if (currentGreeting == "gemini_ai") {
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
-                                        Text(
-                                            text = "AUTO-UPDATE INTERVAL (TAP GREETING ON HOME TO REFRESH ANYTIME)",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = 0.7.sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        val intervals = listOf(15 to "15m", 30 to "30m", 60 to "1h", 180 to "3h", 360 to "6h", 1440 to "24h")
-                                        @OptIn(ExperimentalLayoutApi::class)
-                                        FlowRow(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            intervals.forEach { (mins, label) ->
-                                                FilterChip(
-                                                    selected = geminiGreetingIntervalMin == mins,
-                                                    onClick = {
-                                                        LauncherHaptics.playClick(context)
-                                                        onGeminiGreetingIntervalChanged(mins)
-                                                    },
-                                                    label = { Text(label) },
-                                                    shape = RoundedCornerShape(10.dp)
-                                                )
+                                            Text(
+                                                text = "AUTO-UPDATE INTERVAL",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = 0.8.sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                            val intervals = listOf(15 to "15m", 30 to "30m", 60 to "1h", 180 to "3h", 360 to "6h", 1440 to "24h")
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                intervals.forEach { (mins, label) ->
+                                                    val active = geminiGreetingIntervalMin == mins
+                                                    Surface(
+                                                        onClick = {
+                                                            LauncherHaptics.playClick(context)
+                                                            onGeminiGreetingIntervalChanged(mins)
+                                                        },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                        contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.weight(1f).height(34.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                                        }
+                                                    }
+                                                }
                                             }
-                                        }
-                                        FilledTonalButton(
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                onRefreshGeminiGreetingNow()
-                                            },
-                                            enabled = !isRefreshingGeminiGreeting && geminiApiKey.isNotBlank(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            if (isRefreshingGeminiGreeting) {
-                                                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Fetching fresh Gemini greeting...")
-                                            } else {
-                                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Refresh Greeting Now")
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onRefreshGeminiGreetingNow()
+                                                },
+                                                enabled = !isRefreshingGeminiGreeting && geminiApiKey.isNotBlank(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                if (isRefreshingGeminiGreeting) {
+                                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("Fetching fresh Gemini greeting...")
+                                                } else {
+                                                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Refresh Greeting Now")
+                                                }
                                             }
                                         }
                                     }
@@ -1542,23 +1580,30 @@ fun SettingsSheet(
                                         color = MaterialTheme.colorScheme.secondary
                                     )
                                     val placements = listOf(
-                                        "bottom_right" to "Bottom Right",
-                                        "bottom_center" to "Bottom Middle",
-                                        "bottom_left" to "Bottom Left"
+                                        "bottom_left" to "Left",
+                                        "bottom_center" to "Center",
+                                        "bottom_right" to "Right"
                                     )
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow(
+                                    Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         placements.forEach { (key, label) ->
-                                            FilterChip(
-                                                selected = finderButtonPlacement == key,
-                                                onClick = { onFinderButtonPlacementChanged(key) },
-                                                label = { Text(label) },
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
+                                            val isSelected = finderButtonPlacement == key
+                                            Surface(
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onFinderButtonPlacementChanged(key)
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+                                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f).height(38.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
                                         }
                                     }
 
@@ -1618,6 +1663,9 @@ fun SettingsSheet(
                                     }
                                 }
                             }
+
+                            MetroSectionHeader(title = "SEARCH BAR BLUR & STYLE (FINDER + ALL APPS)")
+                            SearchBarBlurSettingsCard(context = context)
                             }
 
                             if (selectedSubMenu == "layout_display") {
@@ -2735,6 +2783,9 @@ fun SettingsSheet(
                                     }
                                 }
                             }
+
+                            MetroSectionHeader(title = "SEARCH BAR BLUR & STYLE (FINDER + ALL APPS)")
+                            SearchBarBlurSettingsCard(context = context)
                         }
                     }
                 }
@@ -3923,6 +3974,143 @@ private fun SettingsStatusPill(
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
+    }
+}
+
+@Composable
+private fun SearchBarBlurSettingsCard(context: android.content.Context) {
+    val config by com.freelauncher.app.ui.util.SearchBarBlurStore.observe(context).collectAsState()
+    MaterialYouCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Live Mini Preview
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(
+                        0.9.dp,
+                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))),
+                        RoundedCornerShape(24.dp)
+                    )
+            ) {
+                com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
+                    config = config,
+                    cornerRadius = 24.dp,
+                    modifier = Modifier.matchParentSize()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Search apps, files, math...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f)
+                    )
+                }
+            }
+
+            // Preset Chips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "frosted" to Triple("Frosted", 85, 0.30f),
+                    "liquid" to Triple("Liquid", 110, 0.22f),
+                    "clear" to Triple("Clear", 48, 0.14f),
+                    "dark" to Triple("Dark", 95, 0.52f)
+                ).forEach { (presetKey, spec) ->
+                    val active = config.preset == presetKey
+                    Surface(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
+                                it.copy(
+                                    preset = presetKey,
+                                    blurRadiusPx = spec.second,
+                                    tintAlpha = spec.third
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f).height(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(spec.first, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        LauncherHaptics.playClick(context)
+                        com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
+                            it.copy(blurEnabled = !it.blurEnabled)
+                        }
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Independent Search Bar Blur", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                    Text("Real-time frosted blur behind Finder & All Apps search pills", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+                Switch(
+                    checked = config.blurEnabled,
+                    onCheckedChange = { enabled ->
+                        com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
+                            it.copy(blurEnabled = enabled)
+                        }
+                    }
+                )
+            }
+
+            if (config.blurEnabled) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Blur Intensity", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    Text("${config.blurRadiusPx} px", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                Slider(
+                    value = config.blurRadiusPx.toFloat(),
+                    onValueChange = { v ->
+                        com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
+                            it.copy(blurRadiusPx = v.toInt())
+                        }
+                    },
+                    valueRange = 16f..160f
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Glass Tint Opacity", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                Text("${(config.tintAlpha * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Slider(
+                value = config.tintAlpha,
+                onValueChange = { v ->
+                    com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
+                        it.copy(tintAlpha = v)
+                    }
+                },
+                valueRange = 0.05f..0.75f
+            )
+        }
     }
 }
 

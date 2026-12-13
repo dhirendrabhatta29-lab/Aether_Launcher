@@ -108,6 +108,7 @@ fun BoxScope.ExpandableBottomRightSearchDock(
         }
     }
 
+    val searchBarConfig by com.freelauncher.app.ui.util.SearchBarBlurStore.observe(context).collectAsState()
     Box(
         modifier = Modifier
             .align(Alignment.BottomEnd)
@@ -156,25 +157,24 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                         .testTag("all_apps_expand_search_fab"),
                     contentAlignment = Alignment.Center
                 ) {
-                    com.freelauncher.app.ui.util.LiveBlurGlassBackdrop(
+                    com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
+                        config = searchBarConfig,
                         cornerRadius = 28.dp,
-                        tintColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.44f),
-                        blurRadiusPx = 100,
                         modifier = Modifier.matchParentSize()
                     )
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Search Apps",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = Color.White.copy(alpha = 0.92f),
                         modifier = Modifier.size(24.dp)
                     )
                 }
             } else {
                 val pillBorder = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.38f),
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-                        Color.White.copy(alpha = 0.14f)
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.08f)
                     )
                 )
                 Box(
@@ -182,16 +182,15 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                         .fillMaxWidth()
                         .height(56.dp)
                         .clip(RoundedCornerShape(28.dp))
-                        .border(1.1.dp, pillBorder, RoundedCornerShape(28.dp))
+                        .border(0.9.dp, pillBorder, RoundedCornerShape(28.dp))
                         .clickable {
                             focusRequester.requestFocus()
                             keyboardController?.show()
                         }
                 ) {
-                    com.freelauncher.app.ui.util.LiveBlurGlassBackdrop(
+                    com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
+                        config = searchBarConfig,
                         cornerRadius = 28.dp,
-                        tintColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.46f),
-                        blurRadiusPx = 110,
                         modifier = Modifier.matchParentSize()
                     )
                     Row(
@@ -206,12 +205,12 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
+                                .background(Color.White.copy(alpha = 0.12f))
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search apps",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = Color.White.copy(alpha = 0.92f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -221,7 +220,7 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                                 Text(
                                     text = "Search $appCount apps...",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f),
+                                    color = Color.White.copy(alpha = 0.58f),
                                     maxLines = 1
                                 )
                             }
@@ -229,7 +228,7 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                                 value = query,
                                 onValueChange = onQueryChange,
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = Color.White.copy(alpha = 0.95f),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Medium
                                 ),
@@ -249,14 +248,14 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                                 onCollapse()
                             },
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                            color = Color.White.copy(alpha = 0.12f),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Collapse search",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = Color.White.copy(alpha = 0.85f),
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
