@@ -1181,6 +1181,7 @@ fun HomeScreen(
                 else -> Color.White.copy(alpha = 0.65f)
             }
 
+            val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1189,11 +1190,21 @@ fun HomeScreen(
                     .widthIn(min = 138.dp, max = 192.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .then(stickyModifierBg)
-                    .clickable {
-                        LauncherHaptics.playClick(context)
-                        stickyDraft = state.homeStickyNoteText
-                        isEditingSticky = true
-                    }
+                    .combinedClickable(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            stickyDraft = state.homeStickyNoteText
+                            isEditingSticky = true
+                        },
+                        onLongClick = {
+                            val noteText = state.homeStickyNoteText.trim()
+                            if (noteText.isNotEmpty()) {
+                                LauncherHaptics.playTick(context)
+                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(noteText))
+                                android.widget.Toast.makeText(context, "Sticky note copied", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1514,22 +1525,13 @@ fun HomeScreen(
 
         // iOS-style Finder Pill Button (Home screen only, placement configurable)
         if (!isEditMode && !scribbleState.isActive && !state.hideEverythingOnHome) {
+            val finderBlurConfig by com.freelauncher.app.ui.util.SearchBarBlurStore.observe(context).collectAsState()
             val finderAlignment = when (state.finderButtonPlacement) {
                 "bottom_left" -> Alignment.BottomStart
                 "bottom_center" -> Alignment.BottomCenter
                 else -> Alignment.BottomEnd
             }
-            Surface(
-                onClick = {
-                    LauncherHaptics.playClick(context)
-                    onOpenSearch()
-                },
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
-                border = androidx.compose.foundation.BorderStroke(
-                    width = 0.8.dp,
-                    color = Color.White.copy(alpha = 0.24f)
-                ),
+            Box(
                 modifier = Modifier
                     .align(finderAlignment)
                     .padding(
@@ -1538,8 +1540,34 @@ fun HomeScreen(
                         bottom = state.finderButtonOffsetYDp.coerceIn(12, 160).dp
                     )
                     .heightIn(min = 48.dp)
+                    .clip(CircleShape)
+                    .border(
+                        width = 0.85.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.08f)
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+                    .combinedClickable(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onOpenSearch()
+                        },
+                        onLongClick = {
+                            LauncherHaptics.playLongPress(context)
+                            onOpenSettings()
+                        }
+                    )
                     .testTag("home_finder_pill")
             ) {
+                com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
+                    config = finderBlurConfig,
+                    cornerRadius = 28.dp,
+                    modifier = Modifier.matchParentSize()
+                )
                 Row(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,

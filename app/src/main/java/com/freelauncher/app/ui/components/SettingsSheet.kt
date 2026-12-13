@@ -4020,36 +4020,77 @@ private fun SearchBarBlurSettingsCard(context: android.content.Context) {
                 }
             }
 
-            // Preset Chips
+            // Preset Chips Header + Reset
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = "Style Presets",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Surface(
+                    onClick = {
+                        LauncherHaptics.playClick(context)
+                        com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
+                            com.freelauncher.app.ui.util.SearchBarBlurConfig()
+                        }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Text(
+                        text = "Reset",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            // 3x2 Preset Grid
+            val blurPresets = listOf(
                 listOf(
                     "frosted" to Triple("Frosted", 85, 0.30f),
                     "liquid" to Triple("Liquid", 110, 0.22f),
+                    "prism" to Triple("Prism", 100, 0.26f)
+                ),
+                listOf(
+                    "vapor" to Triple("Vapor", 145, 0.18f),
                     "clear" to Triple("Clear", 48, 0.14f),
                     "dark" to Triple("Dark", 95, 0.52f)
-                ).forEach { (presetKey, spec) ->
-                    val active = config.preset == presetKey
-                    Surface(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
-                                it.copy(
-                                    preset = presetKey,
-                                    blurRadiusPx = spec.second,
-                                    tintAlpha = spec.third
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f).height(34.dp)
+                )
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                blurPresets.forEach { rowPresets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(spec.first, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        rowPresets.forEach { (presetKey, spec) ->
+                            val active = config.preset == presetKey
+                            Surface(
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
+                                        it.copy(
+                                            preset = presetKey,
+                                            blurRadiusPx = spec.second,
+                                            tintAlpha = spec.third
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f).height(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(spec.first, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
                 }

@@ -111,14 +111,8 @@ fun RssFeedScreen(
             }
 
             val rssScope = rememberCoroutineScope()
-            Text(
-                text = "news",
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = (-0.5).sp,
-                    fontSize = 32.sp
-                ),
-                color = MaterialTheme.colorScheme.onBackground,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .clickable {
@@ -126,7 +120,24 @@ fun RssFeedScreen(
                         rssScope.launch { lazyListState.animateScrollToItem(0) }
                     }
                     .padding(horizontal = 10.dp, vertical = 2.dp)
-            )
+            ) {
+                Text(
+                    text = "news",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-0.5).sp,
+                        fontSize = 32.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (state.articles.isNotEmpty()) {
+                    Text(
+                        text = "${state.articles.size} stories",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(

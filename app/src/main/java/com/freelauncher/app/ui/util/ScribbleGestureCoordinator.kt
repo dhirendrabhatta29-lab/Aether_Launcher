@@ -223,6 +223,14 @@ object ScribbleGestureCoordinator {
             return GesturalAction.SWIPE_UP
         }
 
+        // Deliberate horizontal page-swipe from Home center (without breaking curved handwriting letters)
+        val horizSwipeDist = maxOf(swipeThresholdPx, screenWidthPx * 0.26f)
+        if (abs(deltaX) > abs(deltaY) * 2.1f && straightnessRatio > 0.86f && directionChanges <= 1 &&
+            totalDistance > horizSwipeDist && velocity > 0.45f
+        ) {
+            return if (deltaX < 0f) GesturalAction.SWIPE_LEFT else GesturalAction.SWIPE_RIGHT
+        }
+
         if (isLinearMovement && totalDistance > effectiveSwipeDist && velocity > effectiveVelocityMin) {
             if (abs(deltaX) > abs(deltaY) * 1.45f) {
                 val isHorizontalSwipeZone = smartSwipeFilter || start.x < (screenWidthPx * 0.35f) || start.x > (screenWidthPx * 0.65f)
