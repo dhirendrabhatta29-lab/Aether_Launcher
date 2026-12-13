@@ -9,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollConfiguration
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -20,9 +21,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Velocity
+import kotlin.math.hypot
 import com.freelauncher.app.data.models.AppItem
 import com.freelauncher.app.data.service.IconPackManager
 import com.freelauncher.app.data.service.ScribbleRecognizer
@@ -251,29 +253,10 @@ fun SamsungContinuousHomePager(
             }
         }
 
-        val isOnScrollableSidePage by remember(pagerState, ringSlots, slotCount) {
-            derivedStateOf {
-                slotToScreen(ringSlots[Math.floorMod(pagerState.settledPage, slotCount)]) != LauncherScreen.HOME
-            }
-        }
-        val defaultViewConfig = LocalViewConfiguration.current
-        val pagerViewConfig = remember(defaultViewConfig) {
-            object : ViewConfiguration {
-                override val longPressTimeoutMillis: Long get() = defaultViewConfig.longPressTimeoutMillis
-                override val doubleTapTimeoutMillis: Long get() = defaultViewConfig.doubleTapTimeoutMillis
-                override val doubleTapMinTimeMillis: Long get() = defaultViewConfig.doubleTapMinTimeMillis
-                override val touchSlop: Float
-                    get() = if (isOnScrollableSidePage) defaultViewConfig.touchSlop * 1.45f else defaultViewConfig.touchSlop
-                override val minimumTouchTargetSize get() = defaultViewConfig.minimumTouchTargetSize
-                override val maximumFlingVelocity: Float get() = defaultViewConfig.maximumFlingVelocity
-                override val handwritingSlop: Float get() = defaultViewConfig.handwritingSlop
-                override val handwritingGestureLineMargin: Float get() = defaultViewConfig.handwritingGestureLineMargin
-            }
-        }
         val verticalScrollGuard = remember {
             object : NestedScrollConnection {
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    return if (abs(consumed.y) > abs(available.x) * 1.4f && abs(consumed.y) > 4f) {
+                    return if (abs(consumed.y) > abs(available.x) * 1.2f && abs(consumed.y) > 2f) {
                         Offset(x = available.x, y = 0f)
                     } else {
                         Offset.Zero
@@ -281,7 +264,7 @@ fun SamsungContinuousHomePager(
                 }
 
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    return if (abs(consumed.y) > abs(available.x) * 1.4f && abs(consumed.y) > 40f) {
+                    return if (abs(consumed.y) > abs(available.x) * 1.2f && abs(consumed.y) > 25f) {
                         Velocity(x = available.x, y = 0f)
                     } else {
                         Velocity.Zero
@@ -290,9 +273,36 @@ fun SamsungContinuousHomePager(
             }
         }
 
+        val axisLockModifier = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+                    val downPos = down.position
+                    var lockMode = 0 // 0 = undecided, 1 = verticalLocked, 2 = horizontalPass
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dx = change.position.x - downPos.x
+                        val dy = change.position.y - downPos.y
+                        val dist = hypot(dx, dy)
+                        if (lockMode == 0 && dist > 8f) {
+                            if (abs(dy) >= abs(dx) * 0.70f) {
+                                lockMode = 1
+                            } else if (abs(dx) > abs(dy) * 1.65f && abs(dx) > 16f) {
+                                lockMode = 2
+                            }
+                        }
+                        if (lockMode == 1) {
+                            change.consume()
+                        }
+                    }
+                }
+            }
+        }
+
         androidx.compose.runtime.CompositionLocalProvider(
-            LocalOverscrollConfiguration provides null,
-            LocalViewConfiguration provides pagerViewConfig
+            LocalOverscrollConfiguration provides null
         ) {
         HorizontalPager(
             state = pagerState,
@@ -333,11 +343,14 @@ fun SamsungContinuousHomePager(
                 }
             } else Modifier
 
-            androidx.compose.runtime.CompositionLocalProvider(LocalViewConfiguration provides defaultViewConfig) {
             androidx.compose.foundation.layout.Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (pageScreen != LauncherScreen.HOME) Modifier.nestedScroll(verticalScrollGuard) else Modifier)
+                    .then(
+                        if (pageScreen != LauncherScreen.HOME) {
+                            Modifier.then(axisLockModifier).nestedScroll(verticalScrollGuard)
+                        } else Modifier
+                    )
                     .then(uniformModifier)
             ) {
             when (pageScreen) {
@@ -480,7 +493,6 @@ fun SamsungContinuousHomePager(
                     )
                 }
                 else -> {}
-            }
             }
             }
         }

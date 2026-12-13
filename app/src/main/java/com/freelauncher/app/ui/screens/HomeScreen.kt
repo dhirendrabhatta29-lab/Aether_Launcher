@@ -680,7 +680,21 @@ fun HomeScreen(
                         modifier = Modifier
                             .scale((clockAnimScale * elCfg.dateScale).coerceIn(0.6f, 1.5f))
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { if (!isEditMode) onOpenCalendar() }
+                            .combinedClickable(
+                                onClick = { if (!isEditMode) onOpenCalendar() },
+                                onLongClick = {
+                                    if (!isEditMode) {
+                                        LauncherHaptics.playTick(context)
+                                        val nextBs = !elCfg.useBikramSambatDate
+                                        onHomeElementsConfigChanged(elCfg.copy(useBikramSambatDate = nextBs))
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (nextBs) "Switched to Bikram Sambat Date" else "Switched to Gregorian Date",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            )
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("home_date_text")
                     )
@@ -824,7 +838,23 @@ fun HomeScreen(
                                     .size(quickSizeDp.dp)
                                     .clip(CircleShape)
                                     .then(pillBgModifier)
-                                    .clickable(enabled = !isEditMode, onClick = onActionClick)
+                                    .combinedClickable(
+                                        enabled = !isEditMode,
+                                        onClick = onActionClick,
+                                        onLongClick = {
+                                            if (customApp != null) {
+                                                LauncherHaptics.playLongPress(context)
+                                                try {
+                                                    val infoIntent = android.content.Intent(
+                                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                        android.net.Uri.fromParts("package", customApp.packageName, null)
+                                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    context.startActivity(infoIntent)
+                                                } catch (_: Exception) {
+                                                }
+                                            }
+                                        }
+                                    )
                                     .testTag("home_quick_icon_$key")
                             ) {
                                 val lookupKey = if (key.startsWith("app:")) key.removePrefix("app:") else key
@@ -1697,7 +1727,19 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        stickyDraft = if (stickyDraft.isBlank() || stickyDraft.endsWith("\n")) {
+                                            "${stickyDraft}• "
+                                        } else {
+                                            "$stickyDraft\n• "
+                                        }
+                                    }
+                                ) {
+                                    Text("+ •", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
                                 TextButton(
                                     onClick = {
                                         LauncherHaptics.playTick(context)

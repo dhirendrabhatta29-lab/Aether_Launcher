@@ -168,6 +168,7 @@ fun HomeElementsIndependentCustomizer(
 
             when (activeTab) {
                 "clock" -> {
+                    var showClockFineTune by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
                             LauncherHaptics.playClick(context)
@@ -182,21 +183,32 @@ fun HomeElementsIndependentCustomizer(
                         }
                         Switch(checked = config.showClock, onCheckedChange = { onConfigChanged(config.copy(showClock = it)) })
                     }
-                    LabeledFloatSlider("Clock Scale", "${(config.clockScale * 100).toInt()}%", config.clockScale, 0.65f..1.45f) {
-                        onConfigChanged(config.copy(clockScale = it))
+                    TextButton(
+                        onClick = {
+                            LauncherHaptics.playTick(context)
+                            showClockFineTune = !showClockFineTune
+                        },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text(if (showClockFineTune) "Hide Fine-Tune" else "Fine-Tune Size & Position", fontSize = 12.sp)
                     }
-                    LabeledFloatSlider("Clock Vertical Offset", "${config.clockOffsetYDp}dp", config.clockOffsetYDp.toFloat(), -36f..36f) {
-                        onConfigChanged(config.copy(clockOffsetYDp = it.toInt()))
-                    }
-                    LabeledFloatSlider("Clock Opacity", "${(config.clockOpacity * 100).toInt()}%", config.clockOpacity, 0.25f..1.0f) {
-                        onConfigChanged(config.copy(clockOpacity = it))
-                    }
-                    if (config.freeGridEnabled) {
-                        LabeledFloatSlider("Horizontal Position (X)", "${(config.clockPosX * 100).toInt()}%", config.clockPosX, 0.10f..0.90f) {
-                            onConfigChanged(config.copy(clockPosX = it))
+                    if (showClockFineTune) {
+                        LabeledFloatSlider("Clock Scale", "${(config.clockScale * 100).toInt()}%", config.clockScale, 0.65f..1.45f) {
+                            onConfigChanged(config.copy(clockScale = it))
                         }
-                        LabeledFloatSlider("Vertical Position (Y)", "${(config.clockPosY * 100).toInt()}%", config.clockPosY, 0.12f..0.88f) {
-                            onConfigChanged(config.copy(clockPosY = it))
+                        LabeledFloatSlider("Clock Vertical Offset", "${config.clockOffsetYDp}dp", config.clockOffsetYDp.toFloat(), -36f..36f) {
+                            onConfigChanged(config.copy(clockOffsetYDp = it.toInt()))
+                        }
+                        LabeledFloatSlider("Clock Opacity", "${(config.clockOpacity * 100).toInt()}%", config.clockOpacity, 0.25f..1.0f) {
+                            onConfigChanged(config.copy(clockOpacity = it))
+                        }
+                        if (config.freeGridEnabled) {
+                            LabeledFloatSlider("Horizontal Position (X)", "${(config.clockPosX * 100).toInt()}%", config.clockPosX, 0.10f..0.90f) {
+                                onConfigChanged(config.copy(clockPosX = it))
+                            }
+                            LabeledFloatSlider("Vertical Position (Y)", "${(config.clockPosY * 100).toInt()}%", config.clockPosY, 0.12f..0.88f) {
+                                onConfigChanged(config.copy(clockPosY = it))
+                            }
                         }
                     }
                 }
@@ -279,6 +291,7 @@ fun HomeElementsIndependentCustomizer(
                         Switch(checked = showWeatherBatteryGlance, onCheckedChange = onWeatherBatteryGlanceToggled)
                     }
                     if (showWeatherBatteryGlance) {
+                        var showWeatherFineTune by remember { mutableStateOf(false) }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = config.showWeatherPart,
@@ -298,7 +311,12 @@ fun HomeElementsIndependentCustomizer(
                                 label = { Text("°$temperatureUnit") }
                             )
                         }
-                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             listOf("plain" to "Minimal Text", "pill" to "Tonal Pill", "frosted" to "Frosted").forEach { (sKey, sLbl) ->
                                 FilterChip(
                                     selected = config.weatherBatteryStyle == sKey,
@@ -307,26 +325,43 @@ fun HomeElementsIndependentCustomizer(
                                 )
                             }
                         }
-                        LabeledFloatSlider("Scale", "${(config.weatherBatteryScale * 100).toInt()}%", config.weatherBatteryScale, 0.7f..1.45f) {
-                            onConfigChanged(config.copy(weatherBatteryScale = it))
+                        TextButton(
+                            onClick = {
+                                LauncherHaptics.playTick(context)
+                                showWeatherFineTune = !showWeatherFineTune
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text(if (showWeatherFineTune) "Hide Fine-Tune" else "Fine-Tune Size & Position", fontSize = 12.sp)
                         }
-                        LabeledFloatSlider("Top Gap", "${config.weatherBatteryTopGapDp}dp", config.weatherBatteryTopGapDp.toFloat(), 0f..24f) {
-                            onConfigChanged(config.copy(weatherBatteryTopGapDp = it.toInt()))
-                        }
-                        if (config.freeGridEnabled) {
-                            LabeledFloatSlider("Horizontal Position (X)", "${(config.weatherPosX * 100).toInt()}%", config.weatherPosX, 0.10f..0.90f) {
-                                onConfigChanged(config.copy(weatherPosX = it))
+                        if (showWeatherFineTune) {
+                            LabeledFloatSlider("Scale", "${(config.weatherBatteryScale * 100).toInt()}%", config.weatherBatteryScale, 0.7f..1.45f) {
+                                onConfigChanged(config.copy(weatherBatteryScale = it))
                             }
-                            LabeledFloatSlider("Vertical Position (Y)", "${(config.weatherPosY * 100).toInt()}%", config.weatherPosY, 0.12f..0.88f) {
-                                onConfigChanged(config.copy(weatherPosY = it))
+                            LabeledFloatSlider("Top Gap", "${config.weatherBatteryTopGapDp}dp", config.weatherBatteryTopGapDp.toFloat(), 0f..24f) {
+                                onConfigChanged(config.copy(weatherBatteryTopGapDp = it.toInt()))
+                            }
+                            if (config.freeGridEnabled) {
+                                LabeledFloatSlider("Horizontal Position (X)", "${(config.weatherPosX * 100).toInt()}%", config.weatherPosX, 0.10f..0.90f) {
+                                    onConfigChanged(config.copy(weatherPosX = it))
+                                }
+                                LabeledFloatSlider("Vertical Position (Y)", "${(config.weatherPosY * 100).toInt()}%", config.weatherPosY, 0.12f..0.88f) {
+                                    onConfigChanged(config.copy(weatherPosY = it))
+                                }
                             }
                         }
                     }
                 }
 
                 "quick" -> {
+                    var showQuickFineTune by remember { mutableStateOf(false) }
                     Text("Quick Actions Surface", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf("none" to "None", "solid" to "Solid", "material3" to "M3", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, lbl) ->
                             FilterChip(
                                 selected = homeQuickIconsStyle == key,
@@ -338,29 +373,41 @@ fun HomeElementsIndependentCustomizer(
                             )
                         }
                     }
-                    LabeledFloatSlider("Spacing Between Icons", "${config.quickActionsSpacingDp}dp", config.quickActionsSpacingDp.toFloat(), 2f..32f) {
-                        onConfigChanged(config.copy(quickActionsSpacingDp = it.toInt()))
+                    TextButton(
+                        onClick = {
+                            LauncherHaptics.playTick(context)
+                            showQuickFineTune = !showQuickFineTune
+                        },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text(if (showQuickFineTune) "Hide Fine-Tune" else "Fine-Tune Size & Position", fontSize = 12.sp)
                     }
-                    LabeledFloatSlider("Icon Circle Size", "${homeQuickIconsSizeDp}dp", homeQuickIconsSizeDp.toFloat(), 28f..56f) {
-                        onHomeQuickIconsSizeDpChanged(it.toInt())
-                    }
-                    LabeledFloatSlider("Top Gap Above Quick Actions", "${config.quickActionsTopGapDp}dp", config.quickActionsTopGapDp.toFloat(), 0f..28f) {
-                        onConfigChanged(config.copy(quickActionsTopGapDp = it.toInt()))
-                    }
-                    LabeledFloatSlider("Quick Actions Opacity", "${(config.quickActionsOpacity * 100).toInt()}%", config.quickActionsOpacity, 0.3f..1.0f) {
-                        onConfigChanged(config.copy(quickActionsOpacity = it))
-                    }
-                    if (config.freeGridEnabled) {
-                        LabeledFloatSlider("Horizontal Position (X)", "${(config.quickActionsPosX * 100).toInt()}%", config.quickActionsPosX, 0.10f..0.90f) {
-                            onConfigChanged(config.copy(quickActionsPosX = it))
+                    if (showQuickFineTune) {
+                        LabeledFloatSlider("Spacing Between Icons", "${config.quickActionsSpacingDp}dp", config.quickActionsSpacingDp.toFloat(), 2f..32f) {
+                            onConfigChanged(config.copy(quickActionsSpacingDp = it.toInt()))
                         }
-                        LabeledFloatSlider("Vertical Position (Y)", "${(config.quickActionsPosY * 100).toInt()}%", config.quickActionsPosY, 0.12f..0.88f) {
-                            onConfigChanged(config.copy(quickActionsPosY = it))
+                        LabeledFloatSlider("Icon Circle Size", "${homeQuickIconsSizeDp}dp", homeQuickIconsSizeDp.toFloat(), 28f..56f) {
+                            onHomeQuickIconsSizeDpChanged(it.toInt())
+                        }
+                        LabeledFloatSlider("Top Gap Above Quick Actions", "${config.quickActionsTopGapDp}dp", config.quickActionsTopGapDp.toFloat(), 0f..28f) {
+                            onConfigChanged(config.copy(quickActionsTopGapDp = it.toInt()))
+                        }
+                        LabeledFloatSlider("Quick Actions Opacity", "${(config.quickActionsOpacity * 100).toInt()}%", config.quickActionsOpacity, 0.3f..1.0f) {
+                            onConfigChanged(config.copy(quickActionsOpacity = it))
+                        }
+                        if (config.freeGridEnabled) {
+                            LabeledFloatSlider("Horizontal Position (X)", "${(config.quickActionsPosX * 100).toInt()}%", config.quickActionsPosX, 0.10f..0.90f) {
+                                onConfigChanged(config.copy(quickActionsPosX = it))
+                            }
+                            LabeledFloatSlider("Vertical Position (Y)", "${(config.quickActionsPosY * 100).toInt()}%", config.quickActionsPosY, 0.12f..0.88f) {
+                                onConfigChanged(config.copy(quickActionsPosY = it))
+                            }
                         }
                     }
                 }
 
                 "greeting" -> {
+                    var showGreetingFineTune by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
                             LauncherHaptics.playClick(context)
@@ -376,15 +423,12 @@ fun HomeElementsIndependentCustomizer(
                         Switch(checked = config.showGreeting, onCheckedChange = { onConfigChanged(config.copy(showGreeting = it)) })
                     }
                     if (config.showGreeting) {
-                        if (config.freeGridEnabled) {
-                            LabeledFloatSlider("Horizontal Position (X)", "${(config.greetingPosX * 100).toInt()}%", config.greetingPosX, 0.10f..0.90f) {
-                                onConfigChanged(config.copy(greetingPosX = it))
-                            }
-                            LabeledFloatSlider("Vertical Position (Y)", "${(config.greetingPosY * 100).toInt()}%", config.greetingPosY, 0.12f..0.88f) {
-                                onConfigChanged(config.copy(greetingPosY = it))
-                            }
-                        }
-                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             listOf("plain" to "Minimal", "italic" to "Italic Serif", "pill" to "Soft Pill", "frosted" to "Frosted").forEach { (sKey, sLbl) ->
                                 FilterChip(
                                     selected = config.greetingStyle == sKey,
@@ -393,14 +437,33 @@ fun HomeElementsIndependentCustomizer(
                                 )
                             }
                         }
-                        LabeledFloatSlider("Greeting Scale", "${(config.greetingScale * 100).toInt()}%", config.greetingScale, 0.7f..1.45f) {
-                            onConfigChanged(config.copy(greetingScale = it))
+                        TextButton(
+                            onClick = {
+                                LauncherHaptics.playTick(context)
+                                showGreetingFineTune = !showGreetingFineTune
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text(if (showGreetingFineTune) "Hide Fine-Tune" else "Fine-Tune Size & Position", fontSize = 12.sp)
                         }
-                        LabeledFloatSlider("Top Gap Above Greeting", "${config.greetingTopGapDp}dp", config.greetingTopGapDp.toFloat(), 0f..28f) {
-                            onConfigChanged(config.copy(greetingTopGapDp = it.toInt()))
-                        }
-                        LabeledFloatSlider("Greeting Opacity", "${(config.greetingOpacity * 100).toInt()}%", config.greetingOpacity, 0.25f..1.0f) {
-                            onConfigChanged(config.copy(greetingOpacity = it))
+                        if (showGreetingFineTune) {
+                            if (config.freeGridEnabled) {
+                                LabeledFloatSlider("Horizontal Position (X)", "${(config.greetingPosX * 100).toInt()}%", config.greetingPosX, 0.10f..0.90f) {
+                                    onConfigChanged(config.copy(greetingPosX = it))
+                                }
+                                LabeledFloatSlider("Vertical Position (Y)", "${(config.greetingPosY * 100).toInt()}%", config.greetingPosY, 0.12f..0.88f) {
+                                    onConfigChanged(config.copy(greetingPosY = it))
+                                }
+                            }
+                            LabeledFloatSlider("Greeting Scale", "${(config.greetingScale * 100).toInt()}%", config.greetingScale, 0.7f..1.45f) {
+                                onConfigChanged(config.copy(greetingScale = it))
+                            }
+                            LabeledFloatSlider("Top Gap Above Greeting", "${config.greetingTopGapDp}dp", config.greetingTopGapDp.toFloat(), 0f..28f) {
+                                onConfigChanged(config.copy(greetingTopGapDp = it.toInt()))
+                            }
+                            LabeledFloatSlider("Greeting Opacity", "${(config.greetingOpacity * 100).toInt()}%", config.greetingOpacity, 0.25f..1.0f) {
+                                onConfigChanged(config.copy(greetingOpacity = it))
+                            }
                         }
                     }
                 }

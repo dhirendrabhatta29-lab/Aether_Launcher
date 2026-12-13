@@ -549,8 +549,9 @@ fun FinderScreen(
                             }
                         }
 
-                        // Instant Calculator Result
+                        // Instant Calculator or Unit Conversion Result
                         val calcAnswer = state.finderSearchBundle.calculatorAnswer
+                            ?: evaluateQuickUnitConversion(state.finderQuery)
                         if (calcAnswer != null) {
                             item(key = "finder_calculator_card") {
                                 LiquidGlassCard(
@@ -1150,9 +1151,9 @@ fun FinderScreen(
         ) {
             val pillBorder = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.30f),
-                    Color.White.copy(alpha = 0.16f),
-                    Color.White.copy(alpha = 0.10f)
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.14f),
+                    Color.White.copy(alpha = 0.08f)
                 )
             )
             Box(
@@ -1160,19 +1161,19 @@ fun FinderScreen(
                     .fillMaxWidth()
                     .height(56.dp)
                     .clip(RoundedCornerShape(28.dp))
-                    .border(1.0.dp, pillBorder, RoundedCornerShape(28.dp))
+                    .background(Color(0xFF16131C).copy(alpha = 0.34f))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.08f), Color.Transparent)
+                        )
+                    )
+                    .border(0.9.dp, pillBorder, RoundedCornerShape(28.dp))
                     .clickable {
                         isInputFocused = true
                         focusRequester.requestFocus()
                         keyboardController?.show()
                     }
             ) {
-                com.freelauncher.app.ui.util.LiveBlurGlassBackdrop(
-                    cornerRadius = 28.dp,
-                    tintColor = Color.White.copy(alpha = 0.14f),
-                    blurRadiusPx = 85,
-                    modifier = Modifier.matchParentSize()
-                )
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1185,12 +1186,12 @@ fun FinderScreen(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f))
+                            .background(Color.White.copy(alpha = 0.12f))
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Finder",
-                            tint = Color.White.copy(alpha = 0.94f),
+                            tint = Color.White.copy(alpha = 0.92f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1204,7 +1205,7 @@ fun FinderScreen(
                                     fontWeight = FontWeight.Normal,
                                     letterSpacing = 0.2.sp
                                 ),
-                                color = Color.White.copy(alpha = 0.60f),
+                                color = Color.White.copy(alpha = 0.58f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1265,14 +1266,14 @@ fun FinderScreen(
                             }
                         },
                         shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.14f),
+                        color = Color.White.copy(alpha = 0.12f),
                         modifier = Modifier.size(32.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = if (state.finderQuery.isNotBlank()) "Clear query" else "Close Finder",
-                                tint = Color.White.copy(alpha = 0.88f),
+                                tint = Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -1281,6 +1282,37 @@ fun FinderScreen(
             }
         }
     }
+}
+
+private fun evaluateQuickUnitConversion(raw: String): String? {
+    val trimmed = raw.trim().lowercase(Locale.ROOT)
+    if (trimmed.isBlank()) return null
+    val m = Regex("""^(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in)\s+([a-z]+)$""").matchEntire(trimmed) ?: return null
+    val value = m.groupValues[1].toDoubleOrNull() ?: return null
+    val from = m.groupValues[2]
+    val to = m.groupValues[3]
+    val converted: Pair<Double, String>? = when (from to to) {
+        "km" to "mi" -> (value * 0.621371) to "mi"
+        "mi" to "km" -> (value / 0.621371) to "km"
+        "kg" to "lb", "kg" to "lbs" -> (value * 2.20462) to "lb"
+        "lb" to "kg", "lbs" to "kg" -> (value / 2.20462) to "kg"
+        "c" to "f" -> (value * 9.0 / 5.0 + 32.0) to "°F"
+        "f" to "c" -> ((value - 32.0) * 5.0 / 9.0) to "°C"
+        "cm" to "in" -> (value / 2.54) to "in"
+        "in" to "cm" -> (value * 2.54) to "cm"
+        "m" to "ft" -> (value * 3.28084) to "ft"
+        "ft" to "m" -> (value / 3.28084) to "m"
+        "gb" to "mb" -> (value * 1024.0) to "MB"
+        "mb" to "gb" -> (value / 1024.0) to "GB"
+        else -> null
+    }
+    val (res, unitLabel) = converted ?: return null
+    val formatted = if (kotlin.math.abs(res - res.toLong()) < 1e-4) {
+        res.toLong().toString()
+    } else {
+        String.format(Locale.US, "%.2f", res).trimEnd('0').trimEnd('.')
+    }
+    return "$formatted $unitLabel"
 }
 
 @Composable

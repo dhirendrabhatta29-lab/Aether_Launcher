@@ -281,6 +281,7 @@ fun SettingsSheet(
     var activeScrollCategory by remember { mutableStateOf("index") }
     var showIconPackSheet by remember { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf("index") }
+    var selectedSubMenu by rememberSaveable { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
     fun openUrl(url: String) {
@@ -293,11 +294,16 @@ fun SettingsSheet(
     }
 
     LaunchedEffect(selectedCategory) {
-        if (activeScrollCategory != selectedCategory) {
+        selectedSubMenu = null
+    }
+
+    LaunchedEffect(selectedCategory, selectedSubMenu) {
+        val targetKey = "$selectedCategory/${selectedSubMenu ?: ""}"
+        if (activeScrollCategory != targetKey) {
             categoryScrollPositions[activeScrollCategory] =
                 lazyListState.firstVisibleItemIndex to lazyListState.firstVisibleItemScrollOffset
-            activeScrollCategory = selectedCategory
-            val (index, offset) = categoryScrollPositions[selectedCategory] ?: (0 to 0)
+            activeScrollCategory = targetKey
+            val (index, offset) = categoryScrollPositions[targetKey] ?: (0 to 0)
             lazyListState.scrollToItem(index, offset)
         }
     }
@@ -317,7 +323,11 @@ fun SettingsSheet(
                 subBackEdge = backEvent.swipeEdge
             }
             subBackProgress = 0f
-            selectedCategory = "index"
+            if (selectedSubMenu != null) {
+                selectedSubMenu = null
+            } else {
+                selectedCategory = "index"
+            }
         } catch (_: kotlinx.coroutines.CancellationException) {
             subBackProgress = 0f
         }
@@ -352,8 +362,25 @@ fun SettingsSheet(
             "about" to ("About Aether" to "Build info, source repository & credits")
         )
     }
-    val categoryTitle = categoryMeta[selectedCategory]?.first ?: "Settings"
-    val categorySubtitle = categoryMeta[selectedCategory]?.second ?: "Tune your launcher"
+    val subMenuMeta = remember {
+        mapOf(
+            "layout_clock" to ("Clock Style & Surface" to "Clock typography, glass surface & presets"),
+            "layout_elements" to ("Home Elements & Free Grid" to "Clock, BS Date, Weather, Actions & Greeting"),
+            "layout_quick_actions" to ("Quick Action Shortcuts" to "Pin built-in tools & installed apps"),
+            "layout_greetings" to ("Greetings & Quotes" to "Dynamic, Literary & Gemini AI greetings"),
+            "layout_finder_pill" to ("Finder Search Pill" to "Home pill placement & margin offsets"),
+            "layout_display" to ("Display, Pages & Interaction" to "Wallpaper zoom, sleep & page arrangement"),
+            "anim_ripple" to ("Unlock Ripple" to "Samsung S23 ultrasonic lockscreen bloom"),
+            "anim_canvas" to ("Continuous Canvas" to "OneUI horizontal strip & looping swipes"),
+            "anim_curves" to ("Transition Curves" to "Windows Metro & spring response presets"),
+            "anim_layers" to ("Motion Layers & Reset" to "Slide, fade, scale & spring physics"),
+            "apps_icons" to ("App Icons & Packs" to "Icon display modes, packs & drawer behavior"),
+            "apps_quick" to ("Quick Access & Scale" to "Most-used recommendations & 6-apps slot size"),
+            "apps_finder" to ("OneUI Finder & Root" to "Global search permissions & root shell access")
+        )
+    }
+    val categoryTitle = subMenuMeta[selectedSubMenu]?.first ?: categoryMeta[selectedCategory]?.first ?: "Settings"
+    val categorySubtitle = subMenuMeta[selectedSubMenu]?.second ?: categoryMeta[selectedCategory]?.second ?: "Tune your launcher"
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Live preview of Settings Index underneath when swiping back from any sub-menu
@@ -470,7 +497,11 @@ fun SettingsSheet(
                                 Surface(
                                     onClick = {
                                         LauncherHaptics.playTick(context)
-                                        selectedCategory = "index"
+                                        if (selectedSubMenu != null) {
+                                            selectedSubMenu = null
+                                        } else {
+                                            selectedCategory = "index"
+                                        }
                                     },
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
@@ -1174,8 +1205,77 @@ fun SettingsSheet(
                 // 2. HOME SCREEN SUB-PAGE (INDEPENDENT ELEMENT CONTROLS & CLOCK)
                 // -------------------------------------------------------------
                 if (selectedCategory == "layout") {
-                    item(key = "page_home_screen") {
+                    item(key = "page_home_screen_${selectedSubMenu ?: "root"}") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (selectedSubMenu == null) {
+                                MetroSectionHeader(title = "APPEARANCE & LAYOUT")
+                                MaterialYouCard {
+                                    Column {
+                                        SettingsSubMenuRow(
+                                            title = "Clock Style & Surface",
+                                            subtitle = "${currentClockStyle.displayName} • ${clockBackgroundStyle.replaceFirstChar { it.uppercase() }}",
+                                            icon = Icons.Outlined.Schedule,
+                                            tint = Color(0xFF0EA5E9),
+                                            onClick = { selectedSubMenu = "layout_clock" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "Home Elements & Free Grid",
+                                            subtitle = "${if (homeElementsConfig.freeGridEnabled) "Free Grid" else "Classic Stack"} • ${if (homeElementsConfig.useBikramSambatDate) "BS Date" else "AD Date"}",
+                                            icon = Icons.Outlined.DashboardCustomize,
+                                            tint = Color(0xFF8B5CF6),
+                                            onClick = { selectedSubMenu = "layout_elements" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "Quick Action Shortcuts",
+                                            subtitle = "${homeQuickIconKeys.size} shortcuts active",
+                                            icon = Icons.Outlined.Bolt,
+                                            tint = Color(0xFF10B981),
+                                            onClick = { selectedSubMenu = "layout_quick_actions" }
+                                        )
+                                    }
+                                }
+
+                                MetroSectionHeader(title = "CONTENT & INTERACTION")
+                                MaterialYouCard {
+                                    Column {
+                                        SettingsSubMenuRow(
+                                            title = "Greetings & Quotes",
+                                            subtitle = when (currentGreeting) {
+                                                "auto" -> "Dynamic (Time-based)"
+                                                "literary" -> "Literary & Writers"
+                                                "gemini_ai" -> "Gemini AI Literary"
+                                                else -> currentGreeting
+                                            },
+                                            icon = Icons.Outlined.AutoAwesome,
+                                            tint = Color(0xFFF59E0B),
+                                            onClick = { selectedSubMenu = "layout_greetings" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "Finder Search Pill",
+                                            subtitle = when (finderButtonPlacement) {
+                                                "bottom_center" -> "Bottom Middle • ${finderButtonOffsetYDp}dp"
+                                                "bottom_left" -> "Bottom Left • ${finderButtonOffsetYDp}dp"
+                                                else -> "Bottom Right • ${finderButtonOffsetYDp}dp"
+                                            },
+                                            icon = Icons.Outlined.Search,
+                                            tint = Color(0xFF3B82F6),
+                                            onClick = { selectedSubMenu = "layout_finder_pill" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "Display, Pages & Interaction",
+                                            subtitle = "Wallpaper zoom, double-tap sleep & pages",
+                                            icon = Icons.Outlined.Tune,
+                                            tint = Color(0xFFEC4899),
+                                            onClick = { selectedSubMenu = "layout_display" }
+                                        )
+                                    }
+                                }
+                            } else {
+                            if (selectedSubMenu == "layout_clock") {
                             MetroSectionHeader(title = "CLOCK STYLE & SURFACE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1197,11 +1297,11 @@ fun SettingsSheet(
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
 
                                     Text("Clock Background Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         listOf("none" to "None", "solid" to "Solid", "material3" to "Material 3", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
                                             FilterChip(
@@ -1216,7 +1316,9 @@ fun SettingsSheet(
                                     }
                                 }
                             }
+                            }
 
+                            if (selectedSubMenu == "layout_elements") {
                             MetroSectionHeader(title = "INDEPENDENT ELEMENT CUSTOMIZER")
                             HomeElementsIndependentCustomizer(
                                 config = homeElementsConfig,
@@ -1230,7 +1332,9 @@ fun SettingsSheet(
                                 homeQuickIconsSizeDp = homeQuickIconsSizeDp,
                                 onHomeQuickIconsSizeDpChanged = onHomeQuickIconsSizeDpChanged
                             )
+                            }
 
+                            if (selectedSubMenu == "layout_quick_actions") {
                             MetroSectionHeader(title = "QUICK ACTION SHORTCUTS (${homeQuickIconKeys.size})")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1342,7 +1446,9 @@ fun SettingsSheet(
                                     }
                                 }
                             }
+                            }
 
+                            if (selectedSubMenu == "layout_greetings") {
                             MetroSectionHeader(title = "CONTEXTUAL & GEMINI GREETING")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1423,7 +1529,9 @@ fun SettingsSheet(
                                     }
                                 }
                             }
+                            }
 
+                            if (selectedSubMenu == "layout_finder_pill") {
                             MetroSectionHeader(title = "HOME FINDER PILL PLACEMENT")
                             MaterialYouCard {
                                 var showPillOffsets by remember { mutableStateOf(false) }
@@ -1510,7 +1618,9 @@ fun SettingsSheet(
                                     }
                                 }
                             }
+                            }
 
+                            if (selectedSubMenu == "layout_display") {
                             MetroSectionHeader(title = "DISPLAY, PAGES & INTERACTION")
                             MaterialYouCard {
                                 Column {
@@ -1598,6 +1708,8 @@ fun SettingsSheet(
                                     }
                                 }
                             }
+                            }
+                            }
                         }
                     }
                 }
@@ -1646,7 +1758,7 @@ fun SettingsSheet(
                 // DEDICATED ANIMATIONS & TRANSITIONS SUB-PAGE (WITH LIVE VISUALS)
                 // -------------------------------------------------------------
                 if (selectedCategory == "animations") {
-                    item(key = "page_animations_transitions") {
+                    item(key = "page_animations_transitions_${selectedSubMenu ?: "root"}") {
                         var animReplayKey by remember { mutableIntStateOf(0) }
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             TransitionMasterPreviewCard(
@@ -1665,6 +1777,44 @@ fun SettingsSheet(
                                 replayTrigger = animReplayKey
                             )
 
+                            if (selectedSubMenu == null) {
+                                MaterialYouCard {
+                                    Column {
+                                        SettingsSubMenuRow(
+                                            title = "Unlock Ripple",
+                                            subtitle = if (enableUnlockRipple) "Active on Samsung S23 FP unlock" else "Disabled",
+                                            icon = Icons.Outlined.BlurOn,
+                                            tint = Color(0xFF0EA5E9),
+                                            onClick = { selectedSubMenu = "anim_ripple" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "Continuous Canvas",
+                                            subtitle = if (enableSamsungPagerCanvas) "1:1 Horizontal Strip Active" else "Disabled",
+                                            icon = Icons.Outlined.ViewCarousel,
+                                            tint = Color(0xFF8B5CF6),
+                                            onClick = { selectedSubMenu = "anim_canvas" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "Transition Curves",
+                                            subtitle = pageTransitionPreset.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                            icon = Icons.Outlined.Timeline,
+                                            tint = Color(0xFF10B981),
+                                            onClick = { selectedSubMenu = "anim_curves" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "Motion Layers & Reset",
+                                            subtitle = "Slide, fade, scale & spring physics",
+                                            icon = Icons.Outlined.Tune,
+                                            tint = Color(0xFFF59E0B),
+                                            onClick = { selectedSubMenu = "anim_layers" }
+                                        )
+                                    }
+                                }
+                            } else {
+                            if (selectedSubMenu == "anim_ripple") {
                             MetroSectionHeader(title = "LOCKSCREEN UNLOCK RIPPLE (SAMSUNG S23)")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1769,6 +1919,9 @@ fun SettingsSheet(
                                 }
                             }
 
+                            }
+
+                            if (selectedSubMenu == "anim_canvas") {
                             MetroSectionHeader(title = "SAMSUNG ONEUI CONTINUOUS CANVAS")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1819,6 +1972,9 @@ fun SettingsSheet(
                                 }
                             }
 
+                            }
+
+                            if (selectedSubMenu == "anim_curves") {
                             MetroSectionHeader(title = "TRANSITION PRESETS & RESPONSE CURVE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1866,6 +2022,9 @@ fun SettingsSheet(
                                 }
                             }
 
+                            }
+
+                            if (selectedSubMenu == "anim_layers") {
                             MetroSectionHeader(title = "INDIVIDUAL MOTION LAYERS")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2129,6 +2288,8 @@ fun SettingsSheet(
                                         )
                                     }
                                 }
+                            }
+                            }
                             }
                         }
                     }
@@ -2582,8 +2743,38 @@ fun SettingsSheet(
                 // 3. APPS & ICONS SUB-PAGE
                 // -------------------------------------------------------------
                 if (selectedCategory == "apps") {
-                    item(key = "page_apps_icons") {
+                    item(key = "page_apps_icons_${selectedSubMenu ?: "root"}") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (selectedSubMenu == null) {
+                                MaterialYouCard {
+                                    Column {
+                                        SettingsSubMenuRow(
+                                            title = "App Icons & Categories",
+                                            subtitle = "${iconDisplayMode.label} • Drawer search & category manager",
+                                            icon = Icons.Outlined.Palette,
+                                            tint = Color(0xFF7C3AED),
+                                            onClick = { selectedSubMenu = "apps_icons" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "Quick Access & Scale",
+                                            subtitle = if (autoRecommendQuickApps) "Auto-recommending most used" else "Manual Quick Access",
+                                            icon = Icons.Outlined.Apps,
+                                            tint = Color(0xFF10B981),
+                                            onClick = { selectedSubMenu = "apps_quick" }
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        SettingsSubMenuRow(
+                                            title = "OneUI Finder & Root",
+                                            subtitle = if (isRootSearchEnabled) "Root shell search active" else "Global permissions & root search",
+                                            icon = Icons.Outlined.Security,
+                                            tint = Color(0xFF3B82F6),
+                                            onClick = { selectedSubMenu = "apps_finder" }
+                                        )
+                                    }
+                                }
+                            } else {
+                            if (selectedSubMenu == "apps_icons") {
                             MetroSectionHeader(title = "APP ICONS & THIRD-PARTY PACKS")
                             MaterialYouCard {
                                 Column {
@@ -2731,6 +2922,9 @@ fun SettingsSheet(
                                 }
                             }
 
+                            }
+
+                            if (selectedSubMenu == "apps_quick") {
                             MetroSectionHeader(title = "QUICK ACCESS RECOMMENDATIONS")
                             MaterialYouCard {
                                 Column {
@@ -2770,6 +2964,9 @@ fun SettingsSheet(
                                 }
                             }
 
+                            }
+
+                            if (selectedSubMenu == "apps_finder") {
                             MetroSectionHeader(title = "ONEUI FINDER • GLOBAL SEARCH & ROOT ACCESS")
                             MaterialYouCard {
                                 Column {
@@ -2823,6 +3020,9 @@ fun SettingsSheet(
                                 }
                             }
 
+                            }
+
+                            if (selectedSubMenu == "apps_quick") {
                             MetroSectionHeader(title = "QUICK ACCESS SLOTS SCALE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -2862,6 +3062,8 @@ fun SettingsSheet(
                                         }
                                     }
                                 }
+                            }
+                            }
                             }
                         }
                     }
@@ -3720,6 +3922,65 @@ private fun SettingsStatusPill(
             color = accent,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsSubMenuRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                LauncherHaptics.playClick(context)
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(tint.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.Outlined.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+            modifier = Modifier.size(20.dp)
         )
     }
 }
