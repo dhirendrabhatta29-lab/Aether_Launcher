@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -400,7 +401,7 @@ fun SamsungContinuousHomePager(
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxSize().then(uniformMod)) {
+                Box(modifier = Modifier.fillMaxSize().clipToBounds().then(uniformMod)) {
                     when (pageScreen) {
                         LauncherScreen.HOME -> {
                             HomeScreen(

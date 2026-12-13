@@ -37,7 +37,6 @@ fun Modifier.scribbleInputHandler(
     onRealtimePulldownProgress: (startX: Float, progress: Float) -> Unit = { _, _ -> },
     onRealtimePulldownTrigger: (startX: Float) -> Unit = {},
     onRealtimePulldownEnd: () -> Unit = {},
-    onLsposedShadeTouch: (action: Int, x: Float, y: Float) -> Unit = { _, _, _ -> },
     onClockAnchorSwipe: (GesturalAction) -> Unit = {},
     onTouchDown: () -> Unit = {},
     onStrokeStarted: (ScribblePoint) -> Unit,
@@ -58,7 +57,6 @@ fun Modifier.scribbleInputHandler(
     val currentOnPulldownProgress by rememberUpdatedState(onRealtimePulldownProgress)
     val currentOnPulldownTrigger by rememberUpdatedState(onRealtimePulldownTrigger)
     val currentOnPulldownEnd by rememberUpdatedState(onRealtimePulldownEnd)
-    val currentOnLsposedShadeTouch by rememberUpdatedState(onLsposedShadeTouch)
     val currentOnClockAnchorSwipe by rememberUpdatedState(onClockAnchorSwipe)
     val currentOnTouchDown by rememberUpdatedState(onTouchDown)
     val currentOnStrokeStarted by rememberUpdatedState(onStrokeStarted)
@@ -85,10 +83,7 @@ fun Modifier.scribbleInputHandler(
                 var hasEmittedInkToUi = false
                 var hasTriggeredPulldown = false
                 var isPulldownGesture = false
-                var isStreamingLsposedShade = false
                 var passedToPager = false
-                var lsposedMappedX = startPt.x
-                var lsposedLastY = 2f
 
                 val startedAboveScribbleZone = !currentIsResultViewActive && startPt.y < currentScribbleZoneTopPx
                 val startedOnClockAnchor = !currentIsResultViewActive &&
@@ -108,7 +103,7 @@ fun Modifier.scribbleInputHandler(
                     val dragChange = event.changes.find { it.id == pointerId } ?: break
 
                     if (dragChange.pressed) {
-                        if (currentAllowPagerPassThrough && dragChange.isConsumed && !isStrokeActive && !isPulldownGesture && !isStreamingLsposedShade) {
+                        if (currentAllowPagerPassThrough && dragChange.isConsumed && !isStrokeActive && !isPulldownGesture) {
                             passedToPager = true
                             break
                         }
@@ -153,28 +148,10 @@ fun Modifier.scribbleInputHandler(
 
                         // Clean OneUI Notification / Control Centre pulldown above scribble zone
                         if (startedAboveScribbleZone && currentEnableSplitSwipe) {
-                            if (isStreamingLsposedShade) {
-                                dragChange.consume()
-                                lsposedLastY = (2f + deltaY.coerceAtLeast(0f))
-                                currentOnLsposedShadeTouch(android.view.MotionEvent.ACTION_MOVE, lsposedMappedX, lsposedLastY)
-                                lastX = currentX
-                                lastY = currentY
-                                continue
-                            } else if (!hasTriggeredPulldown && deltaY > 14f && abs(deltaY) > abs(deltaX) * 1.25f) {
+                            if (!hasTriggeredPulldown && deltaY > 14f && abs(deltaY) > abs(deltaX) * 1.25f) {
                                 isPulldownGesture = true
                                 dragChange.consume()
-                                if (SystemPanelHelper.isLsposedBridgeActive) {
-                                    isStreamingLsposedShade = true
-                                    lsposedMappedX = if (startPt.x < screenWidthPx * currentSplitRatio) {
-                                        screenWidthPx * 0.22f
-                                    } else {
-                                        screenWidthPx * 0.82f
-                                    }
-                                    lsposedLastY = 2f
-                                    currentOnLsposedShadeTouch(android.view.MotionEvent.ACTION_DOWN, lsposedMappedX, 2f)
-                                    lsposedLastY = 2f + deltaY.coerceAtLeast(0f)
-                                    currentOnLsposedShadeTouch(android.view.MotionEvent.ACTION_MOVE, lsposedMappedX, lsposedLastY)
-                                } else if (deltaY >= 36f) {
+                                if (deltaY >= 36f) {
                                     hasTriggeredPulldown = true
                                     currentOnPulldownTrigger(startPt.x)
                                 }
@@ -233,12 +210,6 @@ fun Modifier.scribbleInputHandler(
                 }
 
                 if (passedToPager) {
-                    continue
-                }
-
-                if (isStreamingLsposedShade) {
-                    currentOnLsposedShadeTouch(android.view.MotionEvent.ACTION_UP, lsposedMappedX, lsposedLastY)
-                    currentOnPulldownEnd()
                     continue
                 }
 

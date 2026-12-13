@@ -594,9 +594,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Listen for system wallpaper changes & Vector/LSPosed SystemUI Shade Bridge PONG
+            // Listen for system wallpaper changes
             DisposableEffect(Unit) {
-                val pongReceiver = com.freelauncher.app.ui.util.SystemPanelHelper.registerPongListener(this@MainActivity)
                 @Suppress("DEPRECATION")
                 val wallpaperReceiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
@@ -619,9 +618,6 @@ class MainActivity : FragmentActivity() {
                 onDispose {
                     try {
                         unregisterReceiver(wallpaperReceiver)
-                    } catch (_: Exception) {}
-                    try {
-                        unregisterReceiver(pongReceiver)
                     } catch (_: Exception) {}
                 }
             }
@@ -737,8 +733,11 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
-                    // Live Home Screen Preview Layer underneath when swiping back from Feed / Widgets / Drawer / Time Away
-                    if (state.currentScreen != LauncherScreen.HOME && predictiveBackProgress > 0.001f) {
+                    // Live Home Screen Preview Layer underneath when swiping back from non-ring overlay screens (Drawer / Finder)
+                    if ((!state.enableSamsungPagerCanvas || state.currentScreen !in horizontalRingScreens) &&
+                        state.currentScreen != LauncherScreen.HOME &&
+                        predictiveBackProgress > 0.001f
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1421,7 +1420,6 @@ class MainActivity : FragmentActivity() {
         }
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
-        com.freelauncher.app.ui.util.SystemPanelHelper.pingLsposedBridge(this)
         viewModel.refreshApps(forceRefresh = false)
         viewModel.refreshDigitalWellbeingStats()
         viewModel.refreshFinderPermissions()

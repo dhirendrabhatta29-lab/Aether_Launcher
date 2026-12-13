@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
@@ -333,9 +334,6 @@ fun HomeScreen(
                 clockAnchorBounds = clockAnchorBounds,
                 hasPendingStrokes = scribbleState.strokes.isNotEmpty(),
                 allowHorizontalPagerPassThrough = disableHorizontalSwipe,
-                onLsposedShadeTouch = { evAction, x, y ->
-                    com.freelauncher.app.ui.util.SystemPanelHelper.sendShadeTouch(context, evAction, x, y)
-                },
                 onRealtimePulldownProgress = { startX, progress ->
                     pulldownProgress = progress
                     pulldownLabel = if (startX < screenWidthPx * state.notificationSplitRatio) {
@@ -979,20 +977,20 @@ fun HomeScreen(
                     ) {
                         var dragX by remember(normX) { mutableFloatStateOf(normX) }
                         var dragY by remember(normY) { mutableFloatStateOf(normY) }
-                        var elemW by remember { mutableIntStateOf(0) }
-                        var elemH by remember { mutableIntStateOf(0) }
-
-                        val offsetX = (dragX * canvasWidthPx - elemW / 2f).roundToInt()
-                            .coerceIn(12, (canvasWidthPx - elemW - 12f).toInt().coerceAtLeast(12))
-                        val offsetY = (dragY * canvasHeightPx - elemH / 2f).roundToInt()
-                            .coerceIn(48, (canvasHeightPx - elemH - 48f).toInt().coerceAtLeast(48))
 
                         Box(
                             modifier = Modifier
-                                .offset { IntOffset(offsetX, offsetY) }
-                                .onSizeChanged { sz ->
-                                    if (elemW != sz.width) elemW = sz.width
-                                    if (elemH != sz.height) elemH = sz.height
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                                    val maxW = canvasWidthPx.roundToInt().coerceAtLeast(placeable.width + 24)
+                                    val maxH = canvasHeightPx.roundToInt().coerceAtLeast(placeable.height + 96)
+                                    val x = (dragX * maxW - placeable.width / 2f).roundToInt()
+                                        .coerceIn(12, (maxW - placeable.width - 12).coerceAtLeast(12))
+                                    val y = (dragY * maxH - placeable.height / 2f).roundToInt()
+                                        .coerceIn(48, (maxH - placeable.height - 48).coerceAtLeast(48))
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.placeRelative(x, y)
+                                    }
                                 }
                                 .then(
                                     if (isEditMode) {

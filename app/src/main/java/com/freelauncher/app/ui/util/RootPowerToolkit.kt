@@ -56,7 +56,7 @@ object RootPowerToolkit {
         RootQuickCommand("dnd_on", "Do Not Disturb: On", "Silence notifications immediately", listOf("dnd", "silent", "mute", "focus"), "cmd notification set_dnd priority"),
         RootQuickCommand("dnd_off", "Do Not Disturb: Off", "Restore notifications", listOf("dnd", "unmute", "normal"), "cmd notification set_dnd off"),
         RootQuickCommand("torch", "Toggle Flashlight", "Instant camera LED torch toggle", listOf("torch", "flashlight", "flash", "light"), isFlashlightToggle = true),
-        RootQuickCommand("restart_sysui", "Restart SystemUI", "Reload OneUI & Vector/LSPosed hooks", listOf("systemui", "restart", "reload", "vector", "lsposed"), "killall com.android.systemui"),
+        RootQuickCommand("restart_sysui", "Restart SystemUI", "Reload OneUI SystemUI", listOf("systemui", "restart", "reload"), "killall com.android.systemui"),
         RootQuickCommand("sleep_now", "Lock & Sleep Screen", "Biometric-safe hardware power sleep", listOf("sleep", "lock", "screen off"), "input keyevent 26"),
         RootQuickCommand("reboot", "Reboot Device", "Standard system reboot (root)", listOf("reboot", "restart phone"), "svc power reboot"),
         RootQuickCommand("reboot_rec", "Reboot to Recovery", "Boot into Android Recovery (root)", listOf("recovery", "reboot recovery"), "svc power reboot recovery")
@@ -82,20 +82,7 @@ object RootPowerToolkit {
     }
 
     suspend fun sleepScreenBiometricSafe(context: Context? = null): Boolean {
-        // Always prefer reliable KernelSU/Magisk hardware KEYCODE_POWER (biometric-safe);
-        // fall back to Vector SystemUI bridge if su is unavailable.
-        val rootOk = runRootCommand("input keyevent 26")
-        if (rootOk) return true
-        if (context != null && SystemPanelHelper.isLsposedBridgeActive) {
-            try {
-                val intent = Intent("com.aether.launcher.ACTION_SLEEP_SCREEN").apply {
-                    setPackage("com.android.systemui")
-                }
-                context.sendBroadcast(intent)
-                return true
-            } catch (_: Throwable) {}
-        }
-        return false
+        return runRootCommand("input keyevent 26")
     }
 
     suspend fun forceStopApp(packageName: String): Boolean =
