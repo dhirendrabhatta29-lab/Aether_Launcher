@@ -46,17 +46,20 @@ import com.freelauncher.app.ui.viewmodel.LauncherScreen
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
 import java.util.Date
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
- * Rewritten zero-lag continuous horizontal canvas:
- * - Keeps all ring pages warm in composition (keyed by slotKey) so horizontal swipes
- *   never stall on Frame 1 to compose incoming pages.
- * - Off-screen inactive pages are parked off-canvas with alpha = 0f so the GPU skips them.
- * - Preserves PointerEventPass.Initial VERTICAL_PASS for Widgets & News vertical scrolling.
+ * True single-float continuous horizontal canvas (`scrollPos` in page units):
+ * - Eliminates currentSlotIndex + dragOffsetPx desync, mid-animation teleporting,
+ *   dropped fast swipes, and out-of-sync page indicator dots.
+ * - Keeps all ring pages warm in memory (`key(slotKey)`) with off-screen GPU culling (`alpha = 0f`).
+ * - Preserves PointerEventPass.Initial VERTICAL_PASS for smooth Widgets & News vertical scrolling.
  */
 @Composable
 fun SamsungContinuousHomePager(
@@ -180,17 +183,16 @@ fun SamsungContinuousHomePager(
     }
 
     val snapSpec = if (state.animUseSpringPhysics) {
-        spring<Float>(dampingRatio = state.animSpringDamping, stiffness = state.animSpringStiffness)
+        spring<Float>(dampingRatio = state.animSpringDamping.coerceIn(0.65f, 1.0f), stiffness = state.animSpringStiffness.coerceAtLeast(380f))
     } else {
-        tween<Float>(durationMillis = state.animSlideDurationMs, easing = snapEasing)
+        tween<Float>(durationMillis = state.animSlideDurationMs.coerceIn(140, 320), easing = snapEasing)
     }
 
     key(ringSlots, isInfiniteLoop) {
         val initialSlot = ringSlots.indexOfFirst { slotToScreen(it) == state.currentScreen }
             .let { if (it >= 0) it else homeSlotIndex }
 
-        var currentSlotIndex by remember { mutableIntStateOf(initialSlot) }
-        var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+        var scrollPos by remember { mutableFloatStateOf(initialSlot.toFloat()) }
         var containerWidthPx by remember { mutableFloatStateOf(1080f) }
         var isDraggingHorizontal by remember { mutableStateOf(false) }
         val pagerScope = rememberCoroutineScope()
@@ -198,78 +200,80 @@ fun SamsungContinuousHomePager(
         var lastReportedScreen by remember { mutableStateOf(slotToScreen(ringSlots[initialSlot])) }
         val pendingReportedScreens = remember { kotlin.collections.ArrayDeque<LauncherScreen>() }
 
-        fun startSnapAnimation(targetOffset: Float, targetSlot: Int?) {
+        fun normalizeSlot(index: Int): Int = if (isInfiniteLoop) {
+            Math.floorMod(index, slotCount)
+        } else {
+            index.coerceIn(0, slotCount - 1)
+        }
+
+        val activeSlotIndex = normalizeSlot(round(scrollPos).toInt())
+
+        fun pageDelta(slotIdx: Int, pos: Float): Float {
+            val raw = slotIdx - pos
+            if (!isInfiniteLoop) return raw
+            val period = slotCount.toFloat()
+            var d = ((raw % period) + period) % period
+            if (d > period / 2f) d -= period
+            return d
+        }
+
+        fun animateScrollToPage(rawTargetPage: Int) {
+            val clampedTarget = if (isInfiniteLoop) rawTargetPage else rawTargetPage.coerceIn(0, slotCount - 1)
             activeSnapJob?.cancel()
             activeSnapJob = pagerScope.launch {
-                val anim = Animatable(dragOffsetPx)
-                anim.animateTo(targetOffset, animationSpec = snapSpec) {
-                    dragOffsetPx = value
+                val anim = Animatable(scrollPos)
+                anim.animateTo(clampedTarget.toFloat(), animationSpec = snapSpec) {
+                    scrollPos = value
                 }
-                if (targetSlot != null && targetSlot != currentSlotIndex && targetSlot in 0 until slotCount) {
-                    val settled = slotToScreen(ringSlots[targetSlot])
-                    Snapshot.withMutableSnapshot {
-                        currentSlotIndex = targetSlot
-                        dragOffsetPx = 0f
-                        lastReportedScreen = settled
-                        pendingReportedScreens.addLast(settled)
-                        if (pendingReportedScreens.size > 4) pendingReportedScreens.removeFirst()
-                    }
-                    if (settled != LauncherScreen.HOME) {
-                        onClearScribble()
-                    }
-                    onScreenSettled(settled)
-                } else {
-                    dragOffsetPx = 0f
+                val settledIdx = normalizeSlot(clampedTarget)
+                val settled = slotToScreen(ringSlots[settledIdx])
+                Snapshot.withMutableSnapshot {
+                    scrollPos = settledIdx.toFloat()
+                    lastReportedScreen = settled
+                    pendingReportedScreens.addLast(settled)
+                    if (pendingReportedScreens.size > 4) pendingReportedScreens.removeFirst()
                 }
+                if (settled != LauncherScreen.HOME) {
+                    onClearScribble()
+                }
+                onScreenSettled(settled)
             }
         }
 
         fun stepBy(delta: Int) {
-            if (isDraggingHorizontal || activeSnapJob?.isActive == true) return
             if (slotCount <= 1 || delta == 0) {
-                startSnapAnimation(0f, null)
+                animateScrollToPage(round(scrollPos).toInt())
                 return
             }
-            val rawTarget = currentSlotIndex + delta
-            val nextIdx = if (isInfiniteLoop) {
-                Math.floorMod(rawTarget, slotCount)
-            } else {
-                rawTarget.coerceIn(0, slotCount - 1)
-            }
-            if (nextIdx == currentSlotIndex) {
-                startSnapAnimation(0f, null)
-                return
-            }
-            val targetOffset = if (delta > 0) -containerWidthPx else containerWidthPx
-            startSnapAnimation(targetOffset, nextIdx)
+            val currentNearest = round(scrollPos).toInt()
+            animateScrollToPage(currentNearest + delta)
         }
 
         fun animateToSlot(targetIdx: Int) {
-            if (targetIdx == currentSlotIndex || targetIdx !in 0 until slotCount) return
+            if (targetIdx !in 0 until slotCount) return
+            val currentNearest = round(scrollPos).toInt()
+            if (normalizeSlot(currentNearest) == targetIdx && abs(scrollPos - currentNearest) < 0.02f) return
             val delta = if (isInfiniteLoop) {
-                val forward = Math.floorMod(targetIdx - currentSlotIndex, slotCount)
+                val curMod = normalizeSlot(currentNearest)
+                val forward = Math.floorMod(targetIdx - curMod, slotCount)
                 val backward = forward - slotCount
                 if (abs(forward) <= abs(backward)) forward else backward
             } else {
-                targetIdx - currentSlotIndex
+                targetIdx - currentNearest
             }
-            val targetOffset = if (delta > 0) -containerWidthPx else containerWidthPx
-            startSnapAnimation(targetOffset, targetIdx)
+            animateScrollToPage(currentNearest + delta)
         }
 
         LaunchedEffect(ringSlots, slotCount) {
             snapshotFlow {
-                val frac = if (containerWidthPx > 0f) (-dragOffsetPx / containerWidthPx).coerceIn(-1f, 1f) else 0f
-                val pos = currentSlotIndex + frac
-                val wrapped = ((pos - homeSlotIndex) % slotCount + slotCount) % slotCount
-                val distance = minOf(wrapped, slotCount - wrapped)
-                (1f - distance.coerceAtMost(1f)).coerceIn(0f, 1f)
+                val d = abs(pageDelta(homeSlotIndex, scrollPos))
+                (1f - d.coerceAtMost(1f)).coerceIn(0f, 1f)
             }.distinctUntilChanged().collect(onHomeProximityChanged)
         }
 
         LaunchedEffect(ringSlots, slotCount) {
             snapshotFlow {
-                slotToScreen(ringSlots[currentSlotIndex]) != LauncherScreen.HOME
+                slotToScreen(ringSlots[normalizeSlot(round(scrollPos).toInt())]) != LauncherScreen.HOME
             }.distinctUntilChanged().collect(onAwayFromHomeChanged)
         }
 
@@ -283,7 +287,7 @@ fun SamsungContinuousHomePager(
                 return@LaunchedEffect
             }
             val targetIdx = ringSlots.indexOfFirst { slotToScreen(it) == state.currentScreen }
-            if (targetIdx != -1 && targetIdx != currentSlotIndex) {
+            if (targetIdx != -1 && targetIdx != normalizeSlot(round(scrollPos).toInt())) {
                 animateToSlot(targetIdx)
             }
         }
@@ -296,8 +300,7 @@ fun SamsungContinuousHomePager(
         val currentIsInteractive by rememberUpdatedState(isInteractive)
         val density = LocalDensity.current
         val touchSlopPx = with(density) { 10.dp.toPx() }
-        val minFlingDistancePx = with(density) { 48.dp.toPx() }
-        val minFlingVelocityPx = with(density) { 420.dp.toPx() }
+        val minFlingVelocityPx = with(density) { 360.dp.toPx() }
 
         Box(
             modifier = modifier
@@ -310,11 +313,11 @@ fun SamsungContinuousHomePager(
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             val downPos = down.position
                             var mode = 0 // 0 = UNDECIDED, 1 = VERTICAL_PASS, 2 = HORIZONTAL_DRAG
-                            var dragStartOffset = 0f
+                            var dragStartScrollPos = scrollPos
                             val velocityTracker = VelocityTracker()
                             velocityTracker.addPosition(down.uptimeMillis, down.position)
 
-                            val currentScreen = slotToScreen(ringSlots[currentSlotIndex])
+                            val currentScreen = slotToScreen(ringSlots[normalizeSlot(round(scrollPos).toInt())])
                             val horizontalAllowedHere = currentIsInteractive && !currentScribbleActive && !currentIsClockEditMode
                             val isCenterHomeZone = currentScreen == LauncherScreen.HOME &&
                                 currentScribbleEnabled &&
@@ -330,16 +333,15 @@ fun SamsungContinuousHomePager(
                                         if (mode == 2) {
                                             change.consume()
                                             val vx = velocityTracker.calculateVelocity().x
-                                            val offset = dragOffsetPx
-                                            val threshold = containerWidthPx * 0.30f
+                                            val basePage = floor(dragStartScrollPos + 0.5f).toInt()
+                                            val movedPages = scrollPos - dragStartScrollPos
                                             isDraggingHorizontal = false
-                                            val goNext = offset < -threshold || (offset < -minFlingDistancePx && vx < -minFlingVelocityPx)
-                                            val goPrev = offset > threshold || (offset > minFlingDistancePx && vx > minFlingVelocityPx)
-                                            when {
-                                                goNext -> stepBy(1)
-                                                goPrev -> stepBy(-1)
-                                                else -> startSnapAnimation(0f, null)
+                                            val targetPage = when {
+                                                movedPages > 0.25f || (movedPages > 0.06f && vx < -minFlingVelocityPx) -> basePage + 1
+                                                movedPages < -0.25f || (movedPages < -0.06f && vx > minFlingVelocityPx) -> basePage - 1
+                                                else -> round(scrollPos).toInt()
                                             }
+                                            animateScrollToPage(targetPage)
                                         }
                                         break
                                     }
@@ -354,15 +356,15 @@ fun SamsungContinuousHomePager(
                                             mode = 1
                                         } else if (horizontalAllowedHere && abs(dx) > abs(dy) * requiredHorizRatio) {
                                             val canMove = isInfiniteLoop ||
-                                                (dx < 0f && currentSlotIndex < slotCount - 1) ||
-                                                (dx > 0f && currentSlotIndex > 0)
+                                                (dx < 0f && scrollPos < (slotCount - 1).toFloat()) ||
+                                                (dx > 0f && scrollPos > 0f)
                                             if (canMove) {
                                                 activeSnapJob?.cancel()
                                                 activeSnapJob = null
                                                 if (currentScribbleActive || currentHasScribbleStrokes) {
                                                     onClearScribble()
                                                 }
-                                                dragStartOffset = dragOffsetPx.coerceIn(-containerWidthPx * 0.45f, containerWidthPx * 0.45f)
+                                                dragStartScrollPos = scrollPos
                                                 mode = 2
                                                 isDraggingHorizontal = true
                                             } else {
@@ -375,21 +377,18 @@ fun SamsungContinuousHomePager(
 
                                     if (mode == 2) {
                                         change.consume()
-                                        val rawDx = dragStartOffset + dx
-                                        val clamped = if (isInfiniteLoop) {
-                                            rawDx.coerceIn(-containerWidthPx, containerWidthPx)
+                                        val nextPos = dragStartScrollPos - (dx / containerWidthPx)
+                                        scrollPos = if (isInfiniteLoop) {
+                                            nextPos
                                         } else {
-                                            val minDx = if (currentSlotIndex < slotCount - 1) -containerWidthPx else 0f
-                                            val maxDx = if (currentSlotIndex > 0) containerWidthPx else 0f
-                                            rawDx.coerceIn(minDx, maxDx)
+                                            nextPos.coerceIn(0f, (slotCount - 1).toFloat())
                                         }
-                                        dragOffsetPx = clamped
                                     }
                                 }
                             } finally {
                                 if (mode == 2 && isDraggingHorizontal) {
                                     isDraggingHorizontal = false
-                                    startSnapAnimation(0f, null)
+                                    animateScrollToPage(round(scrollPos).toInt())
                                 }
                             }
                         }
@@ -397,18 +396,14 @@ fun SamsungContinuousHomePager(
                 }
         ) {
             @Composable
-            fun RenderSlot(slotIdx: Int, offsetPx: Float, isVisible: Boolean) {
+            fun RenderSlot(slotIdx: Int, deltaPages: Float, isVisible: Boolean) {
                 val slotKey = ringSlots[slotIdx]
                 val pageScreen = slotToScreen(slotKey)
-                val dragVal = dragOffsetPx
-                val frac = if (containerWidthPx > 0f) (abs(dragVal) / containerWidthPx).coerceIn(0f, 1f) else 0f
-                val neighborIdx = when {
-                    dragVal < -0.5f -> if (isInfiniteLoop) Math.floorMod(currentSlotIndex + 1, slotCount) else (currentSlotIndex + 1).coerceAtMost(slotCount - 1)
-                    dragVal > 0.5f -> if (isInfiniteLoop) Math.floorMod(currentSlotIndex - 1, slotCount) else (currentSlotIndex - 1).coerceAtLeast(0)
-                    else -> currentSlotIndex
-                }
-                val incomingScreen = slotToScreen(ringSlots[neighborIdx])
-                val isSwipingToHome = isVisible && state.uniformSwipeToHomeAnim && frac > 0f && incomingScreen == LauncherScreen.HOME && neighborIdx != currentSlotIndex
+                val offsetPx = deltaPages * containerWidthPx
+                val isSwipingToHome = isVisible &&
+                    state.uniformSwipeToHomeAnim &&
+                    pageScreen == LauncherScreen.HOME &&
+                    abs(deltaPages) > 0.005f
 
                 val uniformMod = Modifier.graphicsLayer {
                     if (!isVisible) {
@@ -417,24 +412,24 @@ fun SamsungContinuousHomePager(
                     } else {
                         translationX = offsetPx
                         if (isSwipingToHome) {
-                            val progress = if (pageScreen == LauncherScreen.HOME) frac else (1f - frac)
+                            val progress = (1f - abs(deltaPages)).coerceIn(0f, 1f)
                             when (state.uniformHomeAnimStyle) {
                                 "slide_up" -> {
-                                    translationY = if (pageScreen == LauncherScreen.HOME) size.height * (1f - progress) * 0.14f else -size.height * (1f - progress) * 0.14f
-                                    alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                                    translationY = size.height * (1f - progress) * 0.14f
+                                    alpha = 0.82f + 0.18f * progress
                                 }
                                 "slide_down" -> {
-                                    translationY = if (pageScreen == LauncherScreen.HOME) -size.height * (1f - progress) * 0.14f else size.height * (1f - progress) * 0.14f
-                                    alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                                    translationY = -size.height * (1f - progress) * 0.14f
+                                    alpha = 0.82f + 0.18f * progress
                                 }
                                 "crossfade" -> {
-                                    alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                                    alpha = 0.82f + 0.18f * progress
                                 }
                                 else -> {
-                                    val s = if (pageScreen == LauncherScreen.HOME) 0.94f + 0.06f * progress else 1f - 0.03f * (1f - progress)
+                                    val s = 0.94f + 0.06f * progress
                                     scaleX = s
                                     scaleY = s
-                                    alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                                    alpha = 0.82f + 0.18f * progress
                                 }
                             }
                         }
@@ -496,7 +491,7 @@ fun SamsungContinuousHomePager(
                                 onScribbleTouchDown = onScribbleTouchDown,
                                 onRefreshGeminiGreeting = onRefreshGeminiGreeting,
                                 onHomeElementsConfigChanged = onHomeElementsConfigChanged,
-                                isActivePage = slotIdx == currentSlotIndex
+                                isActivePage = slotIdx == activeSlotIndex
                             )
                         }
                         LauncherScreen.WIDGETS -> {
@@ -577,37 +572,20 @@ fun SamsungContinuousHomePager(
                 }
             }
 
-            val dragVal = dragOffsetPx
-            val neighborIdx = if (abs(dragVal) > 0.5f && slotCount > 1) {
-                val idx = when {
-                    dragVal < 0f -> if (isInfiniteLoop) Math.floorMod(currentSlotIndex + 1, slotCount) else (currentSlotIndex + 1).coerceAtMost(slotCount - 1)
-                    else -> if (isInfiniteLoop) Math.floorMod(currentSlotIndex - 1, slotCount) else (currentSlotIndex - 1).coerceAtLeast(0)
-                }
-                if (idx != currentSlotIndex) idx else -1
-            } else {
-                -1
-            }
-            val neighborOffset = if (dragVal < 0f) dragVal + containerWidthPx else dragVal - containerWidthPx
-
-            // Keep all ring pages warm in memory so horizontal swiping never stalls on Frame 1
+            // Keep all ring pages warm in memory; position every page purely from continuous scrollPos
             ringSlots.forEachIndexed { idx, slotKey ->
-                val isCurrent = idx == currentSlotIndex
-                val isNeighbor = idx == neighborIdx
-                val offsetPx = when {
-                    isCurrent -> dragVal
-                    isNeighbor -> neighborOffset
-                    else -> containerWidthPx * 2f
-                }
+                val d = pageDelta(idx, scrollPos)
+                val isVisible = abs(d) < 1.02f
                 key(slotKey) {
                     RenderSlot(
                         slotIdx = idx,
-                        offsetPx = offsetPx,
-                        isVisible = isCurrent || isNeighbor
+                        deltaPages = d,
+                        isVisible = isVisible
                     )
                 }
             }
 
-            // QoL: Auto-fading spatial page indicator dots during horizontal swipes
+            // Spatial page indicator dots derived directly from round(scrollPos)
             val indicatorAlpha by animateFloatAsState(
                 targetValue = if (slotCount > 1 && (isDraggingHorizontal || activeSnapJob?.isActive == true)) 1f else 0f,
                 animationSpec = tween(durationMillis = if (isDraggingHorizontal) 90 else 280),
@@ -627,7 +605,7 @@ fun SamsungContinuousHomePager(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     repeat(slotCount) { idx ->
-                        val active = idx == currentSlotIndex
+                        val active = idx == activeSlotIndex
                         Box(
                             modifier = Modifier
                                 .size(if (active) 7.dp else 5.dp)
