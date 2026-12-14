@@ -252,11 +252,12 @@ fun Modifier.scribbleInputHandler(
                     }
 
                     if (startedAboveScribbleZone) {
-                        val threshold = 72f
+                        val hThreshold = maxOf(120f, screenWidthPx * 0.16f)
+                        val vThreshold = 96f
                         val navAction = when {
-                            abs(dx) > abs(dy) && dx < -threshold -> GesturalAction.SWIPE_LEFT
-                            abs(dx) > abs(dy) && dx > threshold -> GesturalAction.SWIPE_RIGHT
-                            abs(dy) >= abs(dx) && dy < -threshold -> GesturalAction.SWIPE_UP
+                            abs(dx) > abs(dy) * 1.6f && dx < -hThreshold -> GesturalAction.SWIPE_LEFT
+                            abs(dx) > abs(dy) * 1.6f && dx > hThreshold -> GesturalAction.SWIPE_RIGHT
+                            abs(dy) >= abs(dx) * 1.3f && dy < -vThreshold -> GesturalAction.SWIPE_UP
                             else -> GesturalAction.NONE
                         }
                         if (navAction != GesturalAction.NONE) {

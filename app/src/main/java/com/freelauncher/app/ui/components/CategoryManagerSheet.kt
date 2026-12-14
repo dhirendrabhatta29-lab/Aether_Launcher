@@ -699,7 +699,7 @@ fun CategoryManagerSheet(
 
     // Rename Category Dialog
     if (categoryToRename != null) {
-        var editedTitle by remember { mutableStateOf(categoryToRename!!.title) }
+        var editedTitle by remember(categoryToRename?.id) { mutableStateOf(categoryToRename!!.title) }
         Dialog(onDismissRequest = { categoryToRename = null }) {
             Surface(
                 modifier = Modifier

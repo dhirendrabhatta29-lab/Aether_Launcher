@@ -20,6 +20,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.freelauncher.app.data.models.AppItem
 import com.freelauncher.app.data.service.IconPackManager
 import com.freelauncher.app.data.service.ScribbleRecognizer
@@ -112,7 +114,8 @@ fun SamsungContinuousHomePager(
     onSelectScribbleCandidate: (String) -> Unit = {},
     onScribbleTouchDown: () -> Unit = {},
     onRefreshGeminiGreeting: () -> Unit = {},
-    onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {}
+    onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
+    isInteractive: Boolean = true
 ) {
     val ringSlots = remember(state.leftPage, state.rightPage, state.showTimeAway, state.showNewsFeed) {
         buildList {
@@ -273,6 +276,12 @@ fun SamsungContinuousHomePager(
         val currentScribbleEnabled by rememberUpdatedState(state.enableScribbleSearch)
         val currentScribbleZoneTopRatio by rememberUpdatedState(state.scribbleZoneTopRatio)
         val currentIsClockEditMode by rememberUpdatedState(state.isClockEditMode)
+        val currentIsInteractive by rememberUpdatedState(isInteractive)
+        val density = LocalDensity.current
+        val verticalSlopPx = with(density) { 8.dp.toPx() }
+        val horizontalSlopPx = with(density) { 14.dp.toPx() }
+        val minFlingDistancePx = with(density) { 48.dp.toPx() }
+        val minFlingVelocityPx = with(density) { 420.dp.toPx() }
 
         Box(
             modifier = modifier
@@ -291,6 +300,7 @@ fun SamsungContinuousHomePager(
 
                             val currentScreen = slotToScreen(ringSlots[currentSlotIndex])
                             val horizontalAllowedHere = when {
+                                !currentIsInteractive -> false
                                 currentScribbleActive || currentIsClockEditMode -> false
                                 currentScreen != LauncherScreen.HOME -> true
                                 !currentScribbleEnabled -> true
@@ -299,62 +309,69 @@ fun SamsungContinuousHomePager(
                                 else -> false
                             }
 
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) {
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        if (mode == 2) {
+                                            change.consume()
+                                            val vx = velocityTracker.calculateVelocity().x
+                                            val offset = dragOffsetPx
+                                            val threshold = containerWidthPx * 0.30f
+                                            isDraggingHorizontal = false
+                                            val goNext = offset < -threshold || (offset < -minFlingDistancePx && vx < -minFlingVelocityPx)
+                                            val goPrev = offset > threshold || (offset > minFlingDistancePx && vx > minFlingVelocityPx)
+                                            when {
+                                                goNext -> stepBy(1)
+                                                goPrev -> stepBy(-1)
+                                                else -> startSnapAnimation(0f, null)
+                                            }
+                                        }
+                                        break
+                                    }
+
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    val dx = change.position.x - downPos.x
+                                    val dy = change.position.y - downPos.y
+
+                                    if (mode == 0) {
+                                        if (abs(dy) > verticalSlopPx && abs(dy) >= abs(dx) * 0.90f) {
+                                            // Vertical/diagonal scroll: never touch events so LazyColumn owns 100% of scroll!
+                                            mode = 1
+                                        } else if (horizontalAllowedHere && abs(dx) > horizontalSlopPx && abs(dx) > abs(dy) * 1.65f) {
+                                            val canMove = isInfiniteLoop ||
+                                                (dx < 0f && currentSlotIndex < slotCount - 1) ||
+                                                (dx > 0f && currentSlotIndex > 0)
+                                            if (canMove) {
+                                                activeSnapJob?.cancel()
+                                                activeSnapJob = null
+                                                dragStartOffset = dragOffsetPx.coerceIn(-containerWidthPx * 0.45f, containerWidthPx * 0.45f)
+                                                mode = 2
+                                                isDraggingHorizontal = true
+                                            } else {
+                                                mode = 1
+                                            }
+                                        }
+                                    }
+
                                     if (mode == 2) {
                                         change.consume()
-                                        val vx = velocityTracker.calculateVelocity().x
-                                        val offset = dragOffsetPx
-                                        val threshold = containerWidthPx * 0.22f
-                                        isDraggingHorizontal = false
-                                        val goNext = offset < -threshold || (offset < -24f && vx < -580f)
-                                        val goPrev = offset > threshold || (offset > 24f && vx > 580f)
-                                        when {
-                                            goNext -> stepBy(1)
-                                            goPrev -> stepBy(-1)
-                                            else -> startSnapAnimation(0f, null)
-                                        }
-                                    }
-                                    break
-                                }
-
-                                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                val dx = change.position.x - downPos.x
-                                val dy = change.position.y - downPos.y
-
-                                if (mode == 0) {
-                                    if (abs(dy) > 18f && abs(dy) >= abs(dx) * 0.90f) {
-                                        // Vertical/diagonal scroll: never touch events so LazyColumn owns 100% of scroll!
-                                        mode = 1
-                                    } else if (horizontalAllowedHere && abs(dx) > 20f && abs(dx) > abs(dy) * 1.35f) {
-                                        val canMove = isInfiniteLoop ||
-                                            (dx < 0f && currentSlotIndex < slotCount - 1) ||
-                                            (dx > 0f && currentSlotIndex > 0)
-                                        if (canMove) {
-                                            activeSnapJob?.cancel()
-                                            activeSnapJob = null
-                                            dragStartOffset = dragOffsetPx.coerceIn(-containerWidthPx * 0.45f, containerWidthPx * 0.45f)
-                                            mode = 2
-                                            isDraggingHorizontal = true
+                                        val rawDx = dragStartOffset + dx
+                                        val clamped = if (isInfiniteLoop) {
+                                            rawDx.coerceIn(-containerWidthPx, containerWidthPx)
                                         } else {
-                                            mode = 1
+                                            val minDx = if (currentSlotIndex < slotCount - 1) -containerWidthPx else 0f
+                                            val maxDx = if (currentSlotIndex > 0) containerWidthPx else 0f
+                                            rawDx.coerceIn(minDx, maxDx)
                                         }
+                                        dragOffsetPx = clamped
                                     }
                                 }
-
-                                if (mode == 2) {
-                                    change.consume()
-                                    val rawDx = dragStartOffset + dx
-                                    val clamped = if (isInfiniteLoop) {
-                                        rawDx.coerceIn(-containerWidthPx, containerWidthPx)
-                                    } else {
-                                        val minDx = if (currentSlotIndex < slotCount - 1) -containerWidthPx else 0f
-                                        val maxDx = if (currentSlotIndex > 0) containerWidthPx else 0f
-                                        rawDx.coerceIn(minDx, maxDx)
-                                    }
-                                    dragOffsetPx = clamped
+                            } finally {
+                                if (mode == 2 && isDraggingHorizontal) {
+                                    isDraggingHorizontal = false
+                                    startSnapAnimation(0f, null)
                                 }
                             }
                         }

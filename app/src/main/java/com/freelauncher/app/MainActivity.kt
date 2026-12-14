@@ -813,6 +813,7 @@ class MainActivity : FragmentActivity() {
                             ) {
                                 SamsungContinuousHomePager(
                                     state = state,
+                                    isInteractive = !isOverlayScreen,
                                     currentTimeFlow = viewModel.currentTime,
                                     scribbleState = scribbleState,
                                     onNavigate = onNavigate,

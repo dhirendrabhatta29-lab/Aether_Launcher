@@ -2966,7 +2966,6 @@ fun SettingsSheet(
                                         title = "Edit App Categories",
                                         subtitle = "Create, rename, reorder & assign apps to categories",
                                         onClick = {
-                                            onDismiss()
                                             onOpenCategoryManager()
                                         }
                                     )
