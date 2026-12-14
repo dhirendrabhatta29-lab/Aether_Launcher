@@ -46,6 +46,7 @@ import com.freelauncher.app.ui.viewmodel.LauncherScreen
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
 import java.util.Date
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -213,6 +214,9 @@ fun SamsungContinuousHomePager(
                         pendingReportedScreens.addLast(settled)
                         if (pendingReportedScreens.size > 4) pendingReportedScreens.removeFirst()
                     }
+                    if (settled != LauncherScreen.HOME) {
+                        onClearScribble()
+                    }
                     onScreenSettled(settled)
                 } else {
                     dragOffsetPx = 0f
@@ -285,14 +289,13 @@ fun SamsungContinuousHomePager(
         }
 
         val currentScribbleActive by rememberUpdatedState(scribbleState.isActive || scribbleState.isDrawing)
+        val currentHasScribbleStrokes by rememberUpdatedState(scribbleState.strokes.isNotEmpty())
         val currentScribbleEnabled by rememberUpdatedState(state.enableScribbleSearch)
         val currentScribbleZoneTopRatio by rememberUpdatedState(state.scribbleZoneTopRatio)
         val currentIsClockEditMode by rememberUpdatedState(state.isClockEditMode)
         val currentIsInteractive by rememberUpdatedState(isInteractive)
         val density = LocalDensity.current
-        val verticalSlopPx = with(density) { 8.dp.toPx() }
-        val horizontalSlopPx = with(density) { 12.dp.toPx() }
-        val centerHorizontalSlopPx = with(density) { 16.dp.toPx() }
+        val touchSlopPx = with(density) { 10.dp.toPx() }
         val minFlingDistancePx = with(density) { 48.dp.toPx() }
         val minFlingVelocityPx = with(density) { 420.dp.toPx() }
 
@@ -317,8 +320,7 @@ fun SamsungContinuousHomePager(
                                 currentScribbleEnabled &&
                                 downPos.x in (containerWidthPx * 0.16f)..(containerWidthPx * 0.84f) &&
                                 downPos.y >= size.height * currentScribbleZoneTopRatio
-                            val requiredHorizSlop = if (isCenterHomeZone) centerHorizontalSlopPx else horizontalSlopPx
-                            val requiredHorizRatio = if (isCenterHomeZone) 1.85f else 1.45f
+                            val requiredHorizRatio = if (isCenterHomeZone) 1.55f else 1.25f
 
                             try {
                                 while (true) {
@@ -346,23 +348,28 @@ fun SamsungContinuousHomePager(
                                     val dx = change.position.x - downPos.x
                                     val dy = change.position.y - downPos.y
 
-                                    if (mode == 0) {
-                                        if (abs(dy) > verticalSlopPx && abs(dy) >= abs(dx) * 0.90f) {
+                                    if (mode == 0 && hypot(dx, dy) > touchSlopPx) {
+                                        if (abs(dy) > abs(dx) * 0.85f) {
                                             // Vertical/diagonal scroll: never touch events so LazyColumn owns 100% of scroll!
                                             mode = 1
-                                        } else if (horizontalAllowedHere && abs(dx) > requiredHorizSlop && abs(dx) > abs(dy) * requiredHorizRatio) {
+                                        } else if (horizontalAllowedHere && abs(dx) > abs(dy) * requiredHorizRatio) {
                                             val canMove = isInfiniteLoop ||
                                                 (dx < 0f && currentSlotIndex < slotCount - 1) ||
                                                 (dx > 0f && currentSlotIndex > 0)
                                             if (canMove) {
                                                 activeSnapJob?.cancel()
                                                 activeSnapJob = null
+                                                if (currentScribbleActive || currentHasScribbleStrokes) {
+                                                    onClearScribble()
+                                                }
                                                 dragStartOffset = dragOffsetPx.coerceIn(-containerWidthPx * 0.45f, containerWidthPx * 0.45f)
                                                 mode = 2
                                                 isDraggingHorizontal = true
                                             } else {
                                                 mode = 1
                                             }
+                                        } else {
+                                            mode = 1
                                         }
                                     }
 
