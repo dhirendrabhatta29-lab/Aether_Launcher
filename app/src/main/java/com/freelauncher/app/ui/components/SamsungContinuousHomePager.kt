@@ -6,15 +6,27 @@ import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,14 +46,16 @@ import com.freelauncher.app.ui.viewmodel.LauncherScreen
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
 import java.util.Date
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
- * Custom zero-conflict continuous horizontal canvas where Home and side pages form
- * a single smooth horizontal strip without Compose HorizontalPager gesture hijacking.
+ * Rewritten zero-lag continuous horizontal canvas:
+ * - Keeps all ring pages warm in composition (keyed by slotKey) so horizontal swipes
+ *   never stall on Frame 1 to compose incoming pages.
+ * - Off-screen inactive pages are parked off-canvas with alpha = 0f so the GPU skips them.
+ * - Preserves PointerEventPass.Initial VERTICAL_PASS for Widgets & News vertical scrolling.
  */
 @Composable
 fun SamsungContinuousHomePager(
@@ -239,7 +253,6 @@ fun SamsungContinuousHomePager(
             startSnapAnimation(targetOffset, targetIdx)
         }
 
-        // Smoothly interpolate wallpaper effects by fractional distance from Home
         LaunchedEffect(ringSlots, slotCount) {
             snapshotFlow {
                 val frac = if (containerWidthPx > 0f) (-dragOffsetPx / containerWidthPx).coerceIn(-1f, 1f) else 0f
@@ -256,7 +269,6 @@ fun SamsungContinuousHomePager(
             }.distinctUntilChanged().collect(onAwayFromHomeChanged)
         }
 
-        // Sync external navigation into ring screens (Home button, back handler, Settings)
         LaunchedEffect(state.currentScreen, ringSlots, isInfiniteLoop) {
             val echoIdx = pendingReportedScreens.indexOf(state.currentScreen)
             if (echoIdx >= 0) {
@@ -279,7 +291,8 @@ fun SamsungContinuousHomePager(
         val currentIsInteractive by rememberUpdatedState(isInteractive)
         val density = LocalDensity.current
         val verticalSlopPx = with(density) { 8.dp.toPx() }
-        val horizontalSlopPx = with(density) { 14.dp.toPx() }
+        val horizontalSlopPx = with(density) { 12.dp.toPx() }
+        val centerHorizontalSlopPx = with(density) { 16.dp.toPx() }
         val minFlingDistancePx = with(density) { 48.dp.toPx() }
         val minFlingVelocityPx = with(density) { 420.dp.toPx() }
 
@@ -299,15 +312,13 @@ fun SamsungContinuousHomePager(
                             velocityTracker.addPosition(down.uptimeMillis, down.position)
 
                             val currentScreen = slotToScreen(ringSlots[currentSlotIndex])
-                            val horizontalAllowedHere = when {
-                                !currentIsInteractive -> false
-                                currentScribbleActive || currentIsClockEditMode -> false
-                                currentScreen != LauncherScreen.HOME -> true
-                                !currentScribbleEnabled -> true
-                                downPos.x < containerWidthPx * 0.16f || downPos.x > containerWidthPx * 0.84f -> true
-                                downPos.y < size.height * currentScribbleZoneTopRatio -> true
-                                else -> false
-                            }
+                            val horizontalAllowedHere = currentIsInteractive && !currentScribbleActive && !currentIsClockEditMode
+                            val isCenterHomeZone = currentScreen == LauncherScreen.HOME &&
+                                currentScribbleEnabled &&
+                                downPos.x in (containerWidthPx * 0.16f)..(containerWidthPx * 0.84f) &&
+                                downPos.y >= size.height * currentScribbleZoneTopRatio
+                            val requiredHorizSlop = if (isCenterHomeZone) centerHorizontalSlopPx else horizontalSlopPx
+                            val requiredHorizRatio = if (isCenterHomeZone) 1.85f else 1.45f
 
                             try {
                                 while (true) {
@@ -339,7 +350,7 @@ fun SamsungContinuousHomePager(
                                         if (abs(dy) > verticalSlopPx && abs(dy) >= abs(dx) * 0.90f) {
                                             // Vertical/diagonal scroll: never touch events so LazyColumn owns 100% of scroll!
                                             mode = 1
-                                        } else if (horizontalAllowedHere && abs(dx) > horizontalSlopPx && abs(dx) > abs(dy) * 1.65f) {
+                                        } else if (horizontalAllowedHere && abs(dx) > requiredHorizSlop && abs(dx) > abs(dy) * requiredHorizRatio) {
                                             val canMove = isInfiniteLoop ||
                                                 (dx < 0f && currentSlotIndex < slotCount - 1) ||
                                                 (dx > 0f && currentSlotIndex > 0)
@@ -379,7 +390,7 @@ fun SamsungContinuousHomePager(
                 }
         ) {
             @Composable
-            fun RenderSlot(slotIdx: Int, offsetPx: Float, isIncoming: Boolean) {
+            fun RenderSlot(slotIdx: Int, offsetPx: Float, isVisible: Boolean) {
                 val slotKey = ringSlots[slotIdx]
                 val pageScreen = slotToScreen(slotKey)
                 val dragVal = dragOffsetPx
@@ -390,29 +401,34 @@ fun SamsungContinuousHomePager(
                     else -> currentSlotIndex
                 }
                 val incomingScreen = slotToScreen(ringSlots[neighborIdx])
-                val isSwipingToHome = state.uniformSwipeToHomeAnim && frac > 0f && incomingScreen == LauncherScreen.HOME && neighborIdx != currentSlotIndex
+                val isSwipingToHome = isVisible && state.uniformSwipeToHomeAnim && frac > 0f && incomingScreen == LauncherScreen.HOME && neighborIdx != currentSlotIndex
 
                 val uniformMod = Modifier.graphicsLayer {
-                    translationX = offsetPx
-                    if (isSwipingToHome) {
-                        val progress = if (pageScreen == LauncherScreen.HOME) frac else (1f - frac)
-                        when (state.uniformHomeAnimStyle) {
-                            "slide_up" -> {
-                                translationY = if (pageScreen == LauncherScreen.HOME) size.height * (1f - progress) * 0.14f else -size.height * (1f - progress) * 0.14f
-                                alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
-                            }
-                            "slide_down" -> {
-                                translationY = if (pageScreen == LauncherScreen.HOME) -size.height * (1f - progress) * 0.14f else size.height * (1f - progress) * 0.14f
-                                alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
-                            }
-                            "crossfade" -> {
-                                alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
-                            }
-                            else -> {
-                                val s = if (pageScreen == LauncherScreen.HOME) 0.94f + 0.06f * progress else 1f - 0.03f * (1f - progress)
-                                scaleX = s
-                                scaleY = s
-                                alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                    if (!isVisible) {
+                        translationX = containerWidthPx * 2f
+                        alpha = 0f
+                    } else {
+                        translationX = offsetPx
+                        if (isSwipingToHome) {
+                            val progress = if (pageScreen == LauncherScreen.HOME) frac else (1f - frac)
+                            when (state.uniformHomeAnimStyle) {
+                                "slide_up" -> {
+                                    translationY = if (pageScreen == LauncherScreen.HOME) size.height * (1f - progress) * 0.14f else -size.height * (1f - progress) * 0.14f
+                                    alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                                }
+                                "slide_down" -> {
+                                    translationY = if (pageScreen == LauncherScreen.HOME) -size.height * (1f - progress) * 0.14f else size.height * (1f - progress) * 0.14f
+                                    alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                                }
+                                "crossfade" -> {
+                                    alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                                }
+                                else -> {
+                                    val s = if (pageScreen == LauncherScreen.HOME) 0.94f + 0.06f * progress else 1f - 0.03f * (1f - progress)
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = if (pageScreen == LauncherScreen.HOME) 0.82f + 0.18f * progress else 0.72f + 0.28f * progress
+                                }
                             }
                         }
                     }
@@ -450,12 +466,8 @@ fun SamsungContinuousHomePager(
                                 onSkipNext = onSkipNext,
                                 onSkipPrevious = onSkipPrevious,
                                 onDismissMusicPlayer = onDismissMusicPlayer,
-                                onSwipeLeftPage = {
-                                    stepBy(1)
-                                },
-                                onSwipeRightPage = {
-                                    stepBy(-1)
-                                },
+                                onSwipeLeftPage = { stepBy(1) },
+                                onSwipeRightPage = { stepBy(-1) },
                                 onSwipeTopPage = onSwipeTopPage,
                                 onSwipeBottomPage = onSwipeBottomPage,
                                 disableHorizontalSwipe = true,
@@ -476,7 +488,8 @@ fun SamsungContinuousHomePager(
                                 onSelectScribbleCandidate = onSelectScribbleCandidate,
                                 onScribbleTouchDown = onScribbleTouchDown,
                                 onRefreshGeminiGreeting = onRefreshGeminiGreeting,
-                                onHomeElementsConfigChanged = onHomeElementsConfigChanged
+                                onHomeElementsConfigChanged = onHomeElementsConfigChanged,
+                                isActivePage = slotIdx == currentSlotIndex
                             )
                         }
                         LauncherScreen.WIDGETS -> {
@@ -569,15 +582,53 @@ fun SamsungContinuousHomePager(
             }
             val neighborOffset = if (dragVal < 0f) dragVal + containerWidthPx else dragVal - containerWidthPx
 
+            // Keep all ring pages warm in memory so horizontal swiping never stalls on Frame 1
             ringSlots.forEachIndexed { idx, slotKey ->
                 val isCurrent = idx == currentSlotIndex
                 val isNeighbor = idx == neighborIdx
-                if (isCurrent || isNeighbor) {
-                    key(slotKey) {
-                        RenderSlot(
-                            slotIdx = idx,
-                            offsetPx = if (isCurrent) dragVal else neighborOffset,
-                            isIncoming = isNeighbor
+                val offsetPx = when {
+                    isCurrent -> dragVal
+                    isNeighbor -> neighborOffset
+                    else -> containerWidthPx * 2f
+                }
+                key(slotKey) {
+                    RenderSlot(
+                        slotIdx = idx,
+                        offsetPx = offsetPx,
+                        isVisible = isCurrent || isNeighbor
+                    )
+                }
+            }
+
+            // QoL: Auto-fading spatial page indicator dots during horizontal swipes
+            val indicatorAlpha by animateFloatAsState(
+                targetValue = if (slotCount > 1 && (isDraggingHorizontal || activeSnapJob?.isActive == true)) 1f else 0f,
+                animationSpec = tween(durationMillis = if (isDraggingHorizontal) 90 else 280),
+                label = "pager_dots_alpha"
+            )
+            if (indicatorAlpha > 0.01f && slotCount > 1) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 10.dp)
+                        .graphicsLayer { alpha = indicatorAlpha }
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(slotCount) { idx ->
+                        val active = idx == currentSlotIndex
+                        Box(
+                            modifier = Modifier
+                                .size(if (active) 7.dp else 5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else Color.White.copy(alpha = 0.45f)
+                                )
                         )
                     }
                 }

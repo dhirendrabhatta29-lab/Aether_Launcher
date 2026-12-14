@@ -125,7 +125,8 @@ fun HomeScreen(
     onSelectScribbleCandidate: (String) -> Unit = {},
     onScribbleTouchDown: () -> Unit = {},
     onRefreshGeminiGreeting: () -> Unit = {},
-    onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {}
+    onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
+    isActivePage: Boolean = true
 ) {
     BackHandler(enabled = true) {
         if (state.isClockEditMode) {
@@ -323,7 +324,7 @@ fun HomeScreen(
                 )
             }
             .scribbleInputHandler(
-                enabled = !isEditMode && !showHomeLongPressMenu && !isEditingSticky,
+                enabled = isActivePage && !isEditMode && !showHomeLongPressMenu && !isEditingSticky,
                 screenWidthPx = screenWidthPx,
                 scribbleEnabled = state.enableScribbleSearch,
                 isResultViewActive = scribbleState.isActive,
@@ -461,79 +462,118 @@ fun HomeScreen(
             }
         }
 
-        // Top Edit Mode Header Badge & Add Home Widget Action
+        // Top Edit Mode Two-Tier HUD (prevents Done button clipping)
         if (isEditMode) {
-            Row(
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                    ),
-                    modifier = Modifier.testTag("clock_edit_mode_badge")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier.testTag("clock_edit_mode_badge")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.OpenWith,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "EDIT HOME",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenWith,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "EDIT HOME",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onClockEditModeToggled(false)
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.height(36.dp).testTag("exit_clock_edit_button")
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Done", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                FilterChip(
-                    selected = state.homeElementsConfig.freeGridEnabled,
-                    onClick = {
-                        LauncherHaptics.playClick(context)
-                        onHomeElementsConfigChanged(
-                            state.homeElementsConfig.copy(freeGridEnabled = !state.homeElementsConfig.freeGridEnabled)
-                        )
-                    },
-                    label = { Text("Free Grid", fontSize = 12.sp) },
-                    modifier = Modifier.height(34.dp)
-                )
-                FilledTonalButton(
-                    onClick = onAddHomeWidget,
-                    shape = RoundedCornerShape(20.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add Widget", fontSize = 12.sp)
-                }
-                Button(
-                    onClick = {
-                        LauncherHaptics.playClick(context)
-                        onClockEditModeToggled(false)
-                    },
-                    shape = RoundedCornerShape(20.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp).testTag("exit_clock_edit_button")
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    FilterChip(
+                        selected = state.homeElementsConfig.freeGridEnabled,
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onHomeElementsConfigChanged(
+                                state.homeElementsConfig.copy(freeGridEnabled = !state.homeElementsConfig.freeGridEnabled)
+                            )
+                        },
+                        label = { Text("Free Grid", fontSize = 12.sp) },
+                        modifier = Modifier.height(34.dp)
+                    )
+                    FilledTonalButton(
+                        onClick = onAddHomeWidget,
+                        shape = RoundedCornerShape(20.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add Widget", fontSize = 12.sp)
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onResetTimeCardOffset()
+                            onHomeElementsConfigChanged(
+                                state.homeElementsConfig.copy(
+                                    clockPosX = 0.50f,
+                                    clockPosY = 0.28f,
+                                    datePosX = 0.50f,
+                                    datePosY = 0.37f,
+                                    weatherPosX = 0.50f,
+                                    weatherPosY = 0.43f,
+                                    quickActionsPosX = 0.50f,
+                                    quickActionsPosY = 0.62f,
+                                    greetingPosX = 0.50f,
+                                    greetingPosY = 0.80f
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset", fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -887,6 +927,7 @@ fun HomeScreen(
                     }
                     val greetFontStyle = if (elCfg.greetingStyle == "italic") androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
 
+                    val greetClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -895,16 +936,23 @@ fun HomeScreen(
                                 .scale((clockAnimScale * elCfg.greetingScale).coerceIn(0.6f, 1.5f))
                                 .graphicsLayer { alpha = if (elCfg.showGreeting) elCfg.greetingOpacity else 0.3f }
                                 .then(greetBgMod)
-                                .then(
-                                    if (canTapGeminiGreeting) Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
+                                .clip(RoundedCornerShape(8.dp))
+                                .combinedClickable(
+                                    onClick = {
+                                        if (canTapGeminiGreeting) {
                                             LauncherHaptics.playClick(context)
                                             onRefreshGeminiGreeting()
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    else Modifier
+                                    },
+                                    onLongClick = {
+                                        if (greetingText.isNotBlank()) {
+                                            LauncherHaptics.playTick(context)
+                                            greetClipboard.setText(androidx.compose.ui.text.AnnotatedString(greetingText))
+                                            android.widget.Toast.makeText(context, "Greeting copied", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 )
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             AnimatedContent(
                                 targetState = greetingText,
