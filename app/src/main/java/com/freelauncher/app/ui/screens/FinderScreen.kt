@@ -14,6 +14,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -576,12 +578,76 @@ fun FinderScreen(
                                         Text(
                                             text = "${state.finderQuery} =",
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.secondary
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.weight(1f)
                                         )
                                         Text(
                                             text = calcAnswer,
                                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                             color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        FilledTonalButton(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                val plainNumber = calcAnswer.substringBefore(" ")
+                                                val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                                cb?.setPrimaryClip(android.content.ClipData.newPlainText("Finder Result", plainNumber))
+                                                android.widget.Toast.makeText(context, "Copied $plainNumber", android.widget.Toast.LENGTH_SHORT).show()
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.height(32.dp)
+                                        ) {
+                                            Text("Copy", fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Ask AI Agent chip row (#3): zero API key handoff to Gemini / ChatGPT / Claude / Copilot
+                        val trimmedFinderQ = state.finderQuery.trim()
+                        if (trimmedFinderQ.length >= 2) {
+                            item(key = "finder_ask_agent_row") {
+                                val encQ = android.net.Uri.encode(trimmedFinderQ)
+                                val agents = listOf(
+                                    Triple("Gemini", "com.google.android.apps.bard", "https://gemini.google.com/app?q=$encQ"),
+                                    Triple("ChatGPT", "com.openai.chatgpt", "https://chatgpt.com/?q=$encQ"),
+                                    Triple("Claude", "com.anthropic.claude", "https://claude.ai/new?q=$encQ"),
+                                    Triple("Copilot", "com.microsoft.copilot", "https://copilot.microsoft.com/?q=$encQ")
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    agents.forEach { (agentName, agentPkg, webUrl) ->
+                                        AssistChip(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                val pm = context.packageManager
+                                                val appIntent = try {
+                                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(Intent.EXTRA_TEXT, trimmedFinderQ)
+                                                        setPackage(agentPkg)
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                    if (send.resolveActivity(pm) != null) send
+                                                    else pm.getLaunchIntentForPackage(agentPkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                } catch (_: Throwable) { null }
+                                                val target = appIntent ?: Intent(Intent.ACTION_VIEW, android.net.Uri.parse(webUrl)).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                try {
+                                                    context.startActivity(target)
+                                                } catch (_: Throwable) {
+                                                    android.widget.Toast.makeText(context, "Could not open $agentName", android.widget.Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            label = { Text("Ask $agentName", fontSize = 11.sp) }
                                         )
                                     }
                                 }

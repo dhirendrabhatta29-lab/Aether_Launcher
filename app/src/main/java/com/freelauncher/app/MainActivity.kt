@@ -1499,6 +1499,12 @@ class MainActivity : FragmentActivity() {
                 minimalConfig = state.minimalIconPackConfig,
                 hasCustomIcon = selectedApp.packageName in state.customAppIcons,
                 onCustomizeIcon = { appToCustomize -> viewModel.openAppIconPicker(appToCustomize) },
+                isAppFrozen = selectedApp.packageName in state.frozenPackages,
+                onFreezeStateChanged = { frozen ->
+                    viewModel.refreshFrozenPackages()
+                },
+                currentCustomization = state.appCustomizations[selectedApp.packageName],
+                onSaveCustomization = { custom -> viewModel.updateAppCustomization(custom) },
                 onDismiss = { viewModel.closePinDialog() },
                 onConfirmPin = { viewModel.pinApp(it) },
                 onConfirmUnpin = { viewModel.unpinApp(it) },
@@ -1595,6 +1601,68 @@ class MainActivity : FragmentActivity() {
         onManualRefresh: () -> Unit
     ) {
         // Sheet 1: Comprehensive Launcher Settings Sheet
+        val safeModeCtx = androidx.compose.ui.platform.LocalContext.current
+        var safeModeBannerVisible by remember { mutableStateOf(LauncherApplication.isSafeModeActive(safeModeCtx)) }
+        LaunchedEffect(Unit) {
+            viewModel.refreshPowerSaveMode(safeModeCtx)
+            viewModel.refreshFrozenPackages()
+        }
+        if (safeModeBannerVisible) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                    color = Color(0xFF7F1D1D).copy(alpha = 0.94f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Safe Mode Active",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Two startup crashes were detected. Heavy effects are paused so you can recover safely.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                val trace = LauncherApplication.getLastCrashTrace(safeModeCtx) ?: "No crash trace saved."
+                                val cb = safeModeCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                cb?.setPrimaryClip(android.content.ClipData.newPlainText("Aether Crash Trace", trace))
+                                android.widget.Toast.makeText(safeModeCtx, "Crash trace copied", android.widget.Toast.LENGTH_SHORT).show()
+                            }) {
+                                Text("Copy Log", color = Color(0xFFFECACA))
+                            }
+                            TextButton(onClick = { viewModel.setSettingsSheetVisible(true) }) {
+                                Text("Settings", color = Color.White)
+                            }
+                            Button(onClick = {
+                                LauncherApplication.exitSafeMode(safeModeCtx)
+                                safeModeBannerVisible = false
+                            }) {
+                                Text("Exit")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (state.amoledInBatterySaver && state.isPowerSaveMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.72f))
+            )
+        }
         if (state.showSettingsSheet) {
             SettingsSheet(
                 currentClockStyle = state.clockStyle,

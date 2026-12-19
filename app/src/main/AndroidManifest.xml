@@ -91,6 +91,33 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- Clean-URL Link Router (#17): strips tracking params before opening browser -->
+        <activity
+            android:name=".LinkRouterActivity"
+            android:exported="true"
+            android:label="Aether Clean Link"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
+
+        <!-- Smart Freeze Quick Settings Tile (#16) -->
+        <service
+            android:name=".data.service.FreezeNowTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="Freeze Now"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- FileProvider so Finder can open device files found by direct folder scans -->
         <provider
             android:name="androidx.core.content.FileProvider"

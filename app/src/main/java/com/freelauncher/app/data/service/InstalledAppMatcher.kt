@@ -212,7 +212,21 @@ object InstalledAppMatcher {
                     } else if (q.length >= 2 && fuzzyScore(labelCompact, qCompact) > 0) {
                         score = fuzzyScore(labelCompact, qCompact)
                     } else {
-                        score = packageSegmentScore(packageName, qCompact)
+                        val pkgSeg = packageSegmentScore(packageName, qCompact)
+                        if (pkgSeg > 0) {
+                            score = pkgSeg
+                        } else if (q.length >= 3) {
+                            val tiered = TieredSearchRanker.scoreCandidate(
+                                query = q,
+                                primaryLabel = app.label,
+                                packageName = app.packageName
+                            )
+                            if (tiered > 0.0) {
+                                score = (tiered * 12.0).toInt().coerceIn(20, 140)
+                            }
+                        } else {
+                            score = -1
+                        }
                     }
                 }
 

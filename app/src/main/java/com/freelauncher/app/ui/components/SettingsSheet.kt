@@ -3339,6 +3339,9 @@ fun SettingsSheet(
                             }
                             }
                             }
+                            SettingsPowerSuiteCard(
+                                installedPackageNames = installedApps.map { it.packageName }
+                            )
                         }
                     }
                 }

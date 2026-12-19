@@ -243,7 +243,16 @@ data class LauncherUiState(
     val aiIconStatus: String? = null,
     val rssCompactMode: Boolean = false,
     val rssShowThumbnails: Boolean = true,
-    val rssFontScale: Float = 1.0f
+    val rssFontScale: Float = 1.0f,
+    // v10.1.0 features
+    val amoledInBatterySaver: Boolean = true,
+    val isPowerSaveMode: Boolean = false,
+    val appCustomizations: Map<String, com.freelauncher.app.data.models.AppItemCustomization> = emptyMap(),
+    val frozenPackages: Set<String> = emptySet(),
+    val contextProfiles: List<com.freelauncher.app.data.models.ContextProfile> = emptyList(),
+    val activeContextProfileId: String? = null,
+    val finderSearchDelayMs: Int = 0,
+    val enableAutoFrameOptimize: Boolean = true
 ) {
     val hasPinSet: Boolean
         get() = pinHash.isNotBlank()
@@ -422,8 +431,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun startTimeTicker() {
         viewModelScope.launch(Dispatchers.Default) {
             while (isActive) {
-                _currentTime.value = Date()
-                delay(1000.milliseconds)
+                val now = System.currentTimeMillis()
+                _currentTime.value = Date(now)
+                // #14: Minute-only updates for clocks that do not display seconds
+                val styleId = _uiState.value.clockStyle.id
+                val needsSeconds = styleId.contains("second", ignoreCase = true) ||
+                    styleId == "minimal_analog" ||
+                    styleId == "orbital_analog"
+                val waitMs = if (needsSeconds) {
+                    (1000L - (now % 1000L)).coerceIn(250L, 1000L)
+                } else {
+                    (60_000L - (now % 60_000L)).coerceIn(1000L, 60_000L)
+                }
+                delay(waitMs.milliseconds)
             }
         }
     }
@@ -768,6 +788,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         hideStatusBarClockOnHome = hideStatusBarClockOnHome,
                         enableWallpaperZoom = enableWallpaperZoom,
                         isWidgetsLayoutLocked = isWidgetsLayoutLocked,
+                        amoledInBatterySaver = settingsMap["amoled_in_battery_saver"]?.toBooleanStrictOrNull() ?: true,
+                        appCustomizations = com.freelauncher.app.data.models.AppItemCustomization.deserializeMap(settingsMap["app_customizations_json"]),
+                        contextProfiles = com.freelauncher.app.data.models.ContextProfile.deserializeList(settingsMap["context_profiles_json"]),
+                        finderSearchDelayMs = settingsMap["finder_search_delay_ms"]?.toIntOrNull()?.coerceIn(0, 500) ?: 0,
+                        enableAutoFrameOptimize = settingsMap["auto_frame_optimize"]?.toBooleanStrictOrNull() ?: true,
                         clockBackgroundStyle = clockBackgroundStyle,
                         homeQuickIconsStyle = homeQuickIconsStyle,
                         homeQuickIconsSizeDp = homeQuickIconsSizeDp,
@@ -1424,6 +1449,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
             } else {
                 _uiState.update { it.copy(pendingBiometricUnlock = true, biometricAuthTrigger = it.biometricAuthTrigger + 1) }
+            }
+            return
+        }
+        if (app.packageName in _uiState.value.frozenPackages) {
+            viewModelScope.launch {
+                val ok = com.freelauncher.app.ui.util.RootPowerToolkit.unfreezeApp(app.packageName)
+                if (ok) {
+                    _uiState.update { it.copy(frozenPackages = it.frozenPackages - app.packageName) }
+                    launchApp(context, app)
+                } else {
+                    android.widget.Toast.makeText(
+                        context,
+                        "Could not unfreeze ${app.label} (root required)",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
             return
         }
@@ -3138,6 +3179,110 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         current.add(target, item)
         _uiState.update { it.copy(homeQuickIconKeys = current) }
         viewModelScope.launch { repository.updateSetting("home_quick_icon_keys", current.joinToString(",")) }
+    }
+
+    fun setAmoledInBatterySaver(enabled: Boolean) {
+        _uiState.update { it.copy(amoledInBatterySaver = enabled) }
+        viewModelScope.launch { repository.updateSetting("amoled_in_battery_saver", enabled.toString()) }
+    }
+
+    fun refreshPowerSaveMode(context: Context) {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val active = pm?.isPowerSaveMode == true
+        if (_uiState.value.isPowerSaveMode != active) {
+            _uiState.update { it.copy(isPowerSaveMode = active) }
+        }
+    }
+
+    fun updateAppCustomization(customization: com.freelauncher.app.data.models.AppItemCustomization) {
+        val updated = _uiState.value.appCustomizations.toMutableMap()
+        if (customization.customLabel.isBlank() &&
+            customization.showInMode == com.freelauncher.app.data.models.ShowInMode.GRID_AND_SEARCH &&
+            customization.shutterPackage.isBlank()
+        ) {
+            updated.remove(customization.packageName)
+        } else {
+            updated[customization.packageName] = customization
+        }
+        _uiState.update { it.copy(appCustomizations = updated) }
+        val serialized = com.freelauncher.app.data.models.AppItemCustomization.serializeMap(updated)
+        viewModelScope.launch { repository.updateSetting("app_customizations_json", serialized) }
+    }
+
+    fun refreshFrozenPackages() {
+        viewModelScope.launch {
+            val disabled = com.freelauncher.app.ui.util.RootPowerToolkit.getDisabledPackages()
+            _uiState.update { it.copy(frozenPackages = disabled) }
+        }
+    }
+
+    fun freezePackage(packageName: String, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = com.freelauncher.app.ui.util.RootPowerToolkit.freezeApp(packageName)
+            if (ok) {
+                _uiState.update { it.copy(frozenPackages = it.frozenPackages + packageName) }
+            }
+            onResult(ok)
+        }
+    }
+
+    fun unfreezePackage(packageName: String, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = com.freelauncher.app.ui.util.RootPowerToolkit.unfreezeApp(packageName)
+            if (ok) {
+                _uiState.update { it.copy(frozenPackages = it.frozenPackages - packageName) }
+            }
+            onResult(ok)
+        }
+    }
+
+    fun saveContextProfile(profile: com.freelauncher.app.data.models.ContextProfile) {
+        val updated = _uiState.value.contextProfiles.filterNot { it.id == profile.id } + profile
+        _uiState.update { it.copy(contextProfiles = updated) }
+        val serialized = com.freelauncher.app.data.models.ContextProfile.serializeList(updated)
+        viewModelScope.launch { repository.updateSetting("context_profiles_json", serialized) }
+    }
+
+    fun deleteContextProfile(id: String) {
+        val updated = _uiState.value.contextProfiles.filterNot { it.id == id }
+        val activeNext = if (_uiState.value.activeContextProfileId == id) null else _uiState.value.activeContextProfileId
+        _uiState.update { it.copy(contextProfiles = updated, activeContextProfileId = activeNext) }
+        val serialized = com.freelauncher.app.data.models.ContextProfile.serializeList(updated)
+        viewModelScope.launch { repository.updateSetting("context_profiles_json", serialized) }
+    }
+
+    fun activateContextProfile(profileId: String?) {
+        val profile = profileId?.let { id -> _uiState.value.contextProfiles.firstOrNull { it.id == id } }
+        _uiState.update { s ->
+            s.copy(
+                activeContextProfileId = profile?.id,
+                homeQuickIconKeys = if (profile != null && profile.quickIconKeys.isNotEmpty()) {
+                    profile.quickIconKeys
+                } else {
+                    s.homeQuickIconKeys
+                }
+            )
+        }
+        if (profile != null && profile.freezePackages.isNotEmpty()) {
+            viewModelScope.launch {
+                profile.freezePackages.forEach { pkg ->
+                    com.freelauncher.app.ui.util.RootPowerToolkit.freezeApp(pkg)
+                }
+                refreshFrozenPackages()
+            }
+        }
+    }
+
+    fun setFinderSearchDelayMs(delayMs: Int) {
+        val clamped = delayMs.coerceIn(0, 500)
+        _uiState.update { it.copy(finderSearchDelayMs = clamped) }
+        viewModelScope.launch { repository.updateSetting("finder_search_delay_ms", clamped.toString()) }
+    }
+
+    fun setAutoFrameOptimize(enabled: Boolean) {
+        com.freelauncher.app.ui.util.FrameDropMonitor.autoOptimizeEnabled = enabled
+        _uiState.update { it.copy(enableAutoFrameOptimize = enabled) }
+        viewModelScope.launch { repository.updateSetting("auto_frame_optimize", enabled.toString()) }
     }
 
     fun updateHomeWidgetGridSize(appWidgetId: Int, colSpan: Int, rowSpan: Int) {

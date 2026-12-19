@@ -822,9 +822,81 @@ fun WidgetsScreen(
     }
 
     if (isEditingSticky) {
+        val stickyScope = rememberCoroutineScope()
+        var linkedFileUri by remember { mutableStateOf(com.freelauncher.app.data.service.StickyNoteFileSync.getLinkedUri(context)) }
+        var conflictState by remember { mutableStateOf<com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Conflict?>(null) }
+        val linkLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                try {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                } catch (_: Throwable) {}
+                com.freelauncher.app.data.service.StickyNoteFileSync.setLinkedUri(context, uri.toString(), stickyDraft)
+                linkedFileUri = uri.toString()
+                stickyScope.launch {
+                    when (val res = com.freelauncher.app.data.service.StickyNoteFileSync.readFromLinkedFile(context, stickyDraft)) {
+                        is com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Ok -> {
+                            stickyDraft = res.text
+                            onUpdateStickyNote(res.text)
+                        }
+                        is com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Conflict -> {
+                            conflictState = res
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        LaunchedEffect(linkedFileUri) {
+            if (linkedFileUri != null) {
+                when (val res = com.freelauncher.app.data.service.StickyNoteFileSync.readFromLinkedFile(context, stickyDraft)) {
+                    is com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Ok -> {
+                        if (res.text != stickyDraft) {
+                            stickyDraft = res.text
+                            onUpdateStickyNote(res.text)
+                        }
+                    }
+                    is com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Conflict -> {
+                        conflictState = res
+                    }
+                    else -> Unit
+                }
+            }
+        }
         val saveAndCloseSticky = {
-            onUpdateStickyNote(stickyDraft.trim())
+            val saved = stickyDraft.trim()
+            onUpdateStickyNote(saved)
+            stickyScope.launch {
+                com.freelauncher.app.data.service.StickyNoteFileSync.writeToLinkedFile(context, saved)
+            }
             isEditingSticky = false
+        }
+        if (conflictState != null) {
+            val c = conflictState!!
+            AlertDialog(
+                onDismissRequest = { conflictState = null },
+                title = { Text("Sticky Note Sync Conflict") },
+                text = { Text("The linked file was modified outside Aether. Which version should we keep?") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        stickyDraft = c.diskText
+                        onUpdateStickyNote(c.diskText)
+                        conflictState = null
+                    }) { Text("Use File") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        stickyScope.launch {
+                            com.freelauncher.app.data.service.StickyNoteFileSync.writeToLinkedFile(context, c.localText)
+                        }
+                        conflictState = null
+                    }) { Text("Keep Local") }
+                }
+            )
         }
         Dialog(
             onDismissRequest = saveAndCloseSticky,
@@ -871,6 +943,34 @@ fun WidgetsScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.58f)
                             )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    linkLauncher.launch(arrayOf("text/plain", "text/markdown", "*/*"))
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text(if (linkedFileUri != null) "Linked ✓ (Change)" else "Link .md / .txt", fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f))
+                            }
+                            if (linkedFileUri != null) {
+                                TextButton(
+                                    onClick = {
+                                        com.freelauncher.app.data.service.StickyNoteFileSync.setLinkedUri(context, null)
+                                        linkedFileUri = null
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Text("Unlink", fontSize = 11.sp, color = Color(0xFFFF8A80))
+                                }
+                            }
                         }
 
                         androidx.compose.foundation.text.BasicTextField(

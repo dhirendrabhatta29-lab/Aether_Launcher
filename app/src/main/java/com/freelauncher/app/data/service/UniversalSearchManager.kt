@@ -872,13 +872,35 @@ object UniversalSearchManager {
     }
 
     fun evaluateMathExpression(query: String): String? {
-        val trimmed = query.trim().replace(" ", "")
+        val rawTrimmed = query.trim()
+        if (rawTrimmed.isEmpty()) return null
+        // Single base literal conversion (#5): hex (0xFF), binary (0b101), or octal (017)
+        val hexMatch = Regex("^0[xX]([0-9a-fA-F]+)$").matchEntire(rawTrimmed)
+        if (hexMatch != null) {
+            return hexMatch.groupValues[1].toLongOrNull(16)?.toString()
+        }
+        val binMatch = Regex("^0[bB]([01]+)$").matchEntire(rawTrimmed)
+        if (binMatch != null) {
+            return binMatch.groupValues[1].toLongOrNull(2)?.toString()
+        }
+        val octMatch = Regex("^0([0-7]{2,})$").matchEntire(rawTrimmed)
+        if (octMatch != null) {
+            return octMatch.groupValues[1].toLongOrNull(8)?.toString()
+        }
+        val trimmed = rawTrimmed.replace(" ", "").replace(',', '.')
         if (trimmed.length < 3) return null
         if (!trimmed.any { it == '+' || it == '-' || it == '*' || it == '/' || it == 'x' || it == '×' || it == '÷' }) return null
-        val normalized = trimmed.replace('×', '*').replace('x', '*').replace('÷', '/')
-        if (!normalized.all { it.isDigit() || it in charArrayOf('+', '-', '*', '/', '.', '(', ')') }) return null
+        // Replace inline hex/bin literals BEFORE turning 'x' into '*'
+        var expr = Regex("0[xX]([0-9a-fA-F]+)").replace(trimmed) { m ->
+            m.groupValues[1].toLongOrNull(16)?.toString() ?: m.value
+        }
+        expr = Regex("0[bB]([01]+)").replace(expr) { m ->
+            m.groupValues[1].toLongOrNull(2)?.toString() ?: m.value
+        }
+        expr = expr.replace('×', '*').replace('x', '*').replace('÷', '/')
+        if (!expr.all { it.isDigit() || it in charArrayOf('+', '-', '*', '/', '.', '(', ')') }) return null
         return try {
-            val value = SimpleMathEvaluator.eval(normalized)
+            val value = SimpleMathEvaluator.eval(expr)
             if (value.isNaN() || value.isInfinite()) null
             else if (value == value.toLong().toDouble()) value.toLong().toString()
             else String.format(Locale.US, "%.4f", value).trimEnd('0').trimEnd('.')

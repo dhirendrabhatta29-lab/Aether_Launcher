@@ -91,6 +91,29 @@ object RootPowerToolkit {
     suspend fun freezeApp(packageName: String): Boolean =
         runRootCommand("pm disable-user --user 0 $packageName")
 
+    suspend fun unfreezeApp(packageName: String): Boolean =
+        runRootCommand("pm enable --user 0 $packageName")
+
+    suspend fun getDisabledPackages(): Set<String> = withContext(Dispatchers.IO) {
+        try {
+            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm list packages -d --user 0"))
+            val out = process.inputStream.bufferedReader().use { it.readText() }
+            if (process.waitFor() != 0) return@withContext emptySet()
+            out.lineSequence()
+                .mapNotNull { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("package:")) trimmed.removePrefix("package:").trim() else null
+                }
+                .filter { it.isNotBlank() }
+                .toSet()
+        } catch (_: Throwable) {
+            emptySet()
+        }
+    }
+
+    suspend fun isAppFrozen(packageName: String): Boolean =
+        packageName in getDisabledPackages()
+
     suspend fun clearAppCache(packageName: String): Boolean =
         runRootCommand("rm -rf /data/data/$packageName/cache/* /data/user/0/$packageName/cache/* /sdcard/Android/data/$packageName/cache/*")
 

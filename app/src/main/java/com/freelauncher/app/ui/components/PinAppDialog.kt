@@ -62,9 +62,26 @@ fun PinAppDialog(
     selectedIconPackPackage: String = "",
     minimalConfig: MinimalIconPackConfig = MinimalIconPackConfig(),
     hasCustomIcon: Boolean = false,
-    onCustomizeIcon: (AppItem) -> Unit = {}
+    onCustomizeIcon: (AppItem) -> Unit = {},
+    isAppFrozen: Boolean = false,
+    onFreezeStateChanged: (Boolean) -> Unit = {},
+    currentCustomization: com.freelauncher.app.data.models.AppItemCustomization? = null,
+    onSaveCustomization: (com.freelauncher.app.data.models.AppItemCustomization) -> Unit = {}
 ) {
     val context = LocalContext.current
+    var isSmartFreezeCandidate by remember(app.packageName) {
+        mutableStateOf(app.packageName in com.freelauncher.app.data.service.FreezeNowTileService.getCandidates(context))
+    }
+    var customLabelDraft by remember(app.packageName, currentCustomization) {
+        mutableStateOf(currentCustomization?.customLabel ?: "")
+    }
+    var selectedShowIn by remember(app.packageName, currentCustomization) {
+        mutableStateOf(currentCustomization?.showInMode ?: com.freelauncher.app.data.models.ShowInMode.GRID_AND_SEARCH)
+    }
+    var shutterPkgDraft by remember(app.packageName, currentCustomization) {
+        mutableStateOf(currentCustomization?.shutterPackage ?: "")
+    }
+    var showCustomizeSection by remember { mutableStateOf(false) }
     val effectiveIconPackManager = remember(context, iconPackManager) {
         iconPackManager ?: IconPackManager(context)
     }
@@ -443,13 +460,24 @@ fun PinAppDialog(
                         onClick = {
                             LauncherHaptics.playClick(context)
                             rootScope.launch {
-                                val ok = RootPowerToolkit.freezeApp(app.packageName)
+                                val ok = if (isAppFrozen) {
+                                    RootPowerToolkit.unfreezeApp(app.packageName)
+                                } else {
+                                    RootPowerToolkit.freezeApp(app.packageName)
+                                }
                                 android.widget.Toast.makeText(
                                     context,
-                                    if (ok) "Frozen ${app.label}" else "Root permission needed",
+                                    when {
+                                        ok && isAppFrozen -> "Unfrozen ${app.label}"
+                                        ok -> "Frozen ${app.label}"
+                                        else -> "Root permission needed"
+                                    },
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
-                                if (ok) onDismiss()
+                                if (ok) {
+                                    onFreezeStateChanged(!isAppFrozen)
+                                    onDismiss()
+                                }
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
@@ -458,7 +486,90 @@ fun PinAppDialog(
                     ) {
                         Icon(Icons.Outlined.AcUnit, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Freeze", fontSize = 11.sp, maxLines = 1)
+                        Text(if (isAppFrozen) "Unfreeze" else "Freeze", fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+
+                // Smart Freeze Queue & Per-Item Customization (#11, #16, Optional #1)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = isSmartFreezeCandidate,
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            isSmartFreezeCandidate = com.freelauncher.app.data.service.FreezeNowTileService.toggleCandidate(
+                                context,
+                                app.packageName
+                            )
+                        },
+                        label = { Text(if (isSmartFreezeCandidate) "In Smart Freeze" else "Smart Freeze", fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Outlined.AcUnit, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = showCustomizeSection,
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            showCustomizeSection = !showCustomizeSection
+                        },
+                        label = { Text("Customize", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (showCustomizeSection) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = customLabelDraft,
+                            onValueChange = { customLabelDraft = it },
+                            label = { Text("Custom Name (original still searchable)", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("SHOW IN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            com.freelauncher.app.data.models.ShowInMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = selectedShowIn == mode,
+                                    onClick = { selectedShowIn = mode },
+                                    label = { Text(mode.label, fontSize = 10.sp, maxLines = 1) }
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = shutterPkgDraft,
+                            onValueChange = { shutterPkgDraft = it },
+                            label = { Text("Shutter swipe-up package (optional)", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                onSaveCustomization(
+                                    com.freelauncher.app.data.models.AppItemCustomization(
+                                        packageName = app.packageName,
+                                        customLabel = customLabelDraft.trim(),
+                                        showInMode = selectedShowIn,
+                                        shutterPackage = shutterPkgDraft.trim()
+                                    )
+                                )
+                                android.widget.Toast.makeText(context, "Saved customization", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Save Customization", fontSize = 12.sp)
+                        }
                     }
                 }
             }

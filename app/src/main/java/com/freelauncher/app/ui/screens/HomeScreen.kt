@@ -254,9 +254,14 @@ fun HomeScreen(
     val stickyFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val stickyKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
+    val stickySyncScope = rememberCoroutineScope()
     fun saveAndCloseSticky() {
         if (isEditingSticky) {
-            onUpdateStickyNote(stickyDraft.trim())
+            val saved = stickyDraft.trim()
+            onUpdateStickyNote(saved)
+            stickySyncScope.launch {
+                com.freelauncher.app.data.service.StickyNoteFileSync.writeToLinkedFile(context, saved)
+            }
             stickyFocusManager.clearFocus()
             stickyKeyboard?.hide()
             isEditingSticky = false
@@ -866,10 +871,25 @@ fun HomeScreen(
                 if ((state.showWeatherBatteryGlance || isEditMode) && (elCfg.showWeatherPart || elCfg.showBatteryPart)) {
                     val batteryStr = if (state.isBatteryCharging) "⚡ ${state.batteryLevel}%" else "${state.batteryLevel}%"
                     val weatherPart = state.weatherText ?: if (state.temperatureUnit == "C") "22°C Clear" else "72°F Clear"
-                    val glanceText = listOfNotNull(
-                        if (elCfg.showWeatherPart) weatherPart else null,
-                        if (elCfg.showBatteryPart) batteryStr else null
-                    ).joinToString(" • ")
+                    val topCue = remember(state.batteryLevel, state.isBatteryCharging, weatherPart, upcomingHomeEvents) {
+                        com.freelauncher.app.ui.util.DynamicZoneEngine.resolveTopCue(
+                            context = context,
+                            batteryPercent = state.batteryLevel,
+                            isCharging = state.isBatteryCharging,
+                            weatherSummary = if (elCfg.showWeatherPart) weatherPart else null,
+                            upcomingEvents = upcomingHomeEvents
+                        )
+                    }
+                    val glanceText = if (topCue.kind == com.freelauncher.app.ui.util.DynamicZoneEngine.CueKind.ALARM ||
+                        topCue.kind == com.freelauncher.app.ui.util.DynamicZoneEngine.CueKind.EVENT
+                    ) {
+                        topCue.text
+                    } else {
+                        listOfNotNull(
+                            if (elCfg.showWeatherPart) weatherPart else null,
+                            if (elCfg.showBatteryPart) batteryStr else null
+                        ).joinToString(" • ")
+                    }
 
                     val wbStyleMod = when (elCfg.weatherBatteryStyle) {
                         "pill" -> Modifier
