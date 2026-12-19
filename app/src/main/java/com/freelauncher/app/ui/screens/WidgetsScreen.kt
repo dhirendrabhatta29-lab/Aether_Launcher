@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -723,9 +725,30 @@ fun WidgetsScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (stackPages.size > 1) {
                                     val stackPagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { stackPages.size })
+                                    val exclusionRegistry = com.freelauncher.app.ui.components.LocalHorizontalExclusionRegistry.current
+                                    var stackBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+                                    val canScrollNext = stackPagerState.currentPage < stackPages.lastIndex
+                                    val canScrollPrev = stackPagerState.currentPage > 0
+                                    DisposableEffect(exclusionRegistry, token) {
+                                        onDispose { exclusionRegistry?.remove("stack_$token") }
+                                    }
+                                    LaunchedEffect(exclusionRegistry, token, stackBounds, canScrollNext, canScrollPrev) {
+                                        if (exclusionRegistry != null && !stackBounds.isEmpty) {
+                                            exclusionRegistry.update(
+                                                "stack_$token",
+                                                com.freelauncher.app.ui.components.HorizontalExclusionRegistry.Entry(
+                                                    boundsInWindow = stackBounds,
+                                                    canScrollLeftContent = canScrollNext,
+                                                    canScrollRightContent = canScrollPrev
+                                                )
+                                            )
+                                        }
+                                    }
                                     androidx.compose.foundation.pager.HorizontalPager(
                                         state = stackPagerState,
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .onGloballyPositioned { stackBounds = it.boundsInWindow() }
                                     ) { pageIdx ->
                                         val pageToken = stackPages[pageIdx]
                                         val pageSpan = (tokenRowSpans[pageToken] ?: rSpan).coerceIn(1, MAX_ROW_SPAN)

@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.freelauncher.app.data.models.AppItem
@@ -305,10 +307,14 @@ fun SamsungContinuousHomePager(
         val density = LocalDensity.current
         val touchSlopPx = with(density) { 10.dp.toPx() }
         val minFlingVelocityPx = with(density) { 260.dp.toPx() }
+        val exclusionRegistry = remember { HorizontalExclusionRegistry() }
+        var pagerOriginInWindow by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
 
+        CompositionLocalProvider(LocalHorizontalExclusionRegistry provides exclusionRegistry) {
         Box(
             modifier = modifier
                 .fillMaxSize()
+                .onGloballyPositioned { pagerOriginInWindow = it.positionInWindow() }
                 .onSizeChanged { containerWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(slotCount, isInfiniteLoop) {
                     if (slotCount <= 1) return@pointerInput
@@ -323,6 +329,7 @@ fun SamsungContinuousHomePager(
                             velocityTracker.addPosition(down.uptimeMillis, down.position)
 
                             val currentScreen = slotToScreen(ringSlots[normalizeSlot(round(scrollPos).toInt())])
+                            val stackHit = exclusionRegistry.findAt(downPos + pagerOriginInWindow)
                             val horizontalAllowedHere = currentIsInteractive && !currentScribbleActive && !currentIsClockEditMode
                             val isCenterHomeZone = currentScreen == LauncherScreen.HOME &&
                                 currentScribbleEnabled &&
@@ -357,8 +364,12 @@ fun SamsungContinuousHomePager(
                                     val dy = change.position.y - downPos.y
 
                                     if (mode == 0 && (hypot(dx, dy) > touchSlopPx || (caughtInFlight && abs(dx) > touchSlopPx * 0.6f))) {
-                                        if (abs(dy) > abs(dx) * 0.85f) {
-                                            // Vertical/diagonal scroll: never touch events so LazyColumn owns 100% of scroll!
+                                        val childConsumesHorizontal = stackHit != null && (
+                                            (dx < 0f && stackHit.canScrollLeftContent) ||
+                                                (dx > 0f && stackHit.canScrollRightContent)
+                                            )
+                                        if (abs(dy) > abs(dx) * 0.85f || childConsumesHorizontal) {
+                                            // Vertical scroll or active Widget Stack swipe: never touch events!
                                             mode = 1
                                         } else if (horizontalAllowedHere && abs(dx) > abs(dy) * requiredHorizRatio) {
                                             activeSnapJob?.cancel()
@@ -586,6 +597,7 @@ fun SamsungContinuousHomePager(
                     )
                 }
             }
+        }
         }
     }
 }
