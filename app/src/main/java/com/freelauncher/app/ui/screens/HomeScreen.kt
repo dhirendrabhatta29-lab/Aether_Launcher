@@ -710,7 +710,9 @@ fun HomeScreen(
                 dateText
             ) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    BikramSambatCalendar.queryUpcomingEvents(context, limit = 3)
+                    BikramSambatCalendar.queryUpcomingEvents(context, limit = 8)
+                        .distinctBy { it.title.trim().lowercase(java.util.Locale.ROOT) }
+                        .take(3)
                 }
             }
             var dateSlideIndex by remember { mutableIntStateOf(0) }
@@ -776,12 +778,9 @@ fun HomeScreen(
                                         set(Calendar.MILLISECOND, 0)
                                     }.timeInMillis
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = Color.Black.copy(alpha = 0.28f),
-                                    border = androidx.compose.foundation.BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
+                                Column(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .combinedClickable(
                                             onClick = {
                                                 if (!isEditMode) {
@@ -793,44 +792,42 @@ fun HomeScreen(
                                                 if (!isEditMode) onOpenCalendar()
                                             }
                                         )
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .widthIn(max = 260.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 260.dp),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        upcomingHomeEvents.take(2).forEach { ev ->
-                                            val evCal = Calendar.getInstance().apply {
-                                                timeInMillis = ev.startMillis
-                                                set(Calendar.HOUR_OF_DAY, 0)
-                                                set(Calendar.MINUTE, 0)
-                                                set(Calendar.SECOND, 0)
-                                                set(Calendar.MILLISECOND, 0)
-                                            }
-                                            val daysAway = ((evCal.timeInMillis - todayStartMs) / 86_400_000L).toInt().coerceAtLeast(0)
-                                            val whenLabel = when (daysAway) {
-                                                0 -> if (ev.allDay) "Today" else timeFmt.format(Date(ev.startMillis))
-                                                1 -> "Tomorrow"
-                                                else -> "${ev.bsDate.shortMonthName} ${ev.bsDate.day}"
-                                            }
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = ev.title,
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                                    color = Color.White.copy(alpha = 0.92f),
-                                                    maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false)
-                                                )
-                                                Text(
-                                                    text = whenLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
+                                    upcomingHomeEvents.take(2).forEach { ev ->
+                                        val evCal = Calendar.getInstance().apply {
+                                            timeInMillis = ev.startMillis
+                                            set(Calendar.HOUR_OF_DAY, 0)
+                                            set(Calendar.MINUTE, 0)
+                                            set(Calendar.SECOND, 0)
+                                            set(Calendar.MILLISECOND, 0)
+                                        }
+                                        val daysAway = ((evCal.timeInMillis - todayStartMs) / 86_400_000L).toInt().coerceAtLeast(0)
+                                        val whenLabel = when (daysAway) {
+                                            0 -> if (ev.allDay) "Today" else timeFmt.format(Date(ev.startMillis))
+                                            1 -> "Tomorrow"
+                                            else -> "${ev.bsDate.shortMonthName} ${ev.bsDate.day}"
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = ev.title,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Text(
+                                                text = whenLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
                                         }
                                     }
                                 }
@@ -1406,7 +1403,7 @@ fun HomeScreen(
             )
         }
 
-        if (state.showHomeStickyNote && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+        if (state.showHomeStickyNote && state.homeElementsConfig.stickyNoteLocation != "widgets" && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
             val stickyFontFamily = remember(state.stickyNoteFontPath) {
                 if (state.stickyNoteFontPath.isNotBlank()) {
                     try {

@@ -171,10 +171,14 @@ fun SamsungContinuousHomePager(
     }
 
     val snapSpec = if (state.animUseSpringPhysics) {
-        spring<Float>(dampingRatio = state.animSpringDamping.coerceIn(0.65f, 1.0f), stiffness = state.animSpringStiffness.coerceAtLeast(380f))
+        spring<Float>(
+            dampingRatio = state.animSpringDamping.coerceIn(0.86f, 1.0f),
+            stiffness = state.animSpringStiffness.coerceIn(380f, 700f)
+        )
     } else {
         tween<Float>(durationMillis = state.animSlideDurationMs.coerceIn(140, 320), easing = snapEasing)
     }
+    val oneUiReleaseSpring = spring<Float>(dampingRatio = 0.92f, stiffness = 460f)
 
     key(ringSlots, isInfiniteLoop) {
         val initialSlot = ringSlots.indexOfFirst { slotToScreen(it) == state.currentScreen }
@@ -205,12 +209,24 @@ fun SamsungContinuousHomePager(
             return d
         }
 
-        fun animateScrollToPage(rawTargetPage: Int) {
+        fun animateScrollToPage(rawTargetPage: Int, initialVelocityPagesPerSec: Float = 0f) {
             val clampedTarget = if (isInfiniteLoop) rawTargetPage else rawTargetPage.coerceIn(0, slotCount - 1)
             activeSnapJob?.cancel()
             activeSnapJob = pagerScope.launch {
                 val anim = Animatable(scrollPos)
-                anim.animateTo(clampedTarget.toFloat(), animationSpec = snapSpec) {
+                val v0 = initialVelocityPagesPerSec.coerceIn(-14f, 14f)
+                val effectiveSpec = if (state.animUseSpringPhysics) {
+                    snapSpec
+                } else if (v0 != 0f) {
+                    oneUiReleaseSpring
+                } else {
+                    snapSpec
+                }
+                anim.animateTo(
+                    targetValue = clampedTarget.toFloat(),
+                    animationSpec = effectiveSpec,
+                    initialVelocity = v0
+                ) {
                     scrollPos = value
                 }
                 val settledIdx = normalizeSlot(clampedTarget)
@@ -288,7 +304,7 @@ fun SamsungContinuousHomePager(
         val currentIsInteractive by rememberUpdatedState(isInteractive)
         val density = LocalDensity.current
         val touchSlopPx = with(density) { 10.dp.toPx() }
-        val minFlingVelocityPx = with(density) { 360.dp.toPx() }
+        val minFlingVelocityPx = with(density) { 260.dp.toPx() }
 
         Box(
             modifier = modifier
@@ -301,6 +317,7 @@ fun SamsungContinuousHomePager(
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             val downPos = down.position
                             var mode = 0 // 0 = UNDECIDED, 1 = VERTICAL_PASS, 2 = HORIZONTAL_DRAG
+                            val caughtInFlight = activeSnapJob?.isActive == true
                             var dragStartScrollPos = scrollPos
                             val velocityTracker = VelocityTracker()
                             velocityTracker.addPosition(down.uptimeMillis, down.position)
@@ -321,15 +338,16 @@ fun SamsungContinuousHomePager(
                                         if (mode == 2) {
                                             change.consume()
                                             val vx = velocityTracker.calculateVelocity().x
+                                            val velocityPagesPerSec = (-vx / containerWidthPx).coerceIn(-14f, 14f)
                                             val basePage = floor(dragStartScrollPos + 0.5f).toInt()
                                             val movedPages = scrollPos - dragStartScrollPos
                                             isDraggingHorizontal = false
                                             val targetPage = when {
-                                                movedPages > 0.25f || (movedPages > 0.06f && vx < -minFlingVelocityPx) -> basePage + 1
-                                                movedPages < -0.25f || (movedPages < -0.06f && vx > minFlingVelocityPx) -> basePage - 1
+                                                movedPages > 0.32f || (movedPages > 0.04f && vx < -minFlingVelocityPx) -> basePage + 1
+                                                movedPages < -0.32f || (movedPages < -0.04f && vx > minFlingVelocityPx) -> basePage - 1
                                                 else -> round(scrollPos).toInt()
                                             }
-                                            animateScrollToPage(targetPage)
+                                            animateScrollToPage(targetPage, initialVelocityPagesPerSec = velocityPagesPerSec)
                                         }
                                         break
                                     }
@@ -338,26 +356,19 @@ fun SamsungContinuousHomePager(
                                     val dx = change.position.x - downPos.x
                                     val dy = change.position.y - downPos.y
 
-                                    if (mode == 0 && hypot(dx, dy) > touchSlopPx) {
+                                    if (mode == 0 && (hypot(dx, dy) > touchSlopPx || (caughtInFlight && abs(dx) > touchSlopPx * 0.6f))) {
                                         if (abs(dy) > abs(dx) * 0.85f) {
                                             // Vertical/diagonal scroll: never touch events so LazyColumn owns 100% of scroll!
                                             mode = 1
                                         } else if (horizontalAllowedHere && abs(dx) > abs(dy) * requiredHorizRatio) {
-                                            val canMove = isInfiniteLoop ||
-                                                (dx < 0f && scrollPos < (slotCount - 1).toFloat()) ||
-                                                (dx > 0f && scrollPos > 0f)
-                                            if (canMove) {
-                                                activeSnapJob?.cancel()
-                                                activeSnapJob = null
-                                                if (currentScribbleActive || currentHasScribbleStrokes) {
-                                                    onClearScribble()
-                                                }
-                                                dragStartScrollPos = scrollPos
-                                                mode = 2
-                                                isDraggingHorizontal = true
-                                            } else {
-                                                mode = 1
+                                            activeSnapJob?.cancel()
+                                            activeSnapJob = null
+                                            if (currentScribbleActive || currentHasScribbleStrokes) {
+                                                onClearScribble()
                                             }
+                                            dragStartScrollPos = scrollPos
+                                            mode = 2
+                                            isDraggingHorizontal = true
                                         } else {
                                             mode = 1
                                         }
@@ -366,10 +377,12 @@ fun SamsungContinuousHomePager(
                                     if (mode == 2) {
                                         change.consume()
                                         val nextPos = dragStartScrollPos - (dx / containerWidthPx)
-                                        scrollPos = if (isInfiniteLoop) {
-                                            nextPos
-                                        } else {
-                                            nextPos.coerceIn(0f, (slotCount - 1).toFloat())
+                                        val maxPos = (slotCount - 1).toFloat()
+                                        scrollPos = when {
+                                            isInfiniteLoop -> nextPos
+                                            nextPos < 0f -> (nextPos * 0.22f).coerceAtLeast(-0.35f)
+                                            nextPos > maxPos -> (maxPos + (nextPos - maxPos) * 0.22f).coerceAtMost(maxPos + 0.35f)
+                                            else -> nextPos
                                         }
                                     }
                                 }
@@ -501,6 +514,7 @@ fun SamsungContinuousHomePager(
                                 onRefreshAiWidget = onRefreshAiWidget,
                                 onRemoveAiWidget = onRemoveAiWidget,
                                 onLaunchApp = onLaunchApp,
+                                onUpdateStickyNote = onUpdateStickyNote,
                                 onLiquidGlassPresetChanged = onLiquidGlassPresetChanged,
                                 onToggleForceLiquidGlassAllWidgets = onToggleForceLiquidGlassAllWidgets,
                                 onAddNote = onAddNote,

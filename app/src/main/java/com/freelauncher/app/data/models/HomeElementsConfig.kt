@@ -43,7 +43,8 @@ data class HomeElementsConfig(
     val quickActionsPosX: Float = 0.50f,
     val quickActionsPosY: Float = 0.56f,
     val greetingPosX: Float = 0.50f,
-    val greetingPosY: Float = 0.65f
+    val greetingPosY: Float = 0.65f,
+    val stickyNoteLocation: String = "home" // "home", "widgets", "both"
 ) {
     companion object {
         fun serialize(cfg: HomeElementsConfig): String {
@@ -84,7 +85,8 @@ data class HomeElementsConfig(
                 "quickActionsPosX=${fmt(cfg.quickActionsPosX, 0.08f, 0.92f)}",
                 "quickActionsPosY=${fmt(cfg.quickActionsPosY, 0.10f, 0.90f)}",
                 "greetingPosX=${fmt(cfg.greetingPosX, 0.08f, 0.92f)}",
-                "greetingPosY=${fmt(cfg.greetingPosY, 0.10f, 0.90f)}"
+                "greetingPosY=${fmt(cfg.greetingPosY, 0.10f, 0.90f)}",
+                "stickyNoteLocation=${cfg.stickyNoteLocation}"
             ).joinToString(";")
         }
 
@@ -140,7 +142,8 @@ data class HomeElementsConfig(
                 quickActionsPosX = f("quickActionsPosX", 0.50f, 0.08f, 0.92f),
                 quickActionsPosY = f("quickActionsPosY", 0.56f, 0.10f, 0.90f),
                 greetingPosX = f("greetingPosX", 0.50f, 0.08f, 0.92f),
-                greetingPosY = f("greetingPosY", 0.65f, 0.10f, 0.90f)
+                greetingPosY = f("greetingPosY", 0.65f, 0.10f, 0.90f),
+                stickyNoteLocation = map["stickyNoteLocation"]?.takeIf { it in setOf("home", "widgets", "both") } ?: "home"
             )
         }
     }

@@ -182,6 +182,7 @@ fun SettingsSheet(
     onHomeQuickIconsSizeDpChanged: (Int) -> Unit = {},
     homeQuickIconKeys: List<String> = listOf("music", "phone"),
     onToggleHomeQuickIcon: (String) -> Unit = {},
+    onMoveHomeQuickIcon: (String, Int) -> Unit = { _, _ -> },
     showHomeStickyNote: Boolean = false,
     onShowHomeStickyNoteToggled: (Boolean) -> Unit = {},
     stickyNoteStyle: String = "classy",
@@ -1337,53 +1338,157 @@ fun SettingsSheet(
                             if (selectedSubMenu == "layout_quick_actions") {
                             MetroSectionHeader(title = "QUICK ACTION SHORTCUTS (${homeQuickIconKeys.size})")
                             MaterialYouCard {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Text(
+                                        text = "SYSTEM SHORTCUTS",
+                                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp, fontSize = 10.sp),
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
                                     @OptIn(ExperimentalLayoutApi::class)
                                     FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         listOf(
-                                            "music" to "Music",
-                                            "phone" to "Phone",
-                                            "camera" to "Camera",
-                                            "messages" to "Messages",
-                                            "calendar" to "Calendar",
-                                            "torch" to "Torch",
-                                            "settings" to "Settings"
-                                        ).forEach { (key, label) ->
+                                            "music" to Icons.Outlined.MusicNote,
+                                            "phone" to Icons.Outlined.Phone,
+                                            "camera" to Icons.Outlined.PhotoCamera,
+                                            "messages" to Icons.Outlined.Sms,
+                                            "calendar" to Icons.Outlined.CalendarToday,
+                                            "torch" to Icons.Outlined.FlashlightOn,
+                                            "settings" to Icons.Outlined.Settings
+                                        ).forEach { (key, iconVec) ->
                                             val active = key in homeQuickIconKeys
-                                            FilterChip(
-                                                selected = active,
-                                                onClick = {
-                                                    LauncherHaptics.playClick(context)
-                                                    onToggleHomeQuickIcon(key)
-                                                },
-                                                label = { Text(label) }
-                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = if (active) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                                                modifier = Modifier
+                                                    .size(44.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        LauncherHaptics.playClick(context)
+                                                        onToggleHomeQuickIcon(key)
+                                                    }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = iconVec,
+                                                        contentDescription = key,
+                                                        tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
 
-                                    val customQuickApps = homeQuickIconKeys.filter { it.startsWith("app:") }
-                                    if (customQuickApps.isNotEmpty()) {
+                                    if (homeQuickIconKeys.isNotEmpty()) {
+                                        Text(
+                                            text = "ORDER ON HOME (TAP ◀ ▶ TO REARRANGE)",
+                                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp, fontSize = 10.sp),
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
                                         @OptIn(ExperimentalLayoutApi::class)
                                         FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            customQuickApps.forEach { appKey ->
-                                                val pkg = appKey.removePrefix("app:")
-                                                val appLabel = installedApps.find { it.packageName == pkg }?.label ?: pkg.substringAfterLast('.')
-                                                FilterChip(
-                                                    selected = true,
-                                                    onClick = {
-                                                        LauncherHaptics.playClick(context)
-                                                        onToggleHomeQuickIcon(appKey)
-                                                    },
-                                                    label = { Text("$appLabel ✕") }
-                                                )
+                                            homeQuickIconKeys.forEachIndexed { idx, key ->
+                                                val appItem = if (key.startsWith("app:")) {
+                                                    val pkg = key.removePrefix("app:")
+                                                    installedApps.find { it.packageName == pkg }
+                                                } else null
+                                                val builtInIcon = when (key) {
+                                                    "music" -> Icons.Outlined.MusicNote
+                                                    "phone" -> Icons.Outlined.Phone
+                                                    "camera" -> Icons.Outlined.PhotoCamera
+                                                    "messages" -> Icons.Outlined.Sms
+                                                    "calendar" -> Icons.Outlined.CalendarToday
+                                                    "torch" -> Icons.Outlined.FlashlightOn
+                                                    "settings" -> Icons.Outlined.Settings
+                                                    else -> Icons.Outlined.Apps
+                                                }
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                                    border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(22.dp)
+                                                                .clip(CircleShape)
+                                                                .clickable(enabled = idx > 0) {
+                                                                    LauncherHaptics.playTick(context)
+                                                                    onMoveHomeQuickIcon(key, -1)
+                                                                },
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = "◀",
+                                                                fontSize = 10.sp,
+                                                                color = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+                                                            )
+                                                        }
+                                                        if (appItem != null) {
+                                                            AppIcon(
+                                                                app = appItem,
+                                                                mode = com.freelauncher.app.data.models.IconDisplayMode.ORIGINAL,
+                                                                iconPackManager = iconPackManager,
+                                                                size = 30.dp
+                                                            )
+                                                        } else {
+                                                            Icon(
+                                                                imageVector = builtInIcon,
+                                                                contentDescription = key,
+                                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                                modifier = Modifier.size(24.dp)
+                                                            )
+                                                        }
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(22.dp)
+                                                                .clip(CircleShape)
+                                                                .clickable(enabled = idx < homeQuickIconKeys.lastIndex) {
+                                                                    LauncherHaptics.playTick(context)
+                                                                    onMoveHomeQuickIcon(key, 1)
+                                                                },
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = "▶",
+                                                                fontSize = 10.sp,
+                                                                color = if (idx < homeQuickIconKeys.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+                                                            )
+                                                        }
+                                                        if (homeQuickIconKeys.size > 1) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(20.dp)
+                                                                    .clip(CircleShape)
+                                                                    .clickable {
+                                                                        LauncherHaptics.playClick(context)
+                                                                        onToggleHomeQuickIcon(key)
+                                                                    },
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.Close,
+                                                                    contentDescription = "Remove",
+                                                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                                                    modifier = Modifier.size(13.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1394,7 +1499,7 @@ fun SettingsSheet(
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("Add App to Quick Icons")
+                                        Text("Add / Select Apps")
                                     }
 
                                     if (showQuickIconAppPicker) {
@@ -1410,6 +1515,7 @@ fun SettingsSheet(
                                                 matchesQuery && matchesFilter
                                             }
                                         }
+                                        val appRows = remember(filteredApps) { filteredApps.chunked(4) }
                                         AlertDialog(
                                             onDismissRequest = { showQuickIconAppPicker = false },
                                             title = {
@@ -1437,7 +1543,7 @@ fun SettingsSheet(
                                                     OutlinedTextField(
                                                         value = appQuery,
                                                         onValueChange = { appQuery = it },
-                                                        placeholder = { Text("Search apps by name or package...") },
+                                                        placeholder = { Text("Search apps...") },
                                                         singleLine = true,
                                                         modifier = Modifier.fillMaxWidth()
                                                     )
@@ -1457,34 +1563,67 @@ fun SettingsSheet(
                                                             label = { Text("Selected ($selectedCustomCount)", fontSize = 11.sp) }
                                                         )
                                                     }
-                                                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                                                        items(filteredApps, key = { it.packageName }) { app ->
-                                                            val appKey = "app:${app.packageName}"
-                                                            val selected = appKey in homeQuickIconKeys
+                                                    LazyColumn(
+                                                        modifier = Modifier.heightIn(max = 320.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        items(appRows, key = { row -> row.joinToString(",") { it.packageName } }) { rowApps ->
                                                             Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .clip(RoundedCornerShape(10.dp))
-                                                                    .clickable {
-                                                                        LauncherHaptics.playClick(context)
-                                                                        onToggleHomeQuickIcon(appKey)
-                                                                    }
-                                                                    .padding(vertical = 7.dp, horizontal = 6.dp),
-                                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                                verticalAlignment = Alignment.CenterVertically
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                             ) {
-                                                                AppIcon(
-                                                                    app = app,
-                                                                    mode = com.freelauncher.app.data.models.IconDisplayMode.ORIGINAL,
-                                                                    iconPackManager = iconPackManager,
-                                                                    size = 30.dp
-                                                                )
-                                                                Column(modifier = Modifier.weight(1f)) {
-                                                                    Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                                                    Text(app.categoryTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+                                                                rowApps.forEach { app ->
+                                                                    val appKey = "app:${app.packageName}"
+                                                                    val selected = appKey in homeQuickIconKeys
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .weight(1f)
+                                                                            .aspectRatio(1f)
+                                                                            .clip(RoundedCornerShape(14.dp))
+                                                                            .background(
+                                                                                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                                                            )
+                                                                            .border(
+                                                                                width = if (selected) 2.dp else 0.5.dp,
+                                                                                color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.10f),
+                                                                                shape = RoundedCornerShape(14.dp)
+                                                                            )
+                                                                            .clickable {
+                                                                                LauncherHaptics.playClick(context)
+                                                                                onToggleHomeQuickIcon(appKey)
+                                                                            },
+                                                                        contentAlignment = Alignment.Center
+                                                                    ) {
+                                                                        AppIcon(
+                                                                            app = app,
+                                                                            mode = com.freelauncher.app.data.models.IconDisplayMode.ORIGINAL,
+                                                                            iconPackManager = iconPackManager,
+                                                                            size = 42.dp
+                                                                        )
+                                                                        if (selected) {
+                                                                            Surface(
+                                                                                shape = CircleShape,
+                                                                                color = MaterialTheme.colorScheme.primary,
+                                                                                modifier = Modifier
+                                                                                    .align(Alignment.TopEnd)
+                                                                                    .padding(4.dp)
+                                                                                    .size(16.dp)
+                                                                            ) {
+                                                                                Box(contentAlignment = Alignment.Center) {
+                                                                                    Icon(
+                                                                                        Icons.Default.Check,
+                                                                                        contentDescription = null,
+                                                                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                                                                        modifier = Modifier.size(11.dp)
+                                                                                    )
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
                                                                 }
-                                                                if (selected) {
-                                                                    Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                                                repeat(4 - rowApps.size) {
+                                                                    Spacer(modifier = Modifier.weight(1f))
                                                                 }
                                                             }
                                                         }
@@ -1868,6 +2007,8 @@ fun SettingsSheet(
                             onToggleTelemetryMetric = onToggleTelemetryMetric,
                             showHomeStickyNote = showHomeStickyNote,
                             onShowHomeStickyNoteToggled = onShowHomeStickyNoteToggled,
+                            homeElementsConfig = homeElementsConfig,
+                            onHomeElementsConfigChanged = onHomeElementsConfigChanged,
                             stickyNoteStyle = stickyNoteStyle,
                             onStickyNoteStyleChanged = onStickyNoteStyleChanged,
                             stickyNoteFontPath = stickyNoteFontPath,

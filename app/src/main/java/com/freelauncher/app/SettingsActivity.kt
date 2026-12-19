@@ -180,6 +180,7 @@ class SettingsActivity : ComponentActivity() {
                         onHomeQuickIconsSizeDpChanged = { viewModel.setHomeQuickIconsSizeDp(it) },
                         homeQuickIconKeys = state.homeQuickIconKeys,
                         onToggleHomeQuickIcon = { viewModel.toggleHomeQuickIcon(it) },
+                        onMoveHomeQuickIcon = { key, delta -> viewModel.moveHomeQuickIcon(key, delta) },
                         showHomeStickyNote = state.showHomeStickyNote,
                         onShowHomeStickyNoteToggled = { viewModel.setShowHomeStickyNote(it) },
                         stickyNoteStyle = state.stickyNoteStyle,

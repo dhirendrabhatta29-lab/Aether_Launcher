@@ -3128,6 +3128,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repository.updateSetting("home_quick_icon_keys", current.joinToString(",")) }
     }
 
+    fun moveHomeQuickIcon(key: String, delta: Int) {
+        val current = _uiState.value.homeQuickIconKeys.toMutableList()
+        val idx = current.indexOf(key)
+        if (idx < 0) return
+        val target = (idx + delta).coerceIn(0, current.lastIndex)
+        if (target == idx) return
+        val item = current.removeAt(idx)
+        current.add(target, item)
+        _uiState.update { it.copy(homeQuickIconKeys = current) }
+        viewModelScope.launch { repository.updateSetting("home_quick_icon_keys", current.joinToString(",")) }
+    }
+
     fun updateHomeWidgetGridSize(appWidgetId: Int, colSpan: Int, rowSpan: Int) {
         val c = colSpan.coerceIn(1, 4)
         val r = rowSpan.coerceIn(1, 4)

@@ -541,6 +541,8 @@ fun SettingsWidgetsSubPage(
     onToggleTelemetryMetric: (String) -> Unit,
     showHomeStickyNote: Boolean,
     onShowHomeStickyNoteToggled: (Boolean) -> Unit,
+    homeElementsConfig: com.freelauncher.app.data.models.HomeElementsConfig = com.freelauncher.app.data.models.HomeElementsConfig(),
+    onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
     stickyNoteStyle: String,
     onStickyNoteStyleChanged: (String) -> Unit,
     stickyNoteFontPath: String,
@@ -721,13 +723,30 @@ fun SettingsWidgetsSubPage(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Home Sticky Note", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                        Text("Pin a tappable note directly on your Home screen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("Sticky Note", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                        Text("Pin a tappable note on Home, Widgets page, or both", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Switch(checked = showHomeStickyNote, onCheckedChange = onShowHomeStickyNoteToggled)
                 }
 
                 if (showHomeStickyNote) {
+                    Text(
+                        text = "LOCATION",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp, fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("home" to "Home", "widgets" to "Widgets", "both" to "Both").forEach { (locKey, locLabel) ->
+                            FilterChip(
+                                selected = homeElementsConfig.stickyNoteLocation == locKey,
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    onHomeElementsConfigChanged(homeElementsConfig.copy(stickyNoteLocation = locKey))
+                                },
+                                label = { Text(locLabel) }
+                            )
+                        }
+                    }
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("liquid" to "Liquid", "frosted" to "Frosted", "blur" to "Blur", "material3" to "M3", "solid" to "Solid", "classy" to "Classy Yellow").forEach { (sKey, sLabel) ->
                             FilterChip(

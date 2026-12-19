@@ -7,11 +7,14 @@ import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -76,6 +80,7 @@ private fun snappedGridHeightDp(rowSpan: Int): Int {
     return (r * GRID_ROW_DP) + ((r - 1) * GRID_GAP_DP)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WidgetsScreen(
     state: LauncherUiState,
@@ -102,11 +107,14 @@ fun WidgetsScreen(
     onRefreshAiWidget: (String) -> Unit = {},
     onRemoveAiWidget: (String) -> Unit = {},
     onLaunchApp: (com.freelauncher.app.data.models.AppItem) -> Unit = {},
+    onUpdateStickyNote: (String) -> Unit = {},
     screenTitle: String = "widgets",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showWidgetCatalogDialog by remember { mutableStateOf(false) }
+    var isEditingSticky by remember { mutableStateOf(false) }
+    var stickyDraft by remember(state.homeStickyNoteText) { mutableStateOf(state.homeStickyNoteText) }
     var totalDragX by remember { mutableFloatStateOf(0f) }
     var isResizingWidget by remember { mutableStateOf(false) }
 
@@ -494,6 +502,7 @@ fun WidgetsScreen(
                 }
             }
 
+            val showWidgetsStickyNote = state.showHomeStickyNote && state.homeElementsConfig.stickyNoteLocation != "home"
             LazyColumn(
                 state = widgetsListState,
                 // Android widget RemoteViews participate in nested scrolling through the
@@ -505,7 +514,101 @@ fun WidgetsScreen(
                 verticalArrangement = Arrangement.spacedBy(GRID_GAP_DP.dp),
                 contentPadding = PaddingValues(top = 6.dp, bottom = 44.dp)
             ) {
-                if (reconciledOrder.isEmpty()) {
+                if (showWidgetsStickyNote) {
+                    item(key = "widgets_sticky_note") {
+                        val stickyFontFamily = remember(state.stickyNoteFontPath) {
+                            if (state.stickyNoteFontPath.isNotBlank()) {
+                                try {
+                                    val f = java.io.File(state.stickyNoteFontPath)
+                                    if (f.exists()) androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.createFromFile(f))
+                                    else null
+                                } catch (_: Throwable) {
+                                    null
+                                }
+                            } else null
+                        }
+                        val style = state.stickyNoteStyle
+                        val stickyBgMod = when (style) {
+                            "classy" -> Modifier
+                                .background(Color(0xFFFFF3B0).copy(alpha = 0.88f), RoundedCornerShape(22.dp))
+                                .border(1.dp, Color(0xFFE0C568).copy(alpha = 0.7f), RoundedCornerShape(22.dp))
+                            "solid" -> Modifier
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.90f), RoundedCornerShape(22.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+                            "material3", "theme" -> Modifier
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f), RoundedCornerShape(22.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                            else -> Modifier
+                                .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+                        }
+                        val stickyHeaderColor = when (style) {
+                            "classy" -> Color(0xFF5D4700)
+                            "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer
+                            "solid" -> MaterialTheme.colorScheme.primary
+                            else -> Color.White.copy(alpha = 0.85f)
+                        }
+                        val stickyTextColor = when (style) {
+                            "classy" -> Color(0xFF2A2100)
+                            "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer
+                            "solid" -> MaterialTheme.colorScheme.onSurface
+                            else -> Color.White.copy(alpha = 0.96f)
+                        }
+                        val stickyHintColor = when (style) {
+                            "classy" -> Color(0xFF6B5A20)
+                            "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                            "solid" -> MaterialTheme.colorScheme.secondary
+                            else -> Color.White.copy(alpha = 0.65f)
+                        }
+                        val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .then(stickyBgMod)
+                                .combinedClickable(
+                                    onClick = {
+                                        LauncherHaptics.playClick(context)
+                                        stickyDraft = state.homeStickyNoteText
+                                        isEditingSticky = true
+                                    },
+                                    onLongClick = {
+                                        val noteText = state.homeStickyNoteText.trim()
+                                        if (noteText.isNotEmpty()) {
+                                            LauncherHaptics.playTick(context)
+                                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(noteText))
+                                            android.widget.Toast.makeText(context, "Sticky note copied", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = "STICKY NOTE",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = stickyHeaderColor
+                                )
+                                Text(
+                                    text = state.homeStickyNoteText.ifBlank { "Tap to jot a note..." },
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 14.sp,
+                                        fontFamily = stickyFontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily
+                                    ),
+                                    color = if (state.homeStickyNoteText.isBlank()) stickyHintColor else stickyTextColor,
+                                    maxLines = 8
+                                )
+                            }
+                        }
+                    }
+                }
+                if (reconciledOrder.isEmpty() && !showWidgetsStickyNote) {
                     item(key = "widgets_empty_state") {
                         LiquidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
@@ -716,6 +819,140 @@ fun WidgetsScreen(
             },
             onDismiss = { showWidgetCatalogDialog = false }
         )
+    }
+
+    if (isEditingSticky) {
+        val saveAndCloseSticky = {
+            onUpdateStickyNote(stickyDraft.trim())
+            isEditingSticky = false
+        }
+        Dialog(
+            onDismissRequest = saveAndCloseSticky,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .pointerInput(Unit) {
+                        detectTapGestures { saveAndCloseSticky() }
+                    }
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(min = 280.dp, max = 380.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color(0xFF141B29).copy(alpha = 0.88f))
+                        .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(26.dp))
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "STICKY NOTE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${stickyDraft.length} chars",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.58f)
+                            )
+                        }
+
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = stickyDraft,
+                            onValueChange = { stickyDraft = it },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = Color.White.copy(alpha = 0.96f),
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp
+                            ),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                            minLines = 4,
+                            maxLines = 12,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .padding(12.dp),
+                            decorationBox = { inner ->
+                                if (stickyDraft.isEmpty()) {
+                                    Text(
+                                        text = "Jot down a quick note, checklist, or reminder...",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                        color = Color.White.copy(alpha = 0.45f)
+                                    )
+                                }
+                                inner()
+                            }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        stickyDraft = if (stickyDraft.isBlank() || stickyDraft.endsWith("\n")) {
+                                            "${stickyDraft}• "
+                                        } else {
+                                            "$stickyDraft\n• "
+                                        }
+                                    }
+                                ) {
+                                    Text("+ •", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                        cb?.setPrimaryClip(android.content.ClipData.newPlainText("Sticky Note", stickyDraft))
+                                        android.widget.Toast.makeText(context, "Copied note", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                ) {
+                                    Text("Copy", color = Color.White.copy(alpha = 0.85f))
+                                }
+                                TextButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        stickyDraft = ""
+                                        onUpdateStickyNote("")
+                                    }
+                                ) {
+                                    Text("Clear", color = Color(0xFFFF8A80))
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    LauncherHaptics.playClick(context)
+                                    saveAndCloseSticky()
+                                },
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Done", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1238,9 +1475,9 @@ private fun LiquidGlassAppWidgetCard(
         val colW = (totalGridW - GRID_GAP_DP * (GRID_COLUMNS - 1)).toFloat() / GRID_COLUMNS.toFloat()
         (colW * colSpan + GRID_GAP_DP * (colSpan - 1)).roundToInt().coerceAtLeast(64)
     }
-    val blockWidthDp = slotWidthDp.coerceAtLeast(48)
+    val innerWidthDp = (slotWidthDp - 16).coerceAtLeast(48)
     val headerDp = if (!isLayoutLocked) 24 else 0
-    val blockHeightDp = (item.heightDp - headerDp).coerceAtLeast(40)
+    val innerHeightDp = (item.heightDp - headerDp - 10).coerceAtLeast(36)
 
     // Keep widget internals proportioned accurately even on small 1-col or 1-row tiles
     val densityVal = density.density.coerceAtLeast(1f)
@@ -1248,40 +1485,22 @@ private fun LiquidGlassAppWidgetCard(
     val rawMinH = providerInfo?.let { if (it.minResizeHeight > 0) it.minResizeHeight else it.minHeight } ?: 0
     val minSlotW = (rawMinW / densityVal).roundToInt().coerceIn(0, 220)
     val minSlotH = (rawMinH / densityVal).roundToInt().coerceIn(0, 150)
-    val virtualWidthDp = maxOf(blockWidthDp, minSlotW)
-    val virtualHeightDp = maxOf(blockHeightDp, minSlotH)
+    val virtualWidthDp = maxOf(innerWidthDp, minSlotW)
+    val virtualHeightDp = maxOf(innerHeightDp, minSlotH)
     val fitScale = minOf(
-        blockWidthDp.toFloat() / virtualWidthDp.toFloat(),
-        blockHeightDp.toFloat() / virtualHeightDp.toFloat(),
+        innerWidthDp.toFloat() / virtualWidthDp.toFloat(),
+        innerHeightDp.toFloat() / virtualHeightDp.toFloat(),
         1f
-    ).coerceIn(0.55f, 1f)
+    ).coerceIn(0.45f, 1f)
 
-    @Composable
-    fun WidgetFrame(content: @Composable () -> Unit) {
-        if (isLayoutLocked && !forceLiquidGlass) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(item.heightDp.dp)
-                    .clip(RoundedCornerShape(26.dp))
-            ) {
-                content()
-            }
-        } else {
-            LiquidGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(item.heightDp.dp)
-                    .clip(RoundedCornerShape(26.dp)),
-                cornerRadius = 26.dp,
-                forceGlass = true
-            ) {
-                content()
-            }
-        }
-    }
-
-    WidgetFrame {
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(item.heightDp.dp)
+            .clip(RoundedCornerShape(26.dp)),
+        cornerRadius = 26.dp,
+        forceGlass = true
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (!isLayoutLocked) {
                 Row(
@@ -1306,7 +1525,8 @@ private fun LiquidGlassAppWidgetCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (appWidgetHost != null && providerInfo != null) {
@@ -1318,7 +1538,6 @@ private fun LiquidGlassAppWidgetCard(
                             }
                             val hostView = appWidgetHost.createView(ctx.applicationContext, item.appWidgetId, providerInfo).apply {
                                 setAppWidget(item.appWidgetId, providerInfo)
-                                setPadding(0, 0, 0, 0)
                                 LiquidGlassWidgetTransformer.applyLiquidGlassTransform(this, forceLiquidGlass)
                             }
                             container.addView(
@@ -1334,7 +1553,6 @@ private fun LiquidGlassAppWidgetCard(
                             container.onLongPress = { if (!isLayoutLocked) showWidgetMenu = true }
                             val child = container.getChildAt(0)
                             if (child is android.appwidget.AppWidgetHostView) {
-                                child.setPadding(0, 0, 0, 0)
                                 LiquidGlassWidgetTransformer.applyLiquidGlassTransform(child, forceLiquidGlass)
                                 child.scaleX = fitScale
                                 child.scaleY = fitScale
