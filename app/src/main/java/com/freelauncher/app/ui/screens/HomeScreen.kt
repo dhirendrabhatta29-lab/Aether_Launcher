@@ -716,29 +716,12 @@ fun HomeScreen(
             var dateSlideIndex by remember { mutableIntStateOf(0) }
             val dateElement: @Composable () -> Unit = {
                 if (elCfg.showDate || isEditMode) {
-                    var dateSwipeDx by remember { mutableFloatStateOf(0f) }
                     val showEventsSlide = dateSlideIndex == 1 && upcomingHomeEvents.isNotEmpty()
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .scale((clockAnimScale * elCfg.dateScale).coerceIn(0.6f, 1.5f))
-                            .pointerInput(upcomingHomeEvents.size) {
-                                if (upcomingHomeEvents.isNotEmpty() && !isEditMode) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { dateSwipeDx = 0f },
-                                        onDragEnd = {
-                                            if (kotlin.math.abs(dateSwipeDx) > 36f) {
-                                                LauncherHaptics.playTick(context)
-                                                dateSlideIndex = if (dateSlideIndex == 0) 1 else 0
-                                            }
-                                        }
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        dateSwipeDx += dragAmount
-                                    }
-                                }
-                            }
                     ) {
                         AnimatedContent(
                             targetState = showEventsSlide,
@@ -757,7 +740,16 @@ fun HomeScreen(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
                                         .combinedClickable(
-                                            onClick = { if (!isEditMode) onOpenCalendar() },
+                                            onClick = {
+                                                if (!isEditMode) {
+                                                    if (upcomingHomeEvents.isNotEmpty()) {
+                                                        LauncherHaptics.playTick(context)
+                                                        dateSlideIndex = 1
+                                                    } else {
+                                                        onOpenCalendar()
+                                                    }
+                                                }
+                                            },
                                             onLongClick = {
                                                 if (!isEditMode) {
                                                     LauncherHaptics.playTick(context)
@@ -785,10 +777,22 @@ fun HomeScreen(
                                     }.timeInMillis
                                 }
                                 Surface(
-                                    onClick = { if (!isEditMode) onOpenCalendar() },
                                     shape = RoundedCornerShape(16.dp),
                                     color = Color.Black.copy(alpha = 0.28f),
-                                    border = androidx.compose.foundation.BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f))
+                                    border = androidx.compose.foundation.BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .combinedClickable(
+                                            onClick = {
+                                                if (!isEditMode) {
+                                                    LauncherHaptics.playTick(context)
+                                                    dateSlideIndex = 0
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!isEditMode) onOpenCalendar()
+                                            }
+                                        )
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 260.dp),

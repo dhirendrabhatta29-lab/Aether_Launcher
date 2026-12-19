@@ -1238,9 +1238,9 @@ private fun LiquidGlassAppWidgetCard(
         val colW = (totalGridW - GRID_GAP_DP * (GRID_COLUMNS - 1)).toFloat() / GRID_COLUMNS.toFloat()
         (colW * colSpan + GRID_GAP_DP * (colSpan - 1)).roundToInt().coerceAtLeast(64)
     }
-    val innerWidthDp = (slotWidthDp - 16).coerceAtLeast(48)
+    val blockWidthDp = slotWidthDp.coerceAtLeast(48)
     val headerDp = if (!isLayoutLocked) 24 else 0
-    val innerHeightDp = (item.heightDp - headerDp - 10).coerceAtLeast(36)
+    val blockHeightDp = (item.heightDp - headerDp).coerceAtLeast(40)
 
     // Keep widget internals proportioned accurately even on small 1-col or 1-row tiles
     val densityVal = density.density.coerceAtLeast(1f)
@@ -1248,22 +1248,40 @@ private fun LiquidGlassAppWidgetCard(
     val rawMinH = providerInfo?.let { if (it.minResizeHeight > 0) it.minResizeHeight else it.minHeight } ?: 0
     val minSlotW = (rawMinW / densityVal).roundToInt().coerceIn(0, 220)
     val minSlotH = (rawMinH / densityVal).roundToInt().coerceIn(0, 150)
-    val virtualWidthDp = maxOf(innerWidthDp, minSlotW)
-    val virtualHeightDp = maxOf(innerHeightDp, minSlotH)
+    val virtualWidthDp = maxOf(blockWidthDp, minSlotW)
+    val virtualHeightDp = maxOf(blockHeightDp, minSlotH)
     val fitScale = minOf(
-        innerWidthDp.toFloat() / virtualWidthDp.toFloat(),
-        innerHeightDp.toFloat() / virtualHeightDp.toFloat(),
+        blockWidthDp.toFloat() / virtualWidthDp.toFloat(),
+        blockHeightDp.toFloat() / virtualHeightDp.toFloat(),
         1f
-    ).coerceIn(0.45f, 1f)
+    ).coerceIn(0.55f, 1f)
 
-    LiquidGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(item.heightDp.dp)
-            .clip(RoundedCornerShape(26.dp)),
-        cornerRadius = 26.dp,
-        forceGlass = true
-    ) {
+    @Composable
+    fun WidgetFrame(content: @Composable () -> Unit) {
+        if (isLayoutLocked && !forceLiquidGlass) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(item.heightDp.dp)
+                    .clip(RoundedCornerShape(26.dp))
+            ) {
+                content()
+            }
+        } else {
+            LiquidGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(item.heightDp.dp)
+                    .clip(RoundedCornerShape(26.dp)),
+                cornerRadius = 26.dp,
+                forceGlass = true
+            ) {
+                content()
+            }
+        }
+    }
+
+    WidgetFrame {
         Column(modifier = Modifier.fillMaxSize()) {
             if (!isLayoutLocked) {
                 Row(
@@ -1300,6 +1318,7 @@ private fun LiquidGlassAppWidgetCard(
                             }
                             val hostView = appWidgetHost.createView(ctx.applicationContext, item.appWidgetId, providerInfo).apply {
                                 setAppWidget(item.appWidgetId, providerInfo)
+                                setPadding(0, 0, 0, 0)
                                 LiquidGlassWidgetTransformer.applyLiquidGlassTransform(this, forceLiquidGlass)
                             }
                             container.addView(
@@ -1315,18 +1334,19 @@ private fun LiquidGlassAppWidgetCard(
                             container.onLongPress = { if (!isLayoutLocked) showWidgetMenu = true }
                             val child = container.getChildAt(0)
                             if (child is android.appwidget.AppWidgetHostView) {
+                                child.setPadding(0, 0, 0, 0)
                                 LiquidGlassWidgetTransformer.applyLiquidGlassTransform(child, forceLiquidGlass)
-                                child.scaleX = 1f
-                                child.scaleY = 1f
-                                val targetSizeKey = innerWidthDp to innerHeightDp
+                                child.scaleX = fitScale
+                                child.scaleY = fitScale
+                                val targetSizeKey = virtualWidthDp to virtualHeightDp
                                 if (container.tag != targetSizeKey) {
                                     container.tag = targetSizeKey
                                     try {
                                         val opts = Bundle().apply {
-                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, innerWidthDp)
-                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, innerWidthDp)
-                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, innerHeightDp)
-                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, innerHeightDp)
+                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, virtualWidthDp)
+                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, virtualWidthDp)
+                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, virtualHeightDp)
+                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, virtualHeightDp)
                                         }
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                             child.updateAppWidgetSize(opts, listOf(SizeF(virtualWidthDp.toFloat(), virtualHeightDp.toFloat())))

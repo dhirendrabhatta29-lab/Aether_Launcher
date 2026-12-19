@@ -299,6 +299,7 @@ private fun HeroBalanceCard(hasPerm: Boolean, stats: TimeAwayStats?) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = androidx.compose.foundation.BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -327,9 +328,9 @@ private fun HeroBalanceCard(hasPerm: Boolean, stats: TimeAwayStats?) {
                 if (hasPerm && stats != null) {
                     val isLess = delta <= 0
                     val pillColor = if (isLess) Color(0xFF4ADE80) else Color(0xFFFBBF24)
-                    val deltaText = if (delta == 0) "Right on average"
-                    else if (isLess) "${fmtMins(abs(delta))} less than usual"
-                    else "${fmtMins(delta)} more than usual"
+                    val deltaText = if (delta == 0) "On avg"
+                    else if (isLess) "−${fmtMins(abs(delta))} vs avg"
+                    else "+${fmtMins(delta)} vs avg"
 
                     Surface(
                         shape = CircleShape,
@@ -339,6 +340,8 @@ private fun HeroBalanceCard(hasPerm: Boolean, stats: TimeAwayStats?) {
                             text = deltaText,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = pillColor,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -374,20 +377,26 @@ private fun HeroBalanceCard(hasPerm: Boolean, stats: TimeAwayStats?) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                            Text("On phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        }
                         Text(
-                            text = if (hasPerm) "On phone: ${fmtMins(screenMins)} ($onPct%)" else "On phone: --",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (hasPerm) "${fmtMins(screenMins)} ($onPct%)" else "--",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
+                            Text("Off phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        }
                         Text(
-                            text = if (hasPerm) "Off phone: ${fmtMins(offMins)} ($offPct%)" else "Off phone: --",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (hasPerm) "${fmtMins(offMins)} ($offPct%)" else "--",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -427,9 +436,9 @@ private fun QuickMetricsRow(hasPerm: Boolean, stats: TimeAwayStats?) {
             modifier = Modifier.weight(1f).fillMaxHeight()
         )
         QuickMetricTile(
-            label = "Longest Break",
+            label = "Best Break",
             value = if (hasPerm) fmtMins(longestBreak) else "--",
-            sub = "Best stretch",
+            sub = "Longest stretch",
             modifier = Modifier.weight(1f).fillMaxHeight()
         )
     }
@@ -440,6 +449,7 @@ private fun QuickMetricTile(label: String, value: String, sub: String, modifier:
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = modifier
     ) {
@@ -448,7 +458,7 @@ private fun QuickMetricTile(label: String, value: String, sub: String, modifier:
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -480,6 +490,7 @@ private fun DailyBudgetCard(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -496,24 +507,32 @@ private fun DailyBudgetCard(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(
+                    Surface(
                         onClick = { onAdjustBudget(-30) },
-                        modifier = Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        modifier = Modifier.size(30.dp)
                     ) {
-                        Icon(Icons.Default.Remove, contentDescription = "Decrease budget", modifier = Modifier.size(14.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Remove, contentDescription = "Decrease budget", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        }
                     }
                     Text(
                         text = if (hasPerm) "$pctUsed%" else fmtMins(dailyBudgetMins),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = fillColor
                     )
-                    IconButton(
+                    Surface(
                         onClick = { onAdjustBudget(30) },
-                        modifier = Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        modifier = Modifier.size(30.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Increase budget", modifier = Modifier.size(14.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Add, contentDescription = "Increase budget", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
@@ -572,6 +591,7 @@ private fun HourlyDotRhythmCard(hasPerm: Boolean, stats: TimeAwayStats?) {
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -579,20 +599,23 @@ private fun HourlyDotRhythmCard(hasPerm: Boolean, stats: TimeAwayStats?) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("When You Used It", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                    Text(callout, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("When You Used It", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                    Text(callout, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
                 ) {
                     Text(
                         text = selectedHour?.let { "${fmtHour(it)} · ${hourly[it]}m" } ?: "Tap hour",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -660,12 +683,13 @@ private fun WhereTimeWentCard(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Where Time Went", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                Text("Where Time Went", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
                 Text("Share of screen time", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
 
@@ -745,24 +769,25 @@ private fun ThisWeekCard(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("This Week", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                    Text(
-                        text = if (hasPerm && history.isNotEmpty()) "Avg ${fmtMins(avgMins)}/day · Best break ${fmtMins(bestBreakMins)}" else "7-day screen time vs budget",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("This Week", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                    Text("Dashed = budget", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFBBF24))
                 }
-                Text("Dashed = budget", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                Text(
+                    text = if (hasPerm && history.isNotEmpty()) "Avg ${fmtMins(avgMins)}/day · Best break ${fmtMins(bestBreakMins)}" else "7-day screen time vs budget",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
 
             if (!hasPerm || history.isEmpty()) {
