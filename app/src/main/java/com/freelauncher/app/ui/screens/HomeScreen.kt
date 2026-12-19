@@ -128,7 +128,7 @@ fun HomeScreen(
     onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
     isActivePage: Boolean = true
 ) {
-    BackHandler(enabled = true) {
+    BackHandler(enabled = isActivePage && (state.isClockEditMode || scribbleState.isActive)) {
         if (state.isClockEditMode) {
             onClockEditModeToggled(false)
         } else if (scribbleState.isActive) {
@@ -705,37 +705,159 @@ fun HomeScreen(
                 }
             }
 
+            val upcomingHomeEvents by produceState<List<com.freelauncher.app.ui.util.BsCalendarEvent>>(
+                initialValue = emptyList(),
+                dateText
+            ) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    BikramSambatCalendar.queryUpcomingEvents(context, limit = 3)
+                }
+            }
+            var dateSlideIndex by remember { mutableIntStateOf(0) }
             val dateElement: @Composable () -> Unit = {
                 if (elCfg.showDate || isEditMode) {
-                    Text(
-                        text = dateText,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (elCfg.showDate) 0.92f else 0.3f),
-                        textAlign = TextAlign.Center,
+                    var dateSwipeDx by remember { mutableFloatStateOf(0f) }
+                    val showEventsSlide = dateSlideIndex == 1 && upcomingHomeEvents.isNotEmpty()
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .scale((clockAnimScale * elCfg.dateScale).coerceIn(0.6f, 1.5f))
-                            .clip(RoundedCornerShape(12.dp))
-                            .combinedClickable(
-                                onClick = { if (!isEditMode) onOpenCalendar() },
-                                onLongClick = {
-                                    if (!isEditMode) {
-                                        LauncherHaptics.playTick(context)
-                                        val nextBs = !elCfg.useBikramSambatDate
-                                        onHomeElementsConfigChanged(elCfg.copy(useBikramSambatDate = nextBs))
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            if (nextBs) "Switched to Bikram Sambat Date" else "Switched to Gregorian Date",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
+                            .pointerInput(upcomingHomeEvents.size) {
+                                if (upcomingHomeEvents.isNotEmpty() && !isEditMode) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { dateSwipeDx = 0f },
+                                        onDragEnd = {
+                                            if (kotlin.math.abs(dateSwipeDx) > 36f) {
+                                                LauncherHaptics.playTick(context)
+                                                dateSlideIndex = if (dateSlideIndex == 0) 1 else 0
+                                            }
+                                        }
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        dateSwipeDx += dragAmount
                                     }
                                 }
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("home_date_text")
-                    )
+                            }
+                    ) {
+                        AnimatedContent(
+                            targetState = showEventsSlide,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                            label = "home_date_events_slide"
+                        ) { isEvents ->
+                            if (!isEvents) {
+                                Text(
+                                    text = dateText,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Normal,
+                                        letterSpacing = 0.5.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (elCfg.showDate) 0.92f else 0.3f),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .combinedClickable(
+                                            onClick = { if (!isEditMode) onOpenCalendar() },
+                                            onLongClick = {
+                                                if (!isEditMode) {
+                                                    LauncherHaptics.playTick(context)
+                                                    val nextBs = !elCfg.useBikramSambatDate
+                                                    onHomeElementsConfigChanged(elCfg.copy(useBikramSambatDate = nextBs))
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        if (nextBs) "Switched to Bikram Sambat Date" else "Switched to Gregorian Date",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("home_date_text")
+                                )
+                            } else {
+                                val timeFmt = remember { java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()) }
+                                val todayStartMs = remember {
+                                    Calendar.getInstance().apply {
+                                        set(Calendar.HOUR_OF_DAY, 0)
+                                        set(Calendar.MINUTE, 0)
+                                        set(Calendar.SECOND, 0)
+                                        set(Calendar.MILLISECOND, 0)
+                                    }.timeInMillis
+                                }
+                                Surface(
+                                    onClick = { if (!isEditMode) onOpenCalendar() },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color.Black.copy(alpha = 0.28f),
+                                    border = androidx.compose.foundation.BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 260.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        upcomingHomeEvents.take(2).forEach { ev ->
+                                            val evCal = Calendar.getInstance().apply {
+                                                timeInMillis = ev.startMillis
+                                                set(Calendar.HOUR_OF_DAY, 0)
+                                                set(Calendar.MINUTE, 0)
+                                                set(Calendar.SECOND, 0)
+                                                set(Calendar.MILLISECOND, 0)
+                                            }
+                                            val daysAway = ((evCal.timeInMillis - todayStartMs) / 86_400_000L).toInt().coerceAtLeast(0)
+                                            val whenLabel = when (daysAway) {
+                                                0 -> if (ev.allDay) "Today" else timeFmt.format(Date(ev.startMillis))
+                                                1 -> "Tomorrow"
+                                                else -> "${ev.bsDate.shortMonthName} ${ev.bsDate.day}"
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = ev.title,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                                    color = Color.White.copy(alpha = 0.92f),
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                Text(
+                                                    text = whenLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (upcomingHomeEvents.isNotEmpty() && !isEditMode) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        LauncherHaptics.playTick(context)
+                                        dateSlideIndex = if (dateSlideIndex == 0) 1 else 0
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (dateSlideIndex == 0) 5.dp else 4.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = if (dateSlideIndex == 0) 0.75f else 0.28f))
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (dateSlideIndex == 1) 5.dp else 4.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = if (dateSlideIndex == 1) 0.75f else 0.28f))
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -788,130 +910,254 @@ fun HomeScreen(
                     }
                     var isTorchOn by remember { mutableStateOf(false) }
 
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(elCfg.quickActionsSpacingDp.dp),
-                        modifier = Modifier
-                            .scale(clockAnimScale.coerceAtMost(1.1f))
-                            .graphicsLayer { alpha = elCfg.quickActionsOpacity }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        state.homeQuickIconKeys.chunked(6).forEach { rowKeys ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(elCfg.quickActionsSpacingDp.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                        rowKeys.forEach { key ->
-                            val customApp = remember(key, state.installedApps) {
-                                if (key.startsWith("app:")) {
-                                    val pkg = key.removePrefix("app:")
-                                    state.installedApps.find { it.packageName == pkg }
-                                } else null
-                            }
-                            val (iconVec, contentDesc) = when (key) {
-                                "music" -> Icons.Outlined.MusicNote to "Music"
-                                "phone" -> Icons.Outlined.Call to "Phone"
-                                "camera" -> Icons.Outlined.CameraAlt to "Camera"
-                                "messages" -> Icons.AutoMirrored.Outlined.Chat to "Messages"
-                                "calendar" -> Icons.Outlined.CalendarToday to "Calendar"
-                                "torch" -> Icons.Outlined.FlashlightOn to "Torch"
-                                "settings" -> Icons.Outlined.Settings to "Settings"
-                                else -> Icons.Outlined.MusicNote to (customApp?.label ?: key)
-                            }
-                            val onActionClick: () -> Unit = {
-                                LauncherHaptics.playClick(context)
-                                if (customApp != null) {
-                                    onLaunchApp(customApp)
-                                } else when (key) {
-                                    "music" -> onOpenMusicPlayer()
-                                    "phone" -> onOpenDialer()
-                                    "camera" -> {
-                                        if (cameraApp != null) onLaunchApp(cameraApp)
-                                        else try {
-                                            context.startActivity(android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply { addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) })
-                                        } catch (_: Exception) { onOpenSearch() }
-                                    }
-                                    "messages" -> {
-                                        if (whatsappApp != null) onLaunchApp(whatsappApp)
-                                        else try {
-                                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_APP_MESSAGING); addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) })
-                                        } catch (_: Exception) { onOpenSearch() }
-                                    }
-                                    "calendar" -> onOpenCalendar()
-                                    "torch" -> {
-                                        try {
-                                            val cm = context.getSystemService(android.content.Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
-                                            val camId = cm?.cameraIdList?.firstOrNull()
-                                            if (camId != null) {
-                                                isTorchOn = !isTorchOn
-                                                cm.setTorchMode(camId, isTorchOn)
-                                            }
-                                        } catch (_: Exception) {}
-                                    }
-                                    "settings" -> onOpenSettings()
+                    @Composable
+                    fun QuickActionIconItem(key: String, modifier: Modifier = Modifier) {
+                        val customApp = remember(key, state.installedApps) {
+                            if (key.startsWith("app:")) {
+                                val pkg = key.removePrefix("app:")
+                                state.installedApps.find { it.packageName == pkg }
+                            } else null
+                        }
+                        val (iconVec, contentDesc) = when (key) {
+                            "music" -> Icons.Outlined.MusicNote to "Music"
+                            "phone" -> Icons.Outlined.Call to "Phone"
+                            "camera" -> Icons.Outlined.CameraAlt to "Camera"
+                            "messages" -> Icons.AutoMirrored.Outlined.Chat to "Messages"
+                            "calendar" -> Icons.Outlined.CalendarToday to "Calendar"
+                            "torch" -> Icons.Outlined.FlashlightOn to "Torch"
+                            "settings" -> Icons.Outlined.Settings to "Settings"
+                            else -> Icons.Outlined.MusicNote to (customApp?.label ?: key)
+                        }
+                        val onActionClick: () -> Unit = {
+                            LauncherHaptics.playClick(context)
+                            if (customApp != null) {
+                                onLaunchApp(customApp)
+                            } else when (key) {
+                                "music" -> onOpenMusicPlayer()
+                                "phone" -> onOpenDialer()
+                                "camera" -> {
+                                    if (cameraApp != null) onLaunchApp(cameraApp)
+                                    else try {
+                                        context.startActivity(android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply { addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) })
+                                    } catch (_: Exception) { onOpenSearch() }
                                 }
+                                "messages" -> {
+                                    if (whatsappApp != null) onLaunchApp(whatsappApp)
+                                    else try {
+                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_APP_MESSAGING); addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) })
+                                    } catch (_: Exception) { onOpenSearch() }
+                                }
+                                "calendar" -> onOpenCalendar()
+                                "torch" -> {
+                                    try {
+                                        val cm = context.getSystemService(android.content.Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
+                                        val camId = cm?.cameraIdList?.firstOrNull()
+                                        if (camId != null) {
+                                            isTorchOn = !isTorchOn
+                                            cm.setTorchMode(camId, isTorchOn)
+                                        }
+                                    } catch (_: Exception) {}
+                                }
+                                "settings" -> onOpenSettings()
                             }
+                        }
 
-                            val pillBgModifier = when (state.homeQuickIconsStyle) {
-                                "none" -> Modifier
-                                "solid" -> Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape).border(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape)
-                                "material3" -> Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape).border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape)
-                                "blur" -> Modifier.background(Color.White.copy(alpha = 0.16f), CircleShape).border(0.9.dp, Color.White.copy(alpha = 0.34f), CircleShape)
-                                "liquid" -> Modifier
-                                    .background(Brush.linearGradient(colors = listOf(Color.White.copy(alpha = 0.28f), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f), Color.White.copy(alpha = 0.12f))), CircleShape)
-                                    .border(1.1.dp, Brush.linearGradient(colors = listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.35f))), CircleShape)
-                                else -> Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), CircleShape).border(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), CircleShape)
-                            }
+                        val pillBgModifier = when (state.homeQuickIconsStyle) {
+                            "none" -> Modifier
+                            "solid" -> Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape).border(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape)
+                            "material3" -> Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape).border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape)
+                            "blur" -> Modifier.background(Color.White.copy(alpha = 0.16f), CircleShape).border(0.9.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                            "liquid" -> Modifier
+                                .background(Brush.linearGradient(colors = listOf(Color.White.copy(alpha = 0.28f), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f), Color.White.copy(alpha = 0.12f))), CircleShape)
+                                .border(1.1.dp, Brush.linearGradient(colors = listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.35f))), CircleShape)
+                            else -> Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), CircleShape).border(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), CircleShape)
+                        }
 
-                            val quickSizeDp = state.homeQuickIconsSizeDp.coerceIn(28, 56)
-                            val iconGlyphColor = when {
-                                key == "torch" && isTorchOn -> MaterialTheme.colorScheme.primary
-                                state.homeQuickIconsStyle == "material3" -> MaterialTheme.colorScheme.onPrimaryContainer
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f)
-                            }
+                        val quickSizeDp = state.homeQuickIconsSizeDp.coerceIn(28, 56)
+                        val iconGlyphColor = when {
+                            key == "torch" && isTorchOn -> MaterialTheme.colorScheme.primary
+                            state.homeQuickIconsStyle == "material3" -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f)
+                        }
 
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(quickSizeDp.dp)
-                                    .clip(CircleShape)
-                                    .then(pillBgModifier)
-                                    .combinedClickable(
-                                        enabled = !isEditMode,
-                                        onClick = onActionClick,
-                                        onLongClick = {
-                                            if (customApp != null) {
-                                                LauncherHaptics.playLongPress(context)
-                                                try {
-                                                    val infoIntent = android.content.Intent(
-                                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                        android.net.Uri.fromParts("package", customApp.packageName, null)
-                                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    context.startActivity(infoIntent)
-                                                } catch (_: Exception) {
-                                                }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = modifier
+                                .size(quickSizeDp.dp)
+                                .clip(CircleShape)
+                                .then(pillBgModifier)
+                                .combinedClickable(
+                                    enabled = !isEditMode,
+                                    onClick = onActionClick,
+                                    onLongClick = {
+                                        if (customApp != null) {
+                                            LauncherHaptics.playLongPress(context)
+                                            try {
+                                                val infoIntent = android.content.Intent(
+                                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    android.net.Uri.fromParts("package", customApp.packageName, null)
+                                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                context.startActivity(infoIntent)
+                                            } catch (_: Exception) {
                                             }
                                         }
-                                    )
-                                    .testTag("home_quick_icon_$key")
+                                    }
+                                )
+                                .testTag("home_quick_icon_$key")
+                        ) {
+                            val lookupKey = if (key.startsWith("app:")) key.removePrefix("app:") else key
+                            val lawnicon = remember(lookupKey) {
+                                LawniconsQuickIconRegistry.resolve(context, lookupKey)
+                            }
+                            if (lawnicon != null) {
+                                LawniconGlyph(
+                                    iconData = lawnicon,
+                                    tint = iconGlyphColor,
+                                    modifier = Modifier.size((quickSizeDp * 0.54f).dp)
+                                )
+                            } else {
+                                val quickIconVec = if (key.startsWith("app:")) resolveQuickActionIconForApp(customApp, lookupKey) else iconVec
+                                Icon(imageVector = quickIconVec, contentDescription = contentDesc, tint = iconGlyphColor, modifier = Modifier.size((quickSizeDp * 0.47f).dp))
+                            }
+                        }
+                    }
+
+                    val keys = state.homeQuickIconKeys
+                    val quickSizeDp = state.homeQuickIconsSizeDp.coerceIn(28, 56)
+                    val colGap = elCfg.quickActionsSpacingDp.dp
+                    val rowGap = elCfg.quickActionsRowGapDp.dp
+                    val containerMod = Modifier
+                        .scale(clockAnimScale.coerceAtMost(1.1f))
+                        .graphicsLayer { alpha = elCfg.quickActionsOpacity }
+                        .padding(vertical = 4.dp)
+
+                    when (elCfg.quickActionsLayoutStyle) {
+                        "circular" -> {
+                            val n = keys.size
+                            val radiusDp = (quickSizeDp * 0.9f + n * 4f + elCfg.quickActionsSpacingDp).coerceIn(48f, 128f)
+                            val boxSizeDp = (radiusDp * 2f + quickSizeDp + 8f).dp
+                            val radiusPx = with(density) { radiusDp.dp.toPx() }
+                            Box(
+                                modifier = containerMod.size(boxSizeDp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                val lookupKey = if (key.startsWith("app:")) key.removePrefix("app:") else key
-                                val lawnicon = remember(lookupKey) {
-                                    LawniconsQuickIconRegistry.resolve(context, lookupKey)
-                                }
-                                if (lawnicon != null) {
-                                    LawniconGlyph(
-                                        iconData = lawnicon,
-                                        tint = iconGlyphColor,
-                                        modifier = Modifier.size((quickSizeDp * 0.54f).dp)
+                                keys.forEachIndexed { idx, key ->
+                                    val angle = (2.0 * Math.PI * idx / n.coerceAtLeast(1)) - (Math.PI / 2.0)
+                                    val xPx = (radiusPx * kotlin.math.cos(angle)).roundToInt()
+                                    val yPx = (radiusPx * kotlin.math.sin(angle)).roundToInt()
+                                    QuickActionIconItem(
+                                        key = key,
+                                        modifier = Modifier.offset { IntOffset(xPx, yPx) }
                                     )
-                                } else {
-                                    val quickIconVec = if (key.startsWith("app:")) resolveQuickActionIconForApp(customApp, lookupKey) else iconVec
-                                    Icon(imageVector = quickIconVec, contentDescription = contentDesc, tint = iconGlyphColor, modifier = Modifier.size((quickSizeDp * 0.47f).dp))
                                 }
                             }
                         }
+                        "butterfly" -> {
+                            val half = (keys.size + 1) / 2
+                            val leftWing = keys.take(half)
+                            val rightWing = keys.drop(half)
+                            Row(
+                                modifier = containerMod,
+                                horizontalArrangement = Arrangement.spacedBy((elCfg.quickActionsSpacingDp * 2 + 12).dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(rowGap),
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    leftWing.chunked(2).forEachIndexed { rIdx, pair ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(colGap),
+                                            modifier = Modifier.padding(end = if (rIdx % 2 == 1) 10.dp else 0.dp)
+                                        ) {
+                                            pair.forEach { QuickActionIconItem(it) }
+                                        }
+                                    }
+                                }
+                                if (rightWing.isNotEmpty()) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(rowGap),
+                                        horizontalAlignment = Alignment.Start
+                                    ) {
+                                        rightWing.chunked(2).forEachIndexed { rIdx, pair ->
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(colGap),
+                                                modifier = Modifier.padding(start = if (rIdx % 2 == 1) 10.dp else 0.dp)
+                                            ) {
+                                                pair.forEach { QuickActionIconItem(it) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
+                        "arc" -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(rowGap),
+                                modifier = containerMod
+                            ) {
+                                keys.chunked(6).forEach { rowKeys ->
+                                    val mid = (rowKeys.size - 1) / 2f
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(colGap),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(bottom = 12.dp)
+                                    ) {
+                                        rowKeys.forEachIndexed { i, key ->
+                                            val distFromCenter = kotlin.math.abs(i - mid)
+                                            val yDrop = (distFromCenter * distFromCenter * 4.5f).dp
+                                            QuickActionIconItem(
+                                                key = key,
+                                                modifier = Modifier.offset(y = yDrop)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "diamond" -> {
+                            val rows = buildList {
+                                var cursor = 0
+                                val pattern = listOf(1, 3, 5, 3, 1)
+                                var pIdx = 0
+                                while (cursor < keys.size) {
+                                    val takeCount = pattern[pIdx % pattern.size].coerceAtMost(keys.size - cursor)
+                                    add(keys.subList(cursor, cursor + takeCount))
+                                    cursor += takeCount
+                                    pIdx++
+                                }
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(rowGap),
+                                modifier = containerMod
+                            ) {
+                                rows.forEach { rowKeys ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(colGap),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        rowKeys.forEach { QuickActionIconItem(it) }
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(rowGap),
+                                modifier = containerMod
+                            ) {
+                                keys.chunked(6).forEach { rowKeys ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(colGap),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        rowKeys.forEach { QuickActionIconItem(it) }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1569,9 +1815,10 @@ fun HomeScreen(
 
         // OneUI native shade handles pulldown blur cleanly without competing overlays
 
-        // iOS-style Finder Pill Button (Home screen only, placement configurable)
+        // iOS-style Finder Pill Button (Home screen only, placement & size configurable)
         if (!isEditMode && !scribbleState.isActive && !state.hideEverythingOnHome) {
             val finderBlurConfig by com.freelauncher.app.ui.util.SearchBarBlurStore.observe(context).collectAsState()
+            val pillScale = state.homeElementsConfig.finderPillScale.coerceIn(0.75f, 1.40f)
             val finderAlignment = when (state.finderButtonPlacement) {
                 "bottom_left" -> Alignment.BottomStart
                 "bottom_center" -> Alignment.BottomCenter
@@ -1585,7 +1832,7 @@ fun HomeScreen(
                         end = state.finderButtonOffsetXDp.coerceIn(8, 64).dp,
                         bottom = state.finderButtonOffsetYDp.coerceIn(12, 160).dp
                     )
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = (48f * pillScale).dp)
                     .clip(CircleShape)
                     .border(
                         width = 0.85.dp,
@@ -1611,25 +1858,25 @@ fun HomeScreen(
             ) {
                 com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
                     config = finderBlurConfig,
-                    cornerRadius = 28.dp,
+                    cornerRadius = (28f * pillScale).dp,
                     modifier = Modifier.matchParentSize()
                 )
                 Row(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(horizontal = (24f * pillScale).dp, vertical = (14f * pillScale).dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy((8f * pillScale).dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Finder Search",
                         tint = Color.White.copy(alpha = 0.94f),
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size((20f * pillScale).dp)
                     )
                     Text(
                         text = "Search",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
+                            fontSize = (15f * pillScale).sp,
                             letterSpacing = 0.25.sp
                         ),
                         color = Color.White.copy(alpha = 0.94f)

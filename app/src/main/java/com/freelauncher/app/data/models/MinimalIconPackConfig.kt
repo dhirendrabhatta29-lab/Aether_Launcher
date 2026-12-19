@@ -28,6 +28,7 @@ enum class IconDisplayMode(val label: String, val subtitle: String) {
     MONOGRAM("Letter Monograms", "Minima Mono - Minimalist 2-letter badges beside app labels"),
     ORIGINAL("Original System Icons", "Standard Android app icons from installed apps"),
     ICON_PACK("Installed Icon Pack", "Icons loaded from installed third-party icon packs"),
+    LAWNICONS("Aether Lawnicons", "Built-in monochrome Lawnicons vector pack for all apps"),
     MINIMAL_CREATOR("Custom Minimal Icon Pack", "Cohesive minimal vector icons created with Icon Creator");
 
     companion object {

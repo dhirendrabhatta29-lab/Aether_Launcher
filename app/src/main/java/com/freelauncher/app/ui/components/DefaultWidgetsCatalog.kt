@@ -287,19 +287,10 @@ private fun BikramSambatCalendarWidgetContent(context: Context) {
             }
         }
 
-        val upcomingEvents by produceState<List<BsCalendarEvent>>(
-            initialValue = emptyList(),
-            refreshTrigger
-        ) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                BikramSambatCalendar.queryUpcomingEvents(context, limit = 3)
-            }
-        }
-
-        // Events summary for selected BS day (or next upcoming events if selected day has none)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
-        val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+        // Events summary for selected BS day (upcoming events moved to Homescreen swipeable date/events)
         if (eventsForSelectedDay.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+            val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
             eventsForSelectedDay.take(2).forEach { ev ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -321,63 +312,6 @@ private fun BikramSambatCalendarWidgetContent(context: Context) {
                     )
                 }
             }
-        } else if (upcomingEvents.isNotEmpty()) {
-            val todayStartMs = remember {
-                Calendar.getInstance().apply {
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-            }
-            Text(
-                text = "UPCOMING EVENTS",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 1.sp),
-                color = MaterialTheme.colorScheme.primary
-            )
-            upcomingEvents.take(2).forEach { ev ->
-                val evStartCal = Calendar.getInstance().apply {
-                    timeInMillis = ev.startMillis
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                val daysAway = ((evStartCal.timeInMillis - todayStartMs) / 86_400_000L).toInt().coerceAtLeast(0)
-                val whenLabel = when (daysAway) {
-                    0 -> if (ev.allDay) "Today" else timeFmt.format(Date(ev.startMillis))
-                    1 -> "Tomorrow"
-                    else -> "${ev.bsDate.shortMonthName} ${ev.bsDate.day} (${daysAway}d)"
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "• ${ev.title}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = whenLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        } else {
-            Text(
-                text = "No upcoming events",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 

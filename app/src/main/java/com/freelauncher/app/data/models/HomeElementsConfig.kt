@@ -22,8 +22,11 @@ data class HomeElementsConfig(
     val showWeatherPart: Boolean = true,
     val showBatteryPart: Boolean = true,
     val quickActionsSpacingDp: Int = 12,
+    val quickActionsRowGapDp: Int = 10,
     val quickActionsTopGapDp: Int = 10,
     val quickActionsOpacity: Float = 1.0f,
+    val quickActionsLayoutStyle: String = "grid", // "grid", "circular", "butterfly", "arc", "diamond"
+    val finderPillScale: Float = 1.0f,
     val showGreeting: Boolean = true,
     val greetingScale: Float = 1.0f,
     val greetingStyle: String = "plain", // "plain", "italic", "pill", "frosted"
@@ -61,8 +64,11 @@ data class HomeElementsConfig(
                 "showWeatherPart=${cfg.showWeatherPart}",
                 "showBatteryPart=${cfg.showBatteryPart}",
                 "quickActionsSpacingDp=${cfg.quickActionsSpacingDp.coerceIn(2, 36)}",
+                "quickActionsRowGapDp=${cfg.quickActionsRowGapDp.coerceIn(2, 32)}",
                 "quickActionsTopGapDp=${cfg.quickActionsTopGapDp.coerceIn(0, 32)}",
                 "quickActionsOpacity=${fmt(cfg.quickActionsOpacity, 0.25f, 1.0f)}",
+                "quickActionsLayoutStyle=${cfg.quickActionsLayoutStyle}",
+                "finderPillScale=${fmt(cfg.finderPillScale, 0.75f, 1.40f)}",
                 "showGreeting=${cfg.showGreeting}",
                 "greetingScale=${fmt(cfg.greetingScale, 0.7f, 1.5f)}",
                 "greetingStyle=${cfg.greetingStyle}",
@@ -112,8 +118,13 @@ data class HomeElementsConfig(
                 showWeatherPart = b("showWeatherPart", true),
                 showBatteryPart = b("showBatteryPart", true),
                 quickActionsSpacingDp = i("quickActionsSpacingDp", 12, 2, 36),
+                quickActionsRowGapDp = i("quickActionsRowGapDp", 10, 2, 32),
                 quickActionsTopGapDp = i("quickActionsTopGapDp", 10, 0, 32),
                 quickActionsOpacity = f("quickActionsOpacity", 1.0f, 0.25f, 1.0f),
+                quickActionsLayoutStyle = map["quickActionsLayoutStyle"]?.takeIf {
+                    it in setOf("grid", "circular", "butterfly", "arc", "diamond")
+                } ?: "grid",
+                finderPillScale = f("finderPillScale", 1.0f, 0.75f, 1.40f),
                 showGreeting = b("showGreeting", true),
                 greetingScale = f("greetingScale", 1.0f, 0.7f, 1.5f),
                 greetingStyle = map["greetingStyle"]?.takeIf { it in setOf("plain", "italic", "pill", "frosted") } ?: "plain",

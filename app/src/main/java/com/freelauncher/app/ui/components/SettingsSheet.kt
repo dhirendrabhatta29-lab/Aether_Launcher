@@ -1399,43 +1399,104 @@ fun SettingsSheet(
 
                                     if (showQuickIconAppPicker) {
                                         var appQuery by remember { mutableStateOf("") }
-                                        val filteredApps = remember(installedApps, appQuery) {
-                                            if (appQuery.isBlank()) installedApps
-                                            else installedApps.filter { it.label.contains(appQuery, ignoreCase = true) }
+                                        var filterMode by remember { mutableStateOf("all") }
+                                        val selectedCustomCount = homeQuickIconKeys.count { it.startsWith("app:") }
+                                        val filteredApps = remember(installedApps, appQuery, filterMode, homeQuickIconKeys) {
+                                            installedApps.filter { app ->
+                                                val matchesQuery = appQuery.isBlank() ||
+                                                    app.label.contains(appQuery, ignoreCase = true) ||
+                                                    app.packageName.contains(appQuery, ignoreCase = true)
+                                                val matchesFilter = filterMode == "all" || ("app:${app.packageName}" in homeQuickIconKeys)
+                                                matchesQuery && matchesFilter
+                                            }
                                         }
                                         AlertDialog(
                                             onDismissRequest = { showQuickIconAppPicker = false },
-                                            title = { Text("Add App to Quick Icons") },
+                                            title = {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text("Quick Action Apps")
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = MaterialTheme.colorScheme.primaryContainer
+                                                    ) {
+                                                        Text(
+                                                            text = "$selectedCustomCount pinned",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        )
+                                                    }
+                                                }
+                                            },
                                             text = {
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     OutlinedTextField(
                                                         value = appQuery,
                                                         onValueChange = { appQuery = it },
-                                                        placeholder = { Text("Search installed apps...") },
+                                                        placeholder = { Text("Search apps by name or package...") },
                                                         singleLine = true,
                                                         modifier = Modifier.fillMaxWidth()
                                                     )
-                                                    LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
-                                                        items(filteredApps.take(40), key = { it.packageName }) { app ->
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        FilterChip(
+                                                            selected = filterMode == "all",
+                                                            onClick = { filterMode = "all" },
+                                                            label = { Text("All (${installedApps.size})", fontSize = 11.sp) }
+                                                        )
+                                                        FilterChip(
+                                                            selected = filterMode == "selected",
+                                                            onClick = { filterMode = "selected" },
+                                                            label = { Text("Selected ($selectedCustomCount)", fontSize = 11.sp) }
+                                                        )
+                                                    }
+                                                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                                                        items(filteredApps, key = { it.packageName }) { app ->
                                                             val appKey = "app:${app.packageName}"
                                                             val selected = appKey in homeQuickIconKeys
                                                             Row(
                                                                 modifier = Modifier
                                                                     .fillMaxWidth()
+                                                                    .clip(RoundedCornerShape(10.dp))
                                                                     .clickable {
                                                                         LauncherHaptics.playClick(context)
                                                                         onToggleHomeQuickIcon(appKey)
                                                                     }
-                                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                    .padding(vertical = 7.dp, horizontal = 6.dp),
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                                 verticalAlignment = Alignment.CenterVertically
                                                             ) {
-                                                                Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                                                                AppIcon(
+                                                                    app = app,
+                                                                    mode = com.freelauncher.app.data.models.IconDisplayMode.ORIGINAL,
+                                                                    iconPackManager = iconPackManager,
+                                                                    size = 30.dp
+                                                                )
+                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                    Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                                                    Text(app.categoryTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+                                                                }
                                                                 if (selected) {
                                                                     Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                                                 }
                                                             }
                                                         }
+                                                    }
+                                                }
+                                            },
+                                            dismissButton = {
+                                                if (selectedCustomCount > 0) {
+                                                    TextButton(onClick = {
+                                                        homeQuickIconKeys.filter { it.startsWith("app:") }.forEach { onToggleHomeQuickIcon(it) }
+                                                    }) {
+                                                        Text("Clear Apps", color = MaterialTheme.colorScheme.error)
                                                     }
                                                 }
                                             },
@@ -1659,6 +1720,28 @@ fun SettingsSheet(
                                             value = finderButtonOffsetXDp.toFloat(),
                                             onValueChange = { onFinderButtonOffsetXDpChanged(it.toInt()) },
                                             valueRange = 8f..64f
+                                        )
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Finder Pill Size",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                            Text(
+                                                text = "${(homeElementsConfig.finderPillScale * 100).toInt()}%",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Slider(
+                                            value = homeElementsConfig.finderPillScale,
+                                            onValueChange = { onHomeElementsConfigChanged(homeElementsConfig.copy(finderPillScale = it)) },
+                                            valueRange = 0.75f..1.40f
                                         )
                                     }
                                 }

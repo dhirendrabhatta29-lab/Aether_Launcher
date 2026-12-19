@@ -383,8 +383,38 @@ fun HomeElementsIndependentCustomizer(
                         Text(if (showQuickFineTune) "Hide Fine-Tune" else "Fine-Tune Size & Position", fontSize = 12.sp)
                     }
                     if (showQuickFineTune) {
+                        Text(
+                            text = "Arrangement Style",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "grid" to "Grid",
+                                "circular" to "Circular",
+                                "butterfly" to "Butterfly",
+                                "arc" to "Arc",
+                                "diamond" to "Diamond"
+                            ).forEach { (styleId, styleLabel) ->
+                                val selected = config.quickActionsLayoutStyle == styleId
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        LauncherHaptics.playClick(context)
+                                        onConfigChanged(config.copy(quickActionsLayoutStyle = styleId))
+                                    },
+                                    label = { Text(styleLabel, fontSize = 11.sp) }
+                                )
+                            }
+                        }
                         LabeledFloatSlider("Spacing Between Icons", "${config.quickActionsSpacingDp}dp", config.quickActionsSpacingDp.toFloat(), 2f..32f) {
                             onConfigChanged(config.copy(quickActionsSpacingDp = it.toInt()))
+                        }
+                        LabeledFloatSlider("Gap Between Rows", "${config.quickActionsRowGapDp}dp", config.quickActionsRowGapDp.toFloat(), 2f..32f) {
+                            onConfigChanged(config.copy(quickActionsRowGapDp = it.toInt()))
                         }
                         LabeledFloatSlider("Icon Circle Size", "${homeQuickIconsSizeDp}dp", homeQuickIconsSizeDp.toFloat(), 28f..56f) {
                             onHomeQuickIconsSizeDpChanged(it.toInt())

@@ -1288,8 +1288,7 @@ private fun LiquidGlassAppWidgetCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
                 if (appWidgetHost != null && providerInfo != null) {
@@ -1317,17 +1316,17 @@ private fun LiquidGlassAppWidgetCard(
                             val child = container.getChildAt(0)
                             if (child is android.appwidget.AppWidgetHostView) {
                                 LiquidGlassWidgetTransformer.applyLiquidGlassTransform(child, forceLiquidGlass)
-                                child.scaleX = fitScale
-                                child.scaleY = fitScale
-                                val targetSizeKey = virtualWidthDp to virtualHeightDp
+                                child.scaleX = 1f
+                                child.scaleY = 1f
+                                val targetSizeKey = innerWidthDp to innerHeightDp
                                 if (container.tag != targetSizeKey) {
                                     container.tag = targetSizeKey
                                     try {
                                         val opts = Bundle().apply {
-                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, virtualWidthDp)
-                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, virtualWidthDp)
-                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, virtualHeightDp)
-                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, virtualHeightDp)
+                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, innerWidthDp)
+                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, innerWidthDp)
+                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, innerHeightDp)
+                                            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, innerHeightDp)
                                         }
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                             child.updateAppWidgetSize(opts, listOf(SizeF(virtualWidthDp.toFloat(), virtualHeightDp.toFloat())))

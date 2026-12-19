@@ -212,6 +212,7 @@ fun IconPackSheet(
                                     text = when (mode) {
                                         IconDisplayMode.ORIGINAL -> "System Icons"
                                         IconDisplayMode.ICON_PACK -> "Icon Pack"
+                                        IconDisplayMode.LAWNICONS -> "Lawnicons"
                                         IconDisplayMode.MINIMAL_CREATOR -> "System Icons"
                                         IconDisplayMode.MONOGRAM -> "Monogram"
                                         IconDisplayMode.TEXT_ONLY -> "Text Only"

@@ -26,12 +26,15 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.freelauncher.app.data.models.*
 import com.freelauncher.app.data.service.IconPackManager
+import com.freelauncher.app.ui.util.LawniconGlyph
+import com.freelauncher.app.ui.util.LawniconsQuickIconRegistry
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -121,6 +124,50 @@ fun AppIcon(
                     size = size,
                     modifier = modifier
                 )
+            }
+        }
+
+        IconDisplayMode.LAWNICONS -> {
+            val ctx = LocalContext.current
+            val lawnicon = remember(app.packageName) {
+                LawniconsQuickIconRegistry.resolve(ctx, app.packageName)
+            }
+            if (lawnicon != null) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = modifier
+                        .size(size)
+                        .clip(RoundedCornerShape((size.value * 0.28f).dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.30f), RoundedCornerShape((size.value * 0.28f).dp))
+                ) {
+                    LawniconGlyph(
+                        iconData = lawnicon,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size((size.value * 0.60f).dp)
+                    )
+                }
+            } else {
+                val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName), app.packageName, app.activityName, iconPackManager) {
+                    if (iconPackManager != null) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
+                        }
+                    }
+                }
+                if (drawable != null) {
+                    DrawableImageIcon(
+                        drawable = drawable!!,
+                        size = size,
+                        modifier = modifier
+                    )
+                } else {
+                    MonogramIcon(
+                        monogram = app.monogram,
+                        size = size,
+                        modifier = modifier
+                    )
+                }
             }
         }
 

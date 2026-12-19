@@ -540,8 +540,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Hardware GPU Live Blur for Live Wallpapers + non-Home screens (quantized smoothly to prevent dim/bright jumps or IPC jitter)
-            val animatedWindowBlurPx by androidx.compose.animation.core.animateIntAsState(
+            // Hardware GPU Live Blur for Live Wallpapers + non-Home screens (direct 1:1 finger tracking in continuous canvas!)
+            val animatedOverlayBlurPx by androidx.compose.animation.core.animateIntAsState(
                 targetValue = targetBlurPx,
                 animationSpec = androidx.compose.animation.core.tween(
                     durationMillis = state.animWallpaperDurationMs,
@@ -549,7 +549,13 @@ class MainActivity : FragmentActivity() {
                 ),
                 label = "window_live_blur_px"
             )
-            val quantizedWindowBlurPx = if (animatedWindowBlurPx <= 2) 0 else ((animatedWindowBlurPx + 1) / 2) * 2
+            val smoothAwayFactor = pagerAwayFactor * pagerAwayFactor * (3f - 2f * pagerAwayFactor)
+            val effectiveBlurPx = if (inContinuousCanvas && !isOverlayBlurred && state.frostedSectionBackgrounds) {
+                (state.frostIntensity * 160f * smoothAwayFactor * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
+            } else {
+                animatedOverlayBlurPx
+            }
+            val quantizedWindowBlurPx = if (effectiveBlurPx <= 2) 0 else effectiveBlurPx
             LaunchedEffect(quantizedWindowBlurPx) {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, quantizedWindowBlurPx)
             }
