@@ -3,23 +3,31 @@ package com.freelauncher.app.ui.components
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -32,8 +40,13 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.freelauncher.app.data.models.AppItem
 import com.freelauncher.app.data.service.IconPackManager
 import com.freelauncher.app.data.service.ScribbleRecognizer
@@ -192,6 +205,7 @@ fun SamsungContinuousHomePager(
         val initialSlot = ringSlots.indexOfFirst { slotToScreen(it) == state.currentScreen }
             .let { if (it >= 0) it else homeSlotIndex }
 
+        val context = LocalContext.current
         var scrollPos by remember { mutableFloatStateOf(initialSlot.toFloat()) }
         var containerWidthPx by remember { mutableFloatStateOf(1080f) }
         var isDraggingHorizontal by remember { mutableStateOf(false) }
@@ -199,6 +213,16 @@ fun SamsungContinuousHomePager(
         var activeSnapJob by remember { mutableStateOf<Job?>(null) }
         var lastReportedScreen by remember { mutableStateOf(slotToScreen(ringSlots[initialSlot])) }
         val pendingReportedScreens = remember { kotlin.collections.ArrayDeque<LauncherScreen>() }
+        var showIndicatorUntil by remember { mutableLongStateOf(0L) }
+        var lingering by remember { mutableStateOf(false) }
+
+        LaunchedEffect(showIndicatorUntil) {
+            if (showIndicatorUntil > 0L) {
+                lingering = true
+                delay(450L)
+                lingering = false
+            }
+        }
 
         fun normalizeSlot(index: Int): Int = if (isInfiniteLoop) {
             Math.floorMod(index, slotCount)
@@ -219,6 +243,7 @@ fun SamsungContinuousHomePager(
 
         fun animateScrollToPage(rawTargetPage: Int) {
             val clampedTarget = if (isInfiniteLoop) rawTargetPage else rawTargetPage.coerceIn(0, slotCount - 1)
+            val startIdx = normalizeSlot(round(scrollPos).toInt())
             activeSnapJob?.cancel()
             activeSnapJob = pagerScope.launch {
                 val anim = Animatable(scrollPos)
@@ -233,6 +258,10 @@ fun SamsungContinuousHomePager(
                     pendingReportedScreens.addLast(settled)
                     if (pendingReportedScreens.size > 4) pendingReportedScreens.removeFirst()
                 }
+                if (settledIdx != startIdx) {
+                    com.freelauncher.app.ui.util.LauncherHaptics.playTick(context)
+                }
+                showIndicatorUntil = System.currentTimeMillis() + 450L
                 if (settled != LauncherScreen.HOME) {
                     onClearScribble()
                 }
@@ -585,36 +614,88 @@ fun SamsungContinuousHomePager(
                 }
             }
 
-            // Spatial page indicator dots derived directly from round(scrollPos)
+            // Restyled frosted pill with sliding capsule + live page name label
             val indicatorAlpha by animateFloatAsState(
-                targetValue = if (slotCount > 1 && (isDraggingHorizontal || activeSnapJob?.isActive == true)) 1f else 0f,
+                targetValue = if (slotCount > 1 && (isDraggingHorizontal || activeSnapJob?.isActive == true || lingering)) 1f else 0f,
                 animationSpec = tween(durationMillis = if (isDraggingHorizontal) 90 else 280),
                 label = "pager_dots_alpha"
             )
             if (indicatorAlpha > 0.01f && slotCount > 1) {
-                Row(
+                val activeLabel = when (slotToScreen(ringSlots[activeSlotIndex])) {
+                    LauncherScreen.HOME -> "home"
+                    LauncherScreen.WIDGETS -> "widgets"
+                    LauncherScreen.RSS_FEED -> "news"
+                    LauncherScreen.TIME_AWAY, LauncherScreen.PAGE_3 -> "time away"
+                    LauncherScreen.SIX_APPS -> "apps"
+                    else -> "home"
+                }
+                val dotSize = 6.dp
+                val activeWidth = 18.dp
+                val gap = 6.dp
+                val stepDp = dotSize + gap
+                val trackWidth = stepDp * (slotCount - 1) + dotSize
+                val visualPos = if (isInfiniteLoop) {
+                    ((scrollPos % slotCount) + slotCount) % slotCount
+                } else {
+                    scrollPos.coerceIn(0f, (slotCount - 1).toFloat())
+                }.coerceIn(0f, (slotCount - 1).toFloat())
+
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = 10.dp)
-                        .graphicsLayer { alpha = indicatorAlpha }
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.28f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(bottom = 12.dp)
+                        .graphicsLayer { alpha = indicatorAlpha },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    repeat(slotCount) { idx ->
-                        val active = idx == activeSlotIndex
+                    AnimatedContent(
+                        targetState = activeLabel,
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                        label = "pager_label_fade"
+                    ) { label ->
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 1.5.sp
+                            ),
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.30f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(if (active) 7.dp else 5.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else Color.White.copy(alpha = 0.45f)
+                                .width(trackWidth)
+                                .height(dotSize)
+                        ) {
+                            repeat(slotCount) { idx ->
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = stepDp * idx)
+                                        .size(dotSize)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.35f))
                                 )
-                        )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        val xPx = (visualPos * stepDp.toPx() - (activeWidth - dotSize).toPx() / 2f).roundToInt()
+                                        IntOffset(xPx, 0)
+                                    }
+                                    .width(activeWidth)
+                                    .height(dotSize)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
                     }
                 }
             }
