@@ -15,7 +15,28 @@ object StickyNoteFileSync {
     private const val PREFS_NAME = "aether_sticky_sync_prefs"
     private const val KEY_URI = "linked_uri"
     private const val KEY_LAST_SYNCED_TEXT = "last_synced_text"
-    private const val MAX_FILE_BYTES = 2 * 1024 * 1024
+    private const val MAX_FILE_BYTES = 256 * 1024 // 256 KiB plain-text note safety cap
+
+    private fun isLikelyBinary(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return false
+        // Reject PDF header explicitly
+        if (bytes.size >= 5 &&
+            bytes[0] == '%'.code.toByte() &&
+            bytes[1] == 'P'.code.toByte() &&
+            bytes[2] == 'D'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte() &&
+            bytes[4] == '-'.code.toByte()
+        ) return true
+        // Reject any file containing NUL bytes or excessive control characters in the first 1 KB
+        val sampleLen = minOf(bytes.size, 1024)
+        var weird = 0
+        for (i in 0 until sampleLen) {
+            val b = bytes[i].toInt() and 0xFF
+            if (b == 0) return true
+            if (b < 0x09 || (b in 0x0E..0x1F && b != 0x1B)) weird++
+        }
+        return weird > sampleLen / 10
+    }
 
     sealed class ReadResult {
         data class Ok(val text: String) : ReadResult()
@@ -52,7 +73,12 @@ object StickyNoteFileSync {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
                     val buf = stream.readBytes()
                     if (buf.size > MAX_FILE_BYTES) {
-                        return@withContext ReadResult.Error("File exceeds 2 MiB limit")
+                        setLinkedUri(context, null)
+                        return@withContext ReadResult.Error("File exceeds 256 KiB limit (only .txt/.md supported)")
+                    }
+                    if (isLikelyBinary(buf)) {
+                        setLinkedUri(context, null)
+                        return@withContext ReadResult.Error("Binary/PDF files are not supported. Pick a .txt or .md file.")
                     }
                     buf
                 } ?: return@withContext ReadResult.Error("Cannot open linked file")

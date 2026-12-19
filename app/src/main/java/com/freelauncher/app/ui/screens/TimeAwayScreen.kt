@@ -605,18 +605,14 @@ private fun HourlyDotRhythmCard(hasPerm: Boolean, stats: TimeAwayStats?) {
                     Text("When You Used It", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
                     Text(callout, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
-                ) {
+                if (selectedHour != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = selectedHour?.let { "${fmtHour(it)} · ${hourly[it]}m" } ?: "Tap hour",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = "${fmtHour(selectedHour!!)} · ${hourly[selectedHour!!]}m",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        softWrap = false
                     )
                 }
             }
@@ -700,26 +696,43 @@ private fun WhereTimeWentCard(
                     color = MaterialTheme.colorScheme.secondary
                 )
             } else {
+                val context = LocalContext.current
                 apps.take(5).forEachIndexed { idx, app ->
                     val sharePct = ((app.minutes.toFloat() / totalDenominator.toFloat()) * 100f).roundToInt().coerceIn(1, 100)
                     val barFrac = (app.minutes.toFloat() / topMax.toFloat()).coerceIn(0.05f, 1f)
-                    val barColor = when (idx) {
+                    val fallbackColor = when (idx) {
                         0 -> MaterialTheme.colorScheme.primary
                         1 -> Color(0xFF38BDF8)
                         2 -> Color(0xFF4ADE80)
                         3 -> Color(0xFFFBBF24)
                         else -> MaterialTheme.colorScheme.secondary
                     }
+                    val appColor = rememberAppIconColor(context = context, packageName = app.packageName, fallback = fallbackColor)
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                text = app.appLabel,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = app.appLabel,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = appColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "→",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = appColor.copy(alpha = 0.85f)
+                                )
+                            }
                             Text(
                                 text = "${fmtMins(app.minutes)} · $sharePct%",
                                 style = MaterialTheme.typography.labelSmall,
@@ -738,7 +751,7 @@ private fun WhereTimeWentCard(
                                     .fillMaxHeight()
                                     .fillMaxWidth(barFrac)
                                     .clip(CircleShape)
-                                    .background(barColor)
+                                    .background(appColor)
                             )
                         }
                     }
@@ -874,4 +887,61 @@ private fun fmtHour(hr: Int): String = when {
     hr < 12 -> "$hr AM"
     hr == 12 -> "12 PM"
     else -> "${hr - 12} PM"
+}
+
+private val appIconColorCache = java.util.concurrent.ConcurrentHashMap<String, Color>()
+
+@Composable
+private fun rememberAppIconColor(
+    context: android.content.Context,
+    packageName: String,
+    fallback: Color
+): Color {
+    val cached = appIconColorCache[packageName]
+    val color by produceState(initialValue = cached ?: fallback, packageName) {
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        val extracted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val drawable = context.packageManager.getApplicationIcon(packageName)
+                val size = 24
+                val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                drawable.setBounds(0, 0, size, size)
+                drawable.draw(canvas)
+                var bestColor = 0
+                var bestScore = 0f
+                val hsv = FloatArray(3)
+                for (y in 0 until size step 2) {
+                    for (x in 0 until size step 2) {
+                        val px = bmp.getPixel(x, y)
+                        if (android.graphics.Color.alpha(px) < 180) continue
+                        android.graphics.Color.colorToHSV(px, hsv)
+                        val sat = hsv[1]
+                        val v = hsv[2]
+                        val score = sat * (if (v in 0.25f..0.95f) 1.2f else 0.4f)
+                        if (score > bestScore) {
+                            bestScore = score
+                            bestColor = px
+                        }
+                    }
+                }
+                bmp.recycle()
+                if (bestColor != 0 && bestScore > 0.25f) {
+                    android.graphics.Color.colorToHSV(bestColor, hsv)
+                    hsv[2] = hsv[2].coerceAtLeast(0.72f)
+                    Color(android.graphics.Color.HSVToColor(hsv))
+                } else null
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        if (extracted != null) {
+            appIconColorCache[packageName] = extracted
+            value = extracted
+        }
+    }
+    return color
 }

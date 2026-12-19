@@ -277,12 +277,80 @@ fun WidgetsScreen(
         tokenRowSpans = tokenRowSpans.toMutableMap().apply { put(token, clamped) }
     }
 
+    // Widget Stacks (#7): parentToken -> list of stacked child tokens
+    var widgetStacks by remember {
+        val raw = prefs.getString("widget_stacks_v1", "") ?: ""
+        val map = mutableMapOf<String, List<String>>()
+        raw.split(";").forEach { entry ->
+            val eq = entry.indexOf('=')
+            if (eq > 0) {
+                val p = entry.substring(0, eq)
+                val kids = entry.substring(eq + 1).split("|").filter { it.isNotBlank() && it != p }
+                if (kids.isNotEmpty()) map[p] = kids
+            }
+        }
+        mutableStateOf(map.toMap())
+    }
+    var stackPickerParentToken by remember { mutableStateOf<String?>(null) }
+
+    fun persistStacks(next: Map<String, List<String>>) {
+        val cleaned = next.filterValues { it.isNotEmpty() }
+        widgetStacks = cleaned
+        val serialized = cleaned.entries.joinToString(";") { (k, v) -> "$k=${v.joinToString("|")}" }
+        prefs.edit().putString("widget_stacks_v1", serialized).apply()
+    }
+
+    fun addWidgetToStack(parentToken: String, childToken: String) {
+        if (parentToken == childToken) return
+        val next = widgetStacks.toMutableMap()
+        // Remove child from any previous stack and flatten child's own stack into parent
+        val childOwnKids = next.remove(childToken).orEmpty()
+        val updatedParentKids = (next[parentToken].orEmpty() + childToken + childOwnKids)
+            .filter { it != parentToken }
+            .distinct()
+        next[parentToken] = updatedParentKids
+        persistStacks(next)
+    }
+
+    fun unstackWidget(parentToken: String) {
+        val next = widgetStacks.toMutableMap()
+        next.remove(parentToken)
+        persistStacks(next)
+    }
+
+    fun friendlyTokenName(token: String): String = when {
+        token == "def:dashboard" -> "Dashboard"
+        token.startsWith("extra:") -> {
+            val id = token.removePrefix("extra:")
+            DefaultWidgetsCatalog.all.find { it.id == id }?.title ?: id
+        }
+        token.startsWith("bound:") -> {
+            val wid = token.removePrefix("bound:").toIntOrNull()
+            state.boundWidgets.find { it.appWidgetId == wid }?.label ?: "Widget #$wid"
+        }
+        token.startsWith("ai:") -> {
+            val id = token.removePrefix("ai:")
+            pageAiWidgets.find { it.id == id }?.title ?: "AI Widget"
+        }
+        else -> token
+    }
+
+    val stackedChildrenSet = remember(widgetStacks, reconciledOrder) {
+        val activeSet = reconciledOrder.toSet()
+        widgetStacks.entries
+            .filter { it.key in activeSet }
+            .flatMap { it.value }
+            .filter { it in activeSet }
+            .toSet()
+    }
+
     // Greedily pack widgets into 6-column visual rows (supports 3+3, 2+2+2, 1+1+1+1+1+1, 2+4, 6...)
-    val packedRows = remember(reconciledOrder, tokenColSpans) {
+    val packedRows = remember(reconciledOrder, tokenColSpans, stackedChildrenSet) {
         val rows = mutableListOf<List<String>>()
         var currentRow = mutableListOf<String>()
         var currentWidth = 0
         for (token in reconciledOrder) {
+            if (token in stackedChildrenSet) continue
             val cols = (tokenColSpans[token] ?: defaultColSpanFor(token)).coerceIn(1, GRID_COLUMNS)
             if (currentRow.isNotEmpty() && currentWidth + cols > GRID_COLUMNS) {
                 rows.add(currentRow.toList())
@@ -650,36 +718,114 @@ fun WidgetsScreen(
                             val token = rowTokens.first()
                             val idx = reconciledOrder.indexOf(token)
                             val rSpan = (tokenRowSpans[token] ?: defaultRowSpanFor(token)).coerceIn(1, MAX_ROW_SPAN)
-                            GridWidgetSlot(
-                                token = token,
-                                colSpan = GRID_COLUMNS,
-                                rowSpan = rSpan,
-                                prefs = prefs,
-                                state = state,
-                                dashboardHeightDp = dashboardHeightDp,
-                                boundWidgetById = boundWidgetById,
-                                aiWidgetById = aiWidgetById,
-                                appWidgetHost = appWidgetHost,
-                                appWidgetManager = appWidgetManager,
-                                canMoveUp = idx > 0,
-                                canMoveDown = idx < reconciledOrder.lastIndex,
-                                onMoveUp = { moveUnifiedWidget(token, -1) },
-                                onMoveDown = { moveUnifiedWidget(token, 1) },
-                                onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
-                                onRowSpanChanged = { newRows -> setTokenRowSpan(token, newRows) },
-                                onRemoveDefault = { removeDefaultWidget(it) },
-                                onTogglePinToHome = onTogglePinToHome,
-                                onRemoveBoundWidget = onRemoveBoundWidget,
-                                onUpdateWidgetHeight = onUpdateWidgetHeight,
-                                onToggleAiWidgetLocation = onToggleAiWidgetLocation,
-                                onRefreshAiWidget = onRefreshAiWidget,
-                                onRemoveAiWidget = onRemoveAiWidget,
-                                onTogglePlayPause = onTogglePlayPause,
-                                onSkipNext = onSkipNext,
-                                onSkipPrevious = onSkipPrevious,
-                                onLaunchApp = onLaunchApp,
-                                onResizingChanged = { isResizingWidget = it }
-                            )
+                            val stackKids = widgetStacks[token].orEmpty().filter { it in reconciledOrder }
+                            val stackPages = remember(token, stackKids) { listOf(token) + stackKids }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (stackPages.size > 1) {
+                                    val stackPagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { stackPages.size })
+                                    androidx.compose.foundation.pager.HorizontalPager(
+                                        state = stackPagerState,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { pageIdx ->
+                                        val pageToken = stackPages[pageIdx]
+                                        val pageSpan = (tokenRowSpans[pageToken] ?: rSpan).coerceIn(1, MAX_ROW_SPAN)
+                                        GridWidgetSlot(
+                                            token = pageToken,
+                                            colSpan = GRID_COLUMNS,
+                                            rowSpan = pageSpan,
+                                            prefs = prefs,
+                                            state = state,
+                                            dashboardHeightDp = dashboardHeightDp,
+                                            boundWidgetById = boundWidgetById,
+                                            aiWidgetById = aiWidgetById,
+                                            appWidgetHost = appWidgetHost,
+                                            appWidgetManager = appWidgetManager,
+                                            canMoveUp = idx > 0,
+                                            canMoveDown = idx < reconciledOrder.lastIndex,
+                                            onMoveUp = { moveUnifiedWidget(token, -1) },
+                                            onMoveDown = { moveUnifiedWidget(token, 1) },
+                                            onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
+                                            onRowSpanChanged = { newRows -> setTokenRowSpan(pageToken, newRows) },
+                                            onRemoveDefault = { removeDefaultWidget(it) },
+                                            onTogglePinToHome = onTogglePinToHome,
+                                            onRemoveBoundWidget = onRemoveBoundWidget,
+                                            onUpdateWidgetHeight = onUpdateWidgetHeight,
+                                            onToggleAiWidgetLocation = onToggleAiWidgetLocation,
+                                            onRefreshAiWidget = onRefreshAiWidget,
+                                            onRemoveAiWidget = onRemoveAiWidget,
+                                            onTogglePlayPause = onTogglePlayPause,
+                                            onSkipNext = onSkipNext,
+                                            onSkipPrevious = onSkipPrevious,
+                                            onLaunchApp = onLaunchApp,
+                                            onResizingChanged = { isResizingWidget = it }
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        repeat(stackPages.size) { dotIdx ->
+                                            val active = stackPagerState.currentPage == dotIdx
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(horizontal = 3.dp)
+                                                    .size(if (active) 6.dp else 4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.32f))
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    GridWidgetSlot(
+                                        token = token,
+                                        colSpan = GRID_COLUMNS,
+                                        rowSpan = rSpan,
+                                        prefs = prefs,
+                                        state = state,
+                                        dashboardHeightDp = dashboardHeightDp,
+                                        boundWidgetById = boundWidgetById,
+                                        aiWidgetById = aiWidgetById,
+                                        appWidgetHost = appWidgetHost,
+                                        appWidgetManager = appWidgetManager,
+                                        canMoveUp = idx > 0,
+                                        canMoveDown = idx < reconciledOrder.lastIndex,
+                                        onMoveUp = { moveUnifiedWidget(token, -1) },
+                                        onMoveDown = { moveUnifiedWidget(token, 1) },
+                                        onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
+                                        onRowSpanChanged = { newRows -> setTokenRowSpan(token, newRows) },
+                                        onRemoveDefault = { removeDefaultWidget(it) },
+                                        onTogglePinToHome = onTogglePinToHome,
+                                        onRemoveBoundWidget = onRemoveBoundWidget,
+                                        onUpdateWidgetHeight = onUpdateWidgetHeight,
+                                        onToggleAiWidgetLocation = onToggleAiWidgetLocation,
+                                        onRefreshAiWidget = onRefreshAiWidget,
+                                        onRemoveAiWidget = onRemoveAiWidget,
+                                        onTogglePlayPause = onTogglePlayPause,
+                                        onSkipNext = onSkipNext,
+                                        onSkipPrevious = onSkipPrevious,
+                                        onLaunchApp = onLaunchApp,
+                                        onResizingChanged = { isResizingWidget = it }
+                                    )
+                                }
+                                if (!state.isWidgetsLayoutLocked) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        AssistChip(
+                                            onClick = { stackPickerParentToken = token },
+                                            label = { Text("+ Stack Widget", fontSize = 11.sp) }
+                                        )
+                                        if (stackPages.size > 1) {
+                                            AssistChip(
+                                                onClick = { unstackWidget(token) },
+                                                label = { Text("Unstack (${stackPages.size})", fontSize = 11.sp) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                             // Multi-column visual row: proportional weights keep every side-by-side widget aligned
                             Row(
@@ -797,6 +943,37 @@ fun WidgetsScreen(
         }
     }
 
+    if (stackPickerParentToken != null) {
+        val parentToken = stackPickerParentToken!!
+        val candidates = reconciledOrder.filter { it != parentToken && it !in widgetStacks[parentToken].orEmpty() }
+        AlertDialog(
+            onDismissRequest = { stackPickerParentToken = null },
+            title = { Text("Stack into ${friendlyTokenName(parentToken)}") },
+            text = {
+                if (candidates.isEmpty()) {
+                    Text("No other widgets available to stack.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        candidates.forEach { cand ->
+                            FilledTonalButton(
+                                onClick = {
+                                    addWidgetToStack(parentToken, cand)
+                                    stackPickerParentToken = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(friendlyTokenName(cand), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { stackPickerParentToken = null }) { Text("Close") }
+            }
+        )
+    }
+
     if (showWidgetCatalogDialog) {
         val activeDefaults = buildSet {
             if (showDashboardRow) add("dashboard")
@@ -846,6 +1023,10 @@ fun WidgetsScreen(
                         is com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Conflict -> {
                             conflictState = res
                         }
+                        is com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Error -> {
+                            linkedFileUri = null
+                            android.widget.Toast.makeText(context, res.reason, android.widget.Toast.LENGTH_LONG).show()
+                        }
                         else -> Unit
                     }
                 }
@@ -862,6 +1043,10 @@ fun WidgetsScreen(
                     }
                     is com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Conflict -> {
                         conflictState = res
+                    }
+                    is com.freelauncher.app.data.service.StickyNoteFileSync.ReadResult.Error -> {
+                        linkedFileUri = null
+                        android.widget.Toast.makeText(context, res.reason, android.widget.Toast.LENGTH_LONG).show()
                     }
                     else -> Unit
                 }
@@ -950,7 +1135,7 @@ fun WidgetsScreen(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color.White.copy(alpha = 0.08f))
-                                        .clickable { linkLauncher.launch(arrayOf("text/plain", "text/markdown", "*/*")) }
+                                        .clickable { linkLauncher.launch(arrayOf("text/plain", "text/markdown")) }
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                                 if (linkedFileUri != null) {
