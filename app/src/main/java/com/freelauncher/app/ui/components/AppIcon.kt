@@ -155,7 +155,46 @@ fun AppIcon(
                         }
                     }
                 }
-                if (drawable != null) {
+                val tintColor = MaterialTheme.colorScheme.onSurface
+                val tintArgb = remember(tintColor) {
+                    android.graphics.Color.argb(
+                        (tintColor.alpha * 255).toInt(),
+                        (tintColor.red * 255).toInt(),
+                        (tintColor.green * 255).toInt(),
+                        (tintColor.blue * 255).toInt()
+                    )
+                }
+                val lineArtBitmap by produceState<ImageBitmap?>(
+                    initialValue = null,
+                    app.packageName,
+                    drawable,
+                    tintArgb
+                ) {
+                    val d = drawable ?: return@produceState
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        com.freelauncher.app.ui.util.LineArtIconGenerator.generateLineArt(
+                            packageName = app.packageName,
+                            drawable = d,
+                            tintColor = tintArgb
+                        )?.asImageBitmap()
+                    }
+                }
+                if (lineArtBitmap != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = modifier
+                            .size(size)
+                            .clip(RoundedCornerShape((size.value * 0.28f).dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.30f), RoundedCornerShape((size.value * 0.28f).dp))
+                    ) {
+                        Image(
+                            painter = BitmapPainter(lineArtBitmap!!),
+                            contentDescription = null,
+                            modifier = Modifier.size((size.value * 0.68f).dp)
+                        )
+                    }
+                } else if (drawable != null) {
                     DrawableImageIcon(
                         drawable = drawable!!,
                         size = size,

@@ -230,6 +230,21 @@ class IconPackManager(private val context: Context) {
 
         val fallback = getOriginalAppIcon(appPackageName, activityName)
         if (fallback != null) {
+            val isLinePack = iconPackPackage.contains("lawnicons", ignoreCase = true) ||
+                iconPackPackage.contains("arcticons", ignoreCase = true) ||
+                iconPackPackage.contains("line", ignoreCase = true)
+            if (isLinePack) {
+                val lineBmp = com.freelauncher.app.ui.util.LineArtIconGenerator.generateLineArt(
+                    packageName = appPackageName,
+                    drawable = fallback,
+                    tintColor = android.graphics.Color.WHITE
+                )
+                if (lineBmp != null) {
+                    val bd = android.graphics.drawable.BitmapDrawable(context.resources, lineBmp)
+                    iconCache.put(cacheKey, bd)
+                    return bd
+                }
+            }
             iconCache.put(cacheKey, fallback)
         }
         return fallback

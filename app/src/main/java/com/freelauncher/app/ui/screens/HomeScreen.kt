@@ -838,31 +838,6 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        if (upcomingHomeEvents.isNotEmpty() && !isEditMode) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        LauncherHaptics.playTick(context)
-                                        dateSlideIndex = if (dateSlideIndex == 0) 1 else 0
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (dateSlideIndex == 0) 5.dp else 4.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = if (dateSlideIndex == 0) 0.75f else 0.28f))
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (dateSlideIndex == 1) 5.dp else 4.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = if (dateSlideIndex == 1) 0.75f else 0.28f))
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -2013,8 +1988,8 @@ fun HomeScreen(
                         .pointerInput(Unit) { detectTapGestures { } }
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2024,15 +1999,16 @@ fun HomeScreen(
                             Text(
                                 text = "STICKY NOTE",
                                 style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.4.sp
+                                    letterSpacing = 1.1.sp
                                 ),
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "${stickyDraft.length} chars",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.58f)
+                                text = "${stickyDraft.length}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = Color.White.copy(alpha = 0.48f)
                             )
                         }
 
@@ -2045,13 +2021,13 @@ fun HomeScreen(
                                 lineHeight = 22.sp
                             ),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                            minLines = 4,
-                            maxLines = 12,
+                            minLines = 8,
+                            maxLines = 18,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(Color.White.copy(alpha = 0.08f))
-                                .padding(12.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             decorationBox = { inner ->
                                 if (stickyDraft.isEmpty()) {
                                     Text(
@@ -2069,8 +2045,10 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 TextButton(
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(30.dp),
                                     onClick = {
                                         LauncherHaptics.playTick(context)
                                         stickyDraft = if (stickyDraft.isBlank() || stickyDraft.endsWith("\n")) {
@@ -2080,9 +2058,11 @@ fun HomeScreen(
                                         }
                                     }
                                 ) {
-                                    Text("+ •", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Text("+ •", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 }
                                 TextButton(
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(30.dp),
                                     onClick = {
                                         LauncherHaptics.playTick(context)
                                         val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -2090,26 +2070,30 @@ fun HomeScreen(
                                         android.widget.Toast.makeText(context, "Copied note", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 ) {
-                                    Text("Copy", color = Color.White.copy(alpha = 0.85f))
+                                    Text("Copy", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
                                 }
                                 TextButton(
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(30.dp),
                                     onClick = {
                                         LauncherHaptics.playTick(context)
                                         stickyDraft = ""
                                         onUpdateStickyNote("")
                                     }
                                 ) {
-                                    Text("Clear", color = Color(0xFFFF8A80))
+                                    Text("Clear", fontSize = 12.sp, color = Color(0xFFFF8A80))
                                 }
                             }
                             Button(
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+                                modifier = Modifier.height(32.dp),
                                 onClick = {
                                     LauncherHaptics.playClick(context)
                                     saveAndCloseSticky()
                                 },
-                                shape = RoundedCornerShape(14.dp)
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Done", fontWeight = FontWeight.Bold)
+                                Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

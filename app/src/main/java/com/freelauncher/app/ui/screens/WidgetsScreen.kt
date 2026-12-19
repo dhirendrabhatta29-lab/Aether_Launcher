@@ -922,8 +922,8 @@ fun WidgetsScreen(
                         .pointerInput(Unit) { detectTapGestures { } }
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -933,43 +933,45 @@ fun WidgetsScreen(
                             Text(
                                 text = "STICKY NOTE",
                                 style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.4.sp
+                                    letterSpacing = 1.1.sp
                                 ),
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Text(
-                                text = "${stickyDraft.length} chars",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.58f)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    linkLauncher.launch(arrayOf("text/plain", "text/markdown", "*/*"))
-                                },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(30.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(if (linkedFileUri != null) "Linked ✓ (Change)" else "Link .md / .txt", fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f))
-                            }
-                            if (linkedFileUri != null) {
-                                TextButton(
-                                    onClick = {
-                                        com.freelauncher.app.data.service.StickyNoteFileSync.setLinkedUri(context, null)
-                                        linkedFileUri = null
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(30.dp)
-                                ) {
-                                    Text("Unlink", fontSize = 11.sp, color = Color(0xFFFF8A80))
+                                Text(
+                                    text = if (linkedFileUri != null) "Linked ✓" else "Link file",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                                    color = if (linkedFileUri != null) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .clickable { linkLauncher.launch(arrayOf("text/plain", "text/markdown", "*/*")) }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                                if (linkedFileUri != null) {
+                                    Text(
+                                        text = "×",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                        color = Color(0xFFFF8A80),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                com.freelauncher.app.data.service.StickyNoteFileSync.setLinkedUri(context, null)
+                                                linkedFileUri = null
+                                            }
+                                            .padding(horizontal = 4.dp)
+                                    )
                                 }
+                                Text(
+                                    text = "${stickyDraft.length}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = Color.White.copy(alpha = 0.45f)
+                                )
                             }
                         }
 
@@ -982,13 +984,13 @@ fun WidgetsScreen(
                                 lineHeight = 22.sp
                             ),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                            minLines = 4,
-                            maxLines = 12,
+                            minLines = 8,
+                            maxLines = 18,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(Color.White.copy(alpha = 0.08f))
-                                .padding(12.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             decorationBox = { inner ->
                                 if (stickyDraft.isEmpty()) {
                                     Text(
@@ -1006,8 +1008,10 @@ fun WidgetsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 TextButton(
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(30.dp),
                                     onClick = {
                                         LauncherHaptics.playTick(context)
                                         stickyDraft = if (stickyDraft.isBlank() || stickyDraft.endsWith("\n")) {
@@ -1017,9 +1021,11 @@ fun WidgetsScreen(
                                         }
                                     }
                                 ) {
-                                    Text("+ •", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Text("+ •", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 }
                                 TextButton(
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(30.dp),
                                     onClick = {
                                         LauncherHaptics.playTick(context)
                                         val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -1027,26 +1033,30 @@ fun WidgetsScreen(
                                         android.widget.Toast.makeText(context, "Copied note", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 ) {
-                                    Text("Copy", color = Color.White.copy(alpha = 0.85f))
+                                    Text("Copy", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
                                 }
                                 TextButton(
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(30.dp),
                                     onClick = {
                                         LauncherHaptics.playTick(context)
                                         stickyDraft = ""
                                         onUpdateStickyNote("")
                                     }
                                 ) {
-                                    Text("Clear", color = Color(0xFFFF8A80))
+                                    Text("Clear", fontSize = 12.sp, color = Color(0xFFFF8A80))
                                 }
                             }
                             Button(
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+                                modifier = Modifier.height(32.dp),
                                 onClick = {
                                     LauncherHaptics.playClick(context)
                                     saveAndCloseSticky()
                                 },
-                                shape = RoundedCornerShape(14.dp)
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Done", fontWeight = FontWeight.Bold)
+                                Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
