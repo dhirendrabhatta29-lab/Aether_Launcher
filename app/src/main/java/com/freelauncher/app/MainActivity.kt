@@ -507,55 +507,81 @@ class MainActivity : FragmentActivity() {
             )
 
             // Cached System Wallpaper bitmap for guaranteed GPU RenderEffect blur on OneUI/Android 12+
-            // (used ONLY as a blurred backdrop when opening News Feed, Widgets, All Apps, or Home Menu;
-            // on Home Screen the native live/static system wallpaper shines through untouched!)
-            val cachedSystemWallpaperBmp by remember(isSystemWallpaper) {
-                derivedStateOf {
-                    if (!isSystemWallpaper) null
-                    else {
-                        try {
-                            val wm = android.app.WallpaperManager.getInstance(context)
-                            val drawable = try { wm.drawable } catch (_: SecurityException) { null }
-                                ?: try { wm.peekDrawable() } catch (_: Throwable) { null }
-                            drawable?.let { d ->
-                                if (d is android.graphics.drawable.BitmapDrawable && d.bitmap != null) {
-                                    d.bitmap.asImageBitmap()
-                                } else {
-                                    val w = d.intrinsicWidth.coerceIn(64, 720)
-                                    val h = d.intrinsicHeight.coerceIn(64, 1280)
-                                    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-                                    val canvas = android.graphics.Canvas(bmp)
-                                    d.setBounds(0, 0, canvas.width, canvas.height)
-                                    d.draw(canvas)
-                                    bmp.asImageBitmap()
-                                }
+            // Tries WallpaperManager first, then falls back to root snapshot (/data/system/users/0/wallpaper_assets/*/thumbnail.jpg).
+            var wallpaperReloadTick by remember { mutableIntStateOf(0) }
+            var cachedSystemWallpaperBmp by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+            LaunchedEffect(isSystemWallpaper, wallpaperReloadTick) {
+                if (!isSystemWallpaper) {
+                    cachedSystemWallpaperBmp = null
+                    return@LaunchedEffect
+                }
+                val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val fromRoot = com.freelauncher.app.ui.util.RootPowerToolkit.loadSystemWallpaperViaRoot(context)?.asImageBitmap()
+                    if (fromRoot != null) return@withContext fromRoot
+                    try {
+                        val wm = android.app.WallpaperManager.getInstance(context)
+                        val drawable = try { wm.drawable } catch (_: SecurityException) { null }
+                            ?: try { wm.peekDrawable() } catch (_: Throwable) { null }
+                        drawable?.let { d ->
+                            if (d is android.graphics.drawable.BitmapDrawable && d.bitmap != null) {
+                                d.bitmap.asImageBitmap()
+                            } else {
+                                val w = d.intrinsicWidth.coerceIn(64, 720)
+                                val h = d.intrinsicHeight.coerceIn(64, 1280)
+                                val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                                val canvas = android.graphics.Canvas(bmp)
+                                d.setBounds(0, 0, canvas.width, canvas.height)
+                                d.draw(canvas)
+                                bmp.asImageBitmap()
                             }
-                        } catch (_: Throwable) {
-                            null
                         }
-                    }
+                    } catch (_: Throwable) { null }
+                }
+                if (loaded != null) {
+                    cachedSystemWallpaperBmp = loaded
                 }
             }
 
-            // Smooth Recents/App -> Home blur & zoom dissolve (eliminates hard pop from One UI Recents blur!)
+            // Smooth Recents/App -> Home GPU RenderEffect blur & zoom dissolve:
+            // Pre-arm on ON_PAUSE (only while screen stays interactive, never on screen-off)
+            // so frame 0 returning from One UI Recents ALREADY carries the matching ~36dp blur,
+            // then optically unblur 36dp -> 0dp smoothly on ON_RESUME (works even when SurfaceFlinger mBlurEnabled=false!).
             val recentsBlurDissolve = remember { androidx.compose.animation.core.Animatable(0f) }
             val recentsScope = rememberCoroutineScope()
             val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            LaunchedEffect(state.unlockFlyInTriggerCount) {
+                if (state.unlockFlyInTriggerCount > 0) {
+                    recentsBlurDissolve.snapTo(0f)
+                }
+            }
             DisposableEffect(lifecycleOwner) {
-                var wasPaused = false
+                var armedForReturn = false
+                val pm = getSystemService(android.os.PowerManager::class.java)
                 val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
                     if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
-                        wasPaused = true
-                    } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && wasPaused) {
-                        wasPaused = false
+                        val screenOn = pm?.isInteractive ?: true
+                        if (screenOn && viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
+                            armedForReturn = true
+                            recentsScope.launch { recentsBlurDissolve.snapTo(1f) }
+                        } else {
+                            armedForReturn = false
+                        }
+                    } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && armedForReturn) {
+                        armedForReturn = false
                         if (viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
                             recentsScope.launch {
-                                recentsBlurDissolve.snapTo(1f)
+                                if (recentsBlurDissolve.value < 0.98f) {
+                                    recentsBlurDissolve.snapTo(1f)
+                                }
+                                // Brief 1-frame settle so One UI's instant blur-drop is completely masked
+                                kotlinx.coroutines.delay(16L)
                                 recentsBlurDissolve.animateTo(
                                     0f,
-                                    animationSpec = com.freelauncher.app.ui.util.AetherMotion.enterTween(240)
+                                    animationSpec = com.freelauncher.app.ui.util.AetherMotion.enterTween(420)
                                 )
                             }
+                        } else if (recentsBlurDissolve.value > 0.01f) {
+                            recentsScope.launch { recentsBlurDissolve.snapTo(0f) }
                         }
                     }
                 }
@@ -632,6 +658,7 @@ class MainActivity : FragmentActivity() {
                 val wallpaperReceiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
                         if (intent?.action == android.content.Intent.ACTION_WALLPAPER_CHANGED) {
+                            wallpaperReloadTick++
                             viewModel.refreshApps()
                         }
                     }
@@ -699,8 +726,42 @@ class MainActivity : FragmentActivity() {
                         Modifier.fillMaxSize()
                     }
                     if (isSystemWallpaper) {
-                        // Native live & static system wallpaper shines directly through;
-                        // SurfaceFlinger hardware GPU blur (LiveBlurEngine) blurs it cleanly with zero dark flash!
+                        // Native live & static system wallpaper shines directly through on Home.
+                        // During Recents/App -> Home handoff, dissolve a GPU RenderEffect blurred layer
+                        // so One UI dropping its Recents blur never pops abruptly to sharp!
+                        val dissolve = recentsBlurDissolve.value
+                        if (dissolve > 0.004f) {
+                            val bmp = cachedSystemWallpaperBmp
+                            if (bmp != null) {
+                                // Pure optical unblur: stays 100% opaque while focusing 36dp -> ~8dp (zero double-exposure),
+                                // then crossfades invisibly to the pixel-matched live system wallpaper over the final 22%.
+                                val blurDp = (36f * dissolve).dp
+                                val layerAlpha = (dissolve / 0.22f).coerceIn(0f, 1f)
+                                androidx.compose.foundation.Image(
+                                    bitmap = bmp,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .blur(
+                                            radius = blurDp,
+                                            edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded
+                                        )
+                                        .graphicsLayer {
+                                            val s = 1f + 0.04f * dissolve
+                                            scaleX = s
+                                            scaleY = s
+                                            alpha = layerAlpha
+                                        }
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color(0xFF141822).copy(alpha = (0.34f * dissolve).coerceIn(0f, 0.34f)))
+                                )
+                            }
+                        }
                     } else if (isCustomActive) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)

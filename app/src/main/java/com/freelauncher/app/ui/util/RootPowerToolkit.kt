@@ -239,4 +239,31 @@ object RootPowerToolkit {
             context.sendBroadcast(intent)
         } catch (_: Throwable) {}
     }
+
+    /**
+     * Copies the active system Home wallpaper into app-private cache via root (works on Android 13-16
+     * and Samsung One UI where WallpaperManager.getDrawable() throws SecurityException) and decodes
+     * a downsampled bitmap for smooth GPU RenderEffect blur dissolves.
+     */
+    suspend fun loadSystemWallpaperViaRoot(context: Context): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            val cacheFile = File(context.cacheDir, "aether_sys_wallpaper_blur.jpg")
+            val dest = cacheFile.absolutePath
+            val cmd = "for f in \$(find /data/system/users/0/wallpaper_assets -name thumbnail.jpg 2>/dev/null) /data/system/users/0/wallpaper; do if [ -f \"\$f\" ]; then cp \"\$f\" '$dest' && chmod 644 '$dest' && break; fi; done"
+            val ok = runRootCommand(cmd)
+            if (!ok || !cacheFile.exists() || cacheFile.length() == 0L) return@withContext null
+            val opts = android.graphics.BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            android.graphics.BitmapFactory.decodeFile(dest, opts)
+            val sample = maxOf(1, minOf(opts.outWidth / 540, opts.outHeight / 1080))
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+            android.graphics.BitmapFactory.decodeFile(dest, decodeOpts)
+        } catch (_: Throwable) {
+            null
+        }
+    }
 }
