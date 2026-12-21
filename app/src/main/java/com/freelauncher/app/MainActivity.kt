@@ -542,11 +542,13 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Smooth Recents/App -> Home GPU RenderEffect blur & zoom dissolve:
-            // Pre-arm on ON_PAUSE (only while screen stays interactive, never on screen-off)
-            // so frame 0 returning from One UI Recents ALREADY carries the matching ~36dp blur,
-            // then optically unblur 36dp -> 0dp smoothly on ON_RESUME (works even when SurfaceFlinger mBlurEnabled=false!).
+            // Smooth Recents/App -> Home transition dissolve:
+            // - NEVER snap blur on ON_PAUSE (avoids abrupt blur pop while dragging up from Home to Recents!).
+            // - On ON_RESUME, check if system blur is actually enabled (respects Samsung "Reduce transparency and blur"):
+            //   * Blur ON  -> smooth optical GPU RenderEffect unblur (28dp -> 0dp) on the newest active wallpaper.
+            //   * Blur OFF -> subtle dark scrim settle (no fake bright blurred wallpaper haze!).
             val recentsBlurDissolve = remember { androidx.compose.animation.core.Animatable(0f) }
+            var recentsDissolveUseBlur by remember { mutableStateOf(true) }
             val recentsScope = rememberCoroutineScope()
             val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
             LaunchedEffect(state.unlockFlyInTriggerCount) {
@@ -557,27 +559,36 @@ class MainActivity : FragmentActivity() {
             DisposableEffect(lifecycleOwner) {
                 var armedForReturn = false
                 val pm = getSystemService(android.os.PowerManager::class.java)
+                fun isSystemBlurEnabled(): Boolean {
+                    val reduceGlobal = try {
+                        android.provider.Settings.Global.getInt(contentResolver, "accessibility_reduce_transparency", 0)
+                    } catch (_: Throwable) { 0 }
+                    val reduceSystem = try {
+                        android.provider.Settings.System.getInt(contentResolver, "accessibility_reduce_transparency", 0)
+                    } catch (_: Throwable) { 0 }
+                    if (reduceGlobal != 0 || reduceSystem != 0) return false
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        val wm = getSystemService(android.view.WindowManager::class.java)
+                        if (wm != null && !wm.isCrossWindowBlurEnabled) return false
+                    }
+                    return true
+                }
                 val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
                     if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
                         val screenOn = pm?.isInteractive ?: true
-                        if (screenOn && viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
-                            armedForReturn = true
-                            recentsScope.launch { recentsBlurDissolve.snapTo(1f) }
-                        } else {
-                            armedForReturn = false
-                        }
+                        armedForReturn = screenOn && viewModel.uiState.value.currentScreen == LauncherScreen.HOME
                     } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && armedForReturn) {
                         armedForReturn = false
                         if (viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
+                            val blurOn = isSystemBlurEnabled()
+                            recentsDissolveUseBlur = blurOn
                             recentsScope.launch {
-                                if (recentsBlurDissolve.value < 0.98f) {
-                                    recentsBlurDissolve.snapTo(1f)
-                                }
-                                // Brief 1-frame settle so One UI's instant blur-drop is completely masked
-                                kotlinx.coroutines.delay(16L)
+                                recentsBlurDissolve.snapTo(1f)
                                 recentsBlurDissolve.animateTo(
                                     0f,
-                                    animationSpec = com.freelauncher.app.ui.util.AetherMotion.enterTween(420)
+                                    animationSpec = com.freelauncher.app.ui.util.AetherMotion.enterTween(
+                                        if (blurOn) 360 else 240
+                                    )
                                 )
                             }
                         } else if (recentsBlurDissolve.value > 0.01f) {
@@ -732,11 +743,11 @@ class MainActivity : FragmentActivity() {
                         val dissolve = recentsBlurDissolve.value
                         if (dissolve > 0.004f) {
                             val bmp = cachedSystemWallpaperBmp
-                            if (bmp != null) {
-                                // Pure optical unblur: stays 100% opaque while focusing 36dp -> ~8dp (zero double-exposure),
-                                // then crossfades invisibly to the pixel-matched live system wallpaper over the final 22%.
-                                val blurDp = (36f * dissolve).dp
-                                val layerAlpha = (dissolve / 0.22f).coerceIn(0f, 1f)
+                            if (recentsDissolveUseBlur && bmp != null) {
+                                // Pure optical unblur when system blur is enabled:
+                                // focuses 28dp -> ~6dp at full opacity, then crossfades invisibly to live wallpaper.
+                                val blurDp = (28f * dissolve).dp
+                                val layerAlpha = (dissolve / 0.25f).coerceIn(0f, 1f)
                                 androidx.compose.foundation.Image(
                                     bitmap = bmp,
                                     contentDescription = null,
@@ -748,17 +759,19 @@ class MainActivity : FragmentActivity() {
                                             edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded
                                         )
                                         .graphicsLayer {
-                                            val s = 1f + 0.04f * dissolve
+                                            val s = 1f + 0.03f * dissolve
                                             scaleX = s
                                             scaleY = s
                                             alpha = layerAlpha
                                         }
                                 )
                             } else {
+                                // When "Reduce transparency and blur" is ON (or wallpaper bitmap unavailable),
+                                // use a clean subtle dark dim settle matching Recents' dark backdrop (zero bright haze).
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(Color(0xFF141822).copy(alpha = (0.34f * dissolve).coerceIn(0f, 0.34f)))
+                                        .background(Color.Black.copy(alpha = (0.24f * dissolve).coerceIn(0f, 0.24f)))
                                 )
                             }
                         }

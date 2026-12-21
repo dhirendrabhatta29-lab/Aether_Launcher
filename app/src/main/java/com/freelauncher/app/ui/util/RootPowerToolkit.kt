@@ -249,7 +249,8 @@ object RootPowerToolkit {
         try {
             val cacheFile = File(context.cacheDir, "aether_sys_wallpaper_blur.jpg")
             val dest = cacheFile.absolutePath
-            val cmd = "for f in \$(find /data/system/users/0/wallpaper_assets -name thumbnail.jpg 2>/dev/null) /data/system/users/0/wallpaper; do if [ -f \"\$f\" ]; then cp \"\$f\" '$dest' && chmod 644 '$dest' && break; fi; done"
+            // Pick the MOST RECENTLY MODIFIED active Home wallpaper (never a stale older wallpaper_assets entry!)
+            val cmd = "newest=\$(ls -t /data/system/users/0/wallpaper /data/system/users/0/wallpaper_assets/*/thumbnail.jpg 2>/dev/null | head -n 1); if [ -n \"\$newest\" ] && [ -f \"\$newest\" ]; then cp \"\$newest\" '$dest' && chmod 644 '$dest'; fi"
             val ok = runRootCommand(cmd)
             if (!ok || !cacheFile.exists() || cacheFile.length() == 0L) return@withContext null
             val opts = android.graphics.BitmapFactory.Options().apply {

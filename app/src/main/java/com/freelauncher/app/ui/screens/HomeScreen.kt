@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -499,68 +500,26 @@ fun HomeScreen(
             }
         }
 
-        // Top Edit Mode Two-Tier HUD (prevents Done button clipping)
+        // Single Sleek Floating Bottom Edit Dock (keeps the entire top of Home 100% open and uncluttered!)
         if (isEditMode) {
-            Column(
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                border = androidx.compose.foundation.BorderStroke(
+                    0.85.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                ),
+                shadowElevation = 10.dp,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .zIndex(20f)
+                    .testTag("clock_edit_mode_badge")
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier.testTag("clock_edit_mode_badge")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.OpenWith,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = "EDIT HOME",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            onClockEditModeToggled(false)
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp).testTag("exit_clock_edit_button")
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Done", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilterChip(
@@ -571,45 +530,63 @@ fun HomeScreen(
                                 state.homeElementsConfig.copy(freeGridEnabled = !state.homeElementsConfig.freeGridEnabled)
                             )
                         },
-                        label = { Text("Free Grid", fontSize = 12.sp) },
+                        label = { Text("Free Grid", fontSize = 11.5.sp, fontWeight = FontWeight.Medium) },
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.height(34.dp)
                     )
                     FilledTonalButton(
-                        onClick = onAddHomeWidget,
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onAddHomeWidget()
+                        },
                         shape = RoundedCornerShape(20.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.height(34.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add Widget", fontSize = 12.sp)
+                        Icon(Icons.Default.Add, contentDescription = "Add Widget", modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Widget", fontSize = 11.5.sp)
                     }
-                    FilledTonalButton(
+                    IconButton(
                         onClick = {
                             LauncherHaptics.playClick(context)
                             onResetTimeCardOffset()
                             onHomeElementsConfigChanged(
                                 state.homeElementsConfig.copy(
                                     clockPosX = 0.50f,
-                                    clockPosY = 0.28f,
+                                    clockPosY = 0.22f,
                                     datePosX = 0.50f,
-                                    datePosY = 0.37f,
+                                    datePosY = 0.32f,
                                     weatherPosX = 0.50f,
-                                    weatherPosY = 0.43f,
-                                    quickActionsPosX = 0.50f,
-                                    quickActionsPosY = 0.62f,
+                                    weatherPosY = 0.38f,
                                     greetingPosX = 0.50f,
-                                    greetingPosY = 0.80f
+                                    greetingPosY = 0.48f,
+                                    quickActionsPosX = 0.50f,
+                                    quickActionsPosY = 0.74f
                                 )
                             )
                         },
-                        shape = RoundedCornerShape(20.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
-                        Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(
+                            Icons.Outlined.RestartAlt,
+                            contentDescription = "Reset layout",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            LauncherHaptics.playClick(context)
+                            onClockEditModeToggled(false)
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp).testTag("exit_clock_edit_button")
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Reset", fontSize = 12.sp)
+                        Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -620,7 +597,7 @@ fun HomeScreen(
             val elCfg = state.homeElementsConfig
 
             val clockElement: @Composable () -> Unit = {
-                if (elCfg.showClock || isEditMode) {
+                if (elCfg.showClock) {
                     Box(
                         modifier = Modifier
                             .offset(y = elCfg.clockOffsetYDp.dp)
@@ -640,7 +617,7 @@ fun HomeScreen(
                             .scale(clockAnimScale * elCfg.clockScale)
                             .clip(RoundedCornerShape(28.dp))
                             .then(
-                                if (isEditMode) {
+                                if (isEditMode && !elCfg.freeGridEnabled) {
                                     Modifier
                                         .background(
                                             if (isDraggingCard)
@@ -754,7 +731,7 @@ fun HomeScreen(
             }
             var dateSlideIndex by remember { mutableIntStateOf(0) }
             val dateElement: @Composable () -> Unit = {
-                if (elCfg.showDate || isEditMode) {
+                if (elCfg.showDate) {
                     val showEventsSlide = dateSlideIndex == 1 && upcomingHomeEvents.isNotEmpty()
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -875,7 +852,7 @@ fun HomeScreen(
             }
 
             val weatherBatteryElement: @Composable () -> Unit = {
-                if ((state.showWeatherBatteryGlance || isEditMode) && (elCfg.showWeatherPart || elCfg.showBatteryPart)) {
+                if (state.showWeatherBatteryGlance && (elCfg.showWeatherPart || elCfg.showBatteryPart)) {
                     val batteryStr = if (state.isBatteryCharging) "⚡ ${state.batteryLevel}%" else "${state.batteryLevel}%"
                     val weatherPart = state.weatherText ?: if (state.temperatureUnit == "C") "22°C Clear" else "72°F Clear"
                     val topCue = remember(state.batteryLevel, state.isBatteryCharging, weatherPart, upcomingHomeEvents) {
@@ -1192,7 +1169,7 @@ fun HomeScreen(
             }
 
             val greetingElement: @Composable () -> Unit = {
-                if (elCfg.showGreeting || isEditMode) {
+                if (elCfg.showGreeting) {
                     val canTapGeminiGreeting = state.customGreeting == "gemini_ai" && !isEditMode
                     val greetBgMod = when (elCfg.greetingStyle) {
                         "pill" -> Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)).padding(horizontal = 12.dp, vertical = 4.dp)
@@ -1271,20 +1248,34 @@ fun HomeScreen(
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val canvasWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
                     val canvasHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+                    var activeCenterGuide by remember { mutableStateOf(false) }
 
                     if (isEditMode) {
-                        val dotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                        val dotColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)
+                        val guideColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                            val cols = 6
-                            val rows = 12
+                            // High-precision 12x24 micro-dot grid across full usable canvas
+                            val cols = 12
+                            val rows = 24
+                            val rPx = 1.2.dp.toPx()
                             for (c in 1 until cols) {
+                                val cx = size.width * (c / cols.toFloat())
                                 for (r in 1 until rows) {
+                                    val cy = size.height * (r / rows.toFloat())
                                     drawCircle(
                                         color = dotColor,
-                                        radius = 2.2.dp.toPx(),
-                                        center = androidx.compose.ui.geometry.Offset(size.width * (c / cols.toFloat()), size.height * (r / rows.toFloat()))
+                                        radius = if (c == cols / 2 && r % 2 == 0) rPx * 1.45f else rPx,
+                                        center = androidx.compose.ui.geometry.Offset(cx, cy)
                                     )
                                 }
+                            }
+                            if (activeCenterGuide) {
+                                drawLine(
+                                    color = guideColor,
+                                    start = androidx.compose.ui.geometry.Offset(size.width * 0.5f, 0f),
+                                    end = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height),
+                                    strokeWidth = 1.dp.toPx()
+                                )
                             }
                         }
                     }
@@ -1299,17 +1290,18 @@ fun HomeScreen(
                     ) {
                         var dragX by remember(normX) { mutableFloatStateOf(normX) }
                         var dragY by remember(normY) { mutableFloatStateOf(normY) }
+                        var isDraggingSlot by remember { mutableStateOf(false) }
 
                         Box(
                             modifier = Modifier
                                 .layout { measurable, constraints ->
                                     val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                                    val maxW = canvasWidthPx.roundToInt().coerceAtLeast(placeable.width + 24)
-                                    val maxH = canvasHeightPx.roundToInt().coerceAtLeast(placeable.height + 96)
+                                    val maxW = canvasWidthPx.roundToInt().coerceAtLeast(placeable.width + 16)
+                                    val maxH = canvasHeightPx.roundToInt().coerceAtLeast(placeable.height + 32)
                                     val x = (dragX * maxW - placeable.width / 2f).roundToInt()
-                                        .coerceIn(12, (maxW - placeable.width - 12).coerceAtLeast(12))
+                                        .coerceIn(8, (maxW - placeable.width - 8).coerceAtLeast(8))
                                     val y = (dragY * maxH - placeable.height / 2f).roundToInt()
-                                        .coerceIn(48, (maxH - placeable.height - 48).coerceAtLeast(48))
+                                        .coerceIn(20, (maxH - placeable.height - 20).coerceAtLeast(20))
                                     layout(placeable.width, placeable.height) {
                                         placeable.placeRelative(x, y)
                                     }
@@ -1317,47 +1309,97 @@ fun HomeScreen(
                                 .then(
                                     if (isEditMode) {
                                         Modifier
-                                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                            .border(
+                                                width = if (isDraggingSlot) 1.5.dp else 0.75.dp,
+                                                color = MaterialTheme.colorScheme.primary.copy(
+                                                    alpha = if (isDraggingSlot) 0.90f else 0.34f
+                                                ),
+                                                shape = RoundedCornerShape(16.dp)
+                                            )
                                             .pointerInput(isEditMode) {
                                                 detectDragGestures(
+                                                    onDragStart = {
+                                                        isDraggingSlot = true
+                                                        LauncherHaptics.playTick(context)
+                                                    },
+                                                    onDragCancel = {
+                                                        isDraggingSlot = false
+                                                        activeCenterGuide = false
+                                                    },
                                                     onDragEnd = {
-                                                        // Snap softly to 6x12 grid increments
-                                                        val snappedX = (kotlin.math.round(dragX * 12f) / 12f).coerceIn(0.10f, 0.90f)
-                                                        val snappedY = (kotlin.math.round(dragY * 24f) / 24f).coerceIn(0.12f, 0.88f)
+                                                        isDraggingSlot = false
+                                                        activeCenterGuide = false
+                                                        // Fine 1% micro-snap (100x100 precision) + magnetic center-X snap
+                                                        val rawX = if (abs(dragX - 0.50f) <= 0.018f) 0.50f else dragX
+                                                        val snappedX = (kotlin.math.round(rawX * 100f) / 100f).coerceIn(0.04f, 0.96f)
+                                                        val snappedY = (kotlin.math.round(dragY * 100f) / 100f).coerceIn(0.05f, 0.94f)
                                                         dragX = snappedX
                                                         dragY = snappedY
                                                         onMoved(snappedX, snappedY)
                                                     }
                                                 ) { change, dragAmount ->
                                                     change.consume()
-                                                    dragX = (dragX + dragAmount.x / canvasWidthPx).coerceIn(0.08f, 0.92f)
-                                                    dragY = (dragY + dragAmount.y / canvasHeightPx).coerceIn(0.10f, 0.90f)
+                                                    val nextX = (dragX + dragAmount.x / canvasWidthPx).coerceIn(0.04f, 0.96f)
+                                                    val nextY = (dragY + dragAmount.y / canvasHeightPx).coerceIn(0.05f, 0.94f)
+                                                    val nearCenter = abs(nextX - 0.50f) <= 0.015f
+                                                    if (nearCenter && !activeCenterGuide) {
+                                                        LauncherHaptics.playTick(context)
+                                                    }
+                                                    activeCenterGuide = nearCenter
+                                                    dragX = if (nearCenter) 0.50f else nextX
+                                                    dragY = nextY
                                                 }
                                             }
-                                            .padding(4.dp)
+                                            .padding(3.dp)
                                     } else Modifier
                                 )
                                 .testTag(tag)
                         ) {
                             slotContent()
+                            if (isEditMode && isDraggingSlot) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .offset(y = (-22).dp)
+                                ) {
+                                    Text(
+                                        text = "${(dragX * 100).roundToInt()}% · ${(dragY * 100).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    FreeSlot("free_grid_clock", elCfg.clockPosX, elCfg.clockPosY, { x, y ->
-                        onHomeElementsConfigChanged(elCfg.copy(clockPosX = x, clockPosY = y))
-                    }) { clockElement() }
-                    FreeSlot("free_grid_date", elCfg.datePosX, elCfg.datePosY, { x, y ->
-                        onHomeElementsConfigChanged(elCfg.copy(datePosX = x, datePosY = y))
-                    }) { dateElement() }
-                    FreeSlot("free_grid_weather", elCfg.weatherPosX, elCfg.weatherPosY, { x, y ->
-                        onHomeElementsConfigChanged(elCfg.copy(weatherPosX = x, weatherPosY = y))
-                    }) { weatherBatteryElement() }
-                    FreeSlot("free_grid_quick", elCfg.quickActionsPosX, elCfg.quickActionsPosY, { x, y ->
-                        onHomeElementsConfigChanged(elCfg.copy(quickActionsPosX = x, quickActionsPosY = y))
-                    }) { quickActionsElement() }
-                    FreeSlot("free_grid_greeting", elCfg.greetingPosX, elCfg.greetingPosY, { x, y ->
-                        onHomeElementsConfigChanged(elCfg.copy(greetingPosX = x, greetingPosY = y))
-                    }) { greetingElement() }
+                    if (elCfg.showClock) {
+                        FreeSlot("free_grid_clock", elCfg.clockPosX, elCfg.clockPosY, { x, y ->
+                            onHomeElementsConfigChanged(elCfg.copy(clockPosX = x, clockPosY = y))
+                        }) { clockElement() }
+                    }
+                    if (elCfg.showDate) {
+                        FreeSlot("free_grid_date", elCfg.datePosX, elCfg.datePosY, { x, y ->
+                            onHomeElementsConfigChanged(elCfg.copy(datePosX = x, datePosY = y))
+                        }) { dateElement() }
+                    }
+                    if (state.showWeatherBatteryGlance && (elCfg.showWeatherPart || elCfg.showBatteryPart)) {
+                        FreeSlot("free_grid_weather", elCfg.weatherPosX, elCfg.weatherPosY, { x, y ->
+                            onHomeElementsConfigChanged(elCfg.copy(weatherPosX = x, weatherPosY = y))
+                        }) { weatherBatteryElement() }
+                    }
+                    if (state.homeQuickIconKeys.isNotEmpty()) {
+                        FreeSlot("free_grid_quick", elCfg.quickActionsPosX, elCfg.quickActionsPosY, { x, y ->
+                            onHomeElementsConfigChanged(elCfg.copy(quickActionsPosX = x, quickActionsPosY = y))
+                        }) { quickActionsElement() }
+                    }
+                    if (elCfg.showGreeting) {
+                        FreeSlot("free_grid_greeting", elCfg.greetingPosX, elCfg.greetingPosY, { x, y ->
+                            onHomeElementsConfigChanged(elCfg.copy(greetingPosX = x, greetingPosY = y))
+                        }) { greetingElement() }
+                    }
                 }
             } else {
                 // Classic Centered Stack (whole-card drag preserved)
