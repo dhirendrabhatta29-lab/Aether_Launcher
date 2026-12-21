@@ -95,26 +95,28 @@ object LineArtIconGenerator {
             val tg = Color.green(tintColor)
             val tb = Color.blue(tintColor)
 
-            // Threshold & smooth alpha into crisp Lawnicons-style strokes
-            val lowCut = maxMag * 0.14f
-            val highCut = maxMag * 0.42f
+            // Threshold & smooth alpha into crisp, highly discernable Material You glyphs:
+            // combines strong foreground edge contours with a subtle silhouette fill so icons stay readable at 6-7 cols.
+            val lowCut = maxMag * 0.11f
+            val highCut = maxMag * 0.34f
             val span = (highCut - lowCut).coerceAtLeast(1f)
 
             val outPixels = IntArray(w * h)
             for (y in 1 until h - 1) {
                 for (x in 1 until w - 1) {
                     val idx = y * w + x
-                    // Soft 1px dilation for slightly bolder, uniform stroke weight
                     val localPeak = maxOf(
                         mag[idx],
-                        mag[idx - 1] * 0.72f,
-                        mag[idx + 1] * 0.72f,
-                        mag[idx - w] * 0.72f,
-                        mag[idx + w] * 0.72f
+                        mag[idx - 1] * 0.80f,
+                        mag[idx + 1] * 0.80f,
+                        mag[idx - w] * 0.80f,
+                        mag[idx + w] * 0.80f
                     )
-                    val norm = ((localPeak - lowCut) / span).coerceIn(0f, 1f)
-                    val outAlpha = (norm * 255f).toInt()
-                    outPixels[idx] = if (outAlpha > 18) {
+                    val edgeNorm = ((localPeak - lowCut) / span).coerceIn(0f, 1f)
+                    val silhouetteFill = if (alpha[idx] > 0.45f) (lum[idx] / 255f).coerceIn(0f, 1f) * 0.24f else 0f
+                    val combined = maxOf(edgeNorm, silhouetteFill).coerceIn(0f, 1f)
+                    val outAlpha = (combined * 255f).toInt()
+                    outPixels[idx] = if (outAlpha > 16) {
                         Color.argb(outAlpha, tr, tg, tb)
                     } else {
                         Color.TRANSPARENT

@@ -241,15 +241,14 @@ fun SettingsSheet(
     onRefreshGeminiGreetingNow: () -> Unit = {},
     homeElementsConfig: com.freelauncher.app.data.models.HomeElementsConfig = com.freelauncher.app.data.models.HomeElementsConfig(),
     onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
-    enableUnlockRipple: Boolean = true,
-    onEnableUnlockRippleToggled: (Boolean) -> Unit = {},
-    unlockRippleSensorY: Float = 0.83f,
-    onUnlockRippleSensorYChanged: (Float) -> Unit = {},
-    unlockRippleStrength: Float = 1.0f,
-    onUnlockRippleStrengthChanged: (Float) -> Unit = {},
-    unlockRippleSpeed: Float = 1.0f,
-    onUnlockRippleSpeedChanged: (Float) -> Unit = {},
-    onTestUnlockRipple: () -> Unit = {},
+    pixelDrawerColumns: Int = 5,
+    onPixelDrawerColumnsChanged: (Int) -> Unit = {},
+    pixelDrawerIconSizeDp: Int = 52,
+    onPixelDrawerIconSizeDpChanged: (Int) -> Unit = {},
+    pixelDrawerForceLabels: Boolean = false,
+    onPixelDrawerForceLabelsChanged: (Boolean) -> Unit = {},
+    developerOptionsUnlocked: Boolean = false,
+    onUnlockDeveloperOptions: () -> Unit = {},
     themeAccentPreset: com.freelauncher.app.ui.theme.ThemeAccentPreset = com.freelauncher.app.ui.theme.ThemeAccentPreset.DEFAULT,
     onThemeAccentPresetChanged: (com.freelauncher.app.ui.theme.ThemeAccentPreset) -> Unit = {},
     themeContrastMode: com.freelauncher.app.ui.theme.ThemeContrastMode = com.freelauncher.app.ui.theme.ThemeContrastMode.BALANCED,
@@ -351,7 +350,8 @@ fun SettingsSheet(
         mapOf(
             "personalization" to ("Themes & Visuals" to "Palettes, Liquid Glass, wallpaper & fonts"),
             "layout" to ("Home Screen" to "Clock style, spacing, greetings, weather & battery"),
-            "widgets" to ("Widgets & Glass" to "Grid presets, telemetry, Gemini API & lockscreen ripple"),
+            "widgets" to ("Widgets & Glass" to "Grid presets, telemetry, Sticky Notes & Gemini AI"),
+            "developer" to ("Developer Options" to "Motion engine, haptics & drawer overrides"),
             "animations" to ("Motion & Transitions" to "Samsung canvas, Windows Metro & response curves"),
             "app_screen_styles" to ("App Drawer" to "Neo Minimal, iOS Library, Pixel Grid & search"),
             "apps" to ("Apps & Icons" to "Icon packs, categories, Quick Access & Finder"),
@@ -371,7 +371,6 @@ fun SettingsSheet(
             "layout_greetings" to ("Greetings & Quotes" to "Dynamic, Literary & Gemini AI greetings"),
             "layout_finder_pill" to ("Finder Search Pill" to "Home pill placement & margin offsets"),
             "layout_display" to ("Display, Pages & Interaction" to "Wallpaper zoom, sleep & page arrangement"),
-            "anim_ripple" to ("Unlock Ripple" to "Samsung S23 ultrasonic lockscreen bloom"),
             "anim_canvas" to ("Continuous Canvas" to "OneUI horizontal strip & looping swipes"),
             "anim_curves" to ("Transition Curves" to "Windows Metro & spring response presets"),
             "anim_layers" to ("Motion Layers & Reset" to "Slide, fade, scale & spring physics"),
@@ -518,7 +517,35 @@ fun SettingsSheet(
                                     }
                                 }
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            var devTapCount by remember { mutableIntStateOf(0) }
+                            var lastDevTapMs by remember { mutableLongStateOf(0L) }
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.clickable(
+                                    enabled = selectedCategory == "index",
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    val now = System.currentTimeMillis()
+                                    if (developerOptionsUnlocked) {
+                                        LauncherHaptics.playClick(context)
+                                        selectedCategory = "developer"
+                                    } else {
+                                        devTapCount = if (now - lastDevTapMs <= 1800L) devTapCount + 1 else 1
+                                        lastDevTapMs = now
+                                        val remaining = (5 - devTapCount).coerceAtLeast(0)
+                                        if (remaining == 0) {
+                                            devTapCount = 0
+                                            LauncherHaptics.playClick(context)
+                                            onUnlockDeveloperOptions()
+                                            android.widget.Toast.makeText(context, "Developer Options unlocked", android.widget.Toast.LENGTH_SHORT).show()
+                                            selectedCategory = "developer"
+                                        } else if (devTapCount >= 2) {
+                                            android.widget.Toast.makeText(context, "$remaining more tap(s) for Developer Options", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            ) {
                                 Text(
                                     text = if (selectedCategory == "index") "Settings" else categoryTitle,
                                     style = (if (selectedCategory == "index") {
@@ -821,7 +848,7 @@ fun SettingsSheet(
                                 DeepSettingShortcut("Contextual & Gemini AI Greetings", "layout", "Home Screen", "greeting gemini literary interval auto update"),
                                 DeepSettingShortcut("Widgets Grid, Glass, Telemetry & Sticky Note", "widgets", "Widgets & Glass", "widgets calendar weather battery telemetry sticky note grid glass"),
                                 DeepSettingShortcut("Gemini API Key & Smart Features", "widgets", "Widgets & Glass", "gemini api key ai"),
-                                DeepSettingShortcut("Lockscreen Unlock Ripple (Samsung S23)", "animations", "Motion & Transitions", "unlock ripple pixel samsung s23 fingerprint lockscreen"),
+                                DeepSettingShortcut("Pixel Drawer Grid & Icon Size (3–7 cols)", "app_screen_styles", "App Screen Styles", "pixel drawer columns grid icon size labels"),
                                 DeepSettingShortcut("Samsung OneUI Canvas & Metro Swipes", "animations", "Motion & Transitions", "samsung canvas windows metro animations transitions loop spring"),
                                 DeepSettingShortcut("Uniform Swipe-to-Home Animation", "animations", "Motion & Transitions", "uniform swipe home zoom"),
                                 DeepSettingShortcut("App Drawer Style (iOS Library / Pixel / Neo)", "app_screen_styles", "App Drawer", "app screen drawer ios pixel neo minimal alphabet"),
@@ -843,27 +870,28 @@ fun SettingsSheet(
                         val groups = listOf(
                             "LOOK & FEEL" to listOf(
                                 SettingsNavItem("personalization", "Themes & Visuals", "Themes, wallpaper, Liquid Glass & typography", Icons.Outlined.Palette, Color(0xFF7C3AED), currentTheme.displayName),
-                                SettingsNavItem("layout", "Home Screen", "Clock, quick action spacing, weather, battery & greeting", Icons.Outlined.Schedule, Color(0xFF0EA5E9), currentClockStyle.displayName),
-                                SettingsNavItem("widgets", "Widgets & Glass", "6×12 widget grid, telemetry glance, Gemini AI & lock ripple", Icons.Outlined.Widgets, Color(0xFF3B82F6), if (enableUnlockRipple) "6×12 + Ripple" else "6×12 Grid"),
-                                SettingsNavItem("animations", "Motion & Transitions", "Samsung canvas, Metro curves, spring physics & ripple", Icons.Outlined.Animation, Color(0xFF06B6D4), pageTransitionPreset.replace('_', ' '))
+                                SettingsNavItem("layout", "Home Screen", "Clock, quick actions, glance & search pill", Icons.Outlined.Schedule, Color(0xFF0EA5E9), currentClockStyle.displayName),
+                                SettingsNavItem("widgets", "Widgets & Glass", "6×12 widget grid, Sticky Notes, telemetry & Gemini AI", Icons.Outlined.Widgets, Color(0xFF3B82F6), "6×12 Grid")
                             ),
                             "APPS & DRAWER" to listOf(
-                                SettingsNavItem("app_screen_styles", "App Screen Styles", "Neo Minimal, iOS Library, Pixel Grid & search bar", Icons.Outlined.ViewModule, Color(0xFF10B981), appDrawerStyle.displayName),
-                                SettingsNavItem("apps", "Apps, Icons & Finder", "Icon packs, categories, Quick Access & search permissions", Icons.Outlined.Apps, Color(0xFF3B82F6), if (selectedIconPackPackage.isNotBlank()) "Pack Active" else null)
+                                SettingsNavItem("app_screen_styles", "App Screen Styles", "Neo Minimal, iOS Library, Pixel Grid (3–7 cols) & search bar", Icons.Outlined.ViewModule, Color(0xFF10B981), appDrawerStyle.displayName),
+                                SettingsNavItem("apps", "Apps, Icons & Finder", "Themed icons, packs, Power Suite & search", Icons.Outlined.Apps, Color(0xFF3B82F6), if (selectedIconPackPackage.isNotBlank()) "Pack Active" else null)
                             ),
                             "INTERACTION" to listOf(
-                                SettingsNavItem("gestures", "Gestures & Scribble", "Spatial page manager, split shade & ink tuner", Icons.Outlined.TouchApp, Color(0xFFF59E0B), if (enableScribbleSearch) "Scribble On" else null),
-                                SettingsNavItem("haptics", "Haptics & Tactile Engine", "Per-action vibration curves & master intensity", Icons.Outlined.Vibration, Color(0xFFEC4899), if (hapticsConfig.masterEnabled) "${(hapticsConfig.intensity * 100).toInt()}%" else "Off")
+                                SettingsNavItem("gestures", "Gestures & Scribble", "Spatial page manager, split shade & ink tuner", Icons.Outlined.TouchApp, Color(0xFFF59E0B), if (enableScribbleSearch) "Scribble On" else null)
                             ),
                             "WELLBEING & CONTENT" to listOf(
                                 SettingsNavItem("focus", "Focus & Security", "Per-app lock, PIN, biometrics & mindful breathing", Icons.Outlined.Lock, Color(0xFFEF4444), if (lockedAppPackages.isNotEmpty()) "${lockedAppPackages.size} locked" else null),
                                 SettingsNavItem("feeds", "News Feeds & Reader", "Nepali RSS feeds & distraction-free reader", Icons.Outlined.Newspaper, Color(0xFF14B8A6), if (showNewsFeed) "Enabled" else "Hidden")
                             ),
-                            "SYSTEM & DATA" to listOf(
-                                SettingsNavItem("backup", "Backup & Restore", "Export or import launcher configuration JSON", Icons.Outlined.Backup, Color(0xFF6366F1)),
-                                SettingsNavItem("onboarding", "Gesture Guide", "Spatial navigation walkthrough & tips", Icons.Outlined.Explore, Color(0xFF8B5CF6)),
-                                SettingsNavItem("about", "About Aether", "Version ${BuildConfig.VERSION_NAME}, repo & credits", Icons.Outlined.Info, Color(0xFF64748B))
-                            )
+                            "SYSTEM & DATA" to buildList {
+                                add(SettingsNavItem("backup", "Backup & Restore", "Export or import launcher configuration JSON", Icons.Outlined.Backup, Color(0xFF6366F1)))
+                                add(SettingsNavItem("onboarding", "Gesture Guide", "Spatial navigation walkthrough & tips", Icons.Outlined.Explore, Color(0xFF8B5CF6)))
+                                if (developerOptionsUnlocked) {
+                                    add(SettingsNavItem("developer", "Developer Options", "Motion curves, haptic motor & drawer overrides", Icons.Outlined.Code, Color(0xFF06B6D4)))
+                                }
+                                add(SettingsNavItem("about", "About Aether", "Version ${BuildConfig.VERSION_NAME}, repo & credits", Icons.Outlined.Info, Color(0xFF64748B)))
+                            }
                         )
 
                         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -1209,38 +1237,33 @@ fun SettingsSheet(
                     item(key = "page_home_screen_${selectedSubMenu ?: "root"}") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             if (selectedSubMenu == null) {
-                                MetroSectionHeader(title = "APPEARANCE & LAYOUT")
+                                MetroSectionHeader(title = "HOME SCREEN STUDIO")
                                 MaterialYouCard {
                                     Column {
                                         SettingsSubMenuRow(
-                                            title = "Clock Style & Surface",
-                                            subtitle = "${currentClockStyle.displayName} • ${clockBackgroundStyle.replaceFirstChar { it.uppercase() }}",
+                                            title = "Clock & Free Grid",
+                                            subtitle = "${currentClockStyle.displayName} • ${if (homeElementsConfig.freeGridEnabled) "Free Grid" else "Classic Stack"} • ${if (homeElementsConfig.useBikramSambatDate) "BS Date" else "AD Date"}",
                                             icon = Icons.Outlined.Schedule,
                                             tint = Color(0xFF0EA5E9),
                                             onClick = { selectedSubMenu = "layout_clock" }
                                         )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
                                         SettingsSubMenuRow(
-                                            title = "Home Elements & Free Grid",
-                                            subtitle = "${if (homeElementsConfig.freeGridEnabled) "Free Grid" else "Classic Stack"} • ${if (homeElementsConfig.useBikramSambatDate) "BS Date" else "AD Date"}",
+                                            title = "Elements & Positioning",
+                                            subtitle = "Scale, spacing & independent coordinates",
                                             icon = Icons.Outlined.DashboardCustomize,
                                             tint = Color(0xFF8B5CF6),
                                             onClick = { selectedSubMenu = "layout_elements" }
                                         )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
                                         SettingsSubMenuRow(
-                                            title = "Quick Action Shortcuts",
-                                            subtitle = "${homeQuickIconKeys.size} shortcuts active",
+                                            title = "Quick Actions",
+                                            subtitle = "${homeQuickIconKeys.size} shortcuts • Reorder & icon picker",
                                             icon = Icons.Outlined.Bolt,
                                             tint = Color(0xFF10B981),
                                             onClick = { selectedSubMenu = "layout_quick_actions" }
                                         )
-                                    }
-                                }
-
-                                MetroSectionHeader(title = "CONTENT & INTERACTION")
-                                MaterialYouCard {
-                                    Column {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
                                         SettingsSubMenuRow(
                                             title = "Greetings & Quotes",
                                             subtitle = when (currentGreeting) {
@@ -1255,20 +1278,16 @@ fun SettingsSheet(
                                         )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
                                         SettingsSubMenuRow(
-                                            title = "Finder Search Pill",
-                                            subtitle = when (finderButtonPlacement) {
-                                                "bottom_center" -> "Bottom Middle • ${finderButtonOffsetYDp}dp"
-                                                "bottom_left" -> "Bottom Left • ${finderButtonOffsetYDp}dp"
-                                                else -> "Bottom Right • ${finderButtonOffsetYDp}dp"
-                                            },
+                                            title = "Search Pill & Canvas",
+                                            subtitle = "${(homeElementsConfig.finderPillScale * 100).toInt()}% pill • Pages & double-tap sleep",
                                             icon = Icons.Outlined.Search,
                                             tint = Color(0xFF3B82F6),
                                             onClick = { selectedSubMenu = "layout_finder_pill" }
                                         )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
                                         SettingsSubMenuRow(
-                                            title = "Display, Pages & Interaction",
-                                            subtitle = "Wallpaper zoom, double-tap sleep & pages",
+                                            title = "Pages & Interaction",
+                                            subtitle = "Wallpaper zoom, double-tap sleep & page order",
                                             icon = Icons.Outlined.Tune,
                                             tint = Color(0xFFEC4899),
                                             onClick = { selectedSubMenu = "layout_display" }
@@ -2053,14 +2072,6 @@ fun SettingsSheet(
                                 MaterialYouCard {
                                     Column {
                                         SettingsSubMenuRow(
-                                            title = "Unlock Ripple",
-                                            subtitle = if (enableUnlockRipple) "Active on Samsung S23 FP unlock" else "Disabled",
-                                            icon = Icons.Outlined.BlurOn,
-                                            tint = Color(0xFF0EA5E9),
-                                            onClick = { selectedSubMenu = "anim_ripple" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
                                             title = "Continuous Canvas",
                                             subtitle = if (enableSamsungPagerCanvas) "1:1 Horizontal Strip Active" else "Disabled",
                                             icon = Icons.Outlined.ViewCarousel,
@@ -2086,113 +2097,6 @@ fun SettingsSheet(
                                     }
                                 }
                             } else {
-                            if (selectedSubMenu == "anim_ripple") {
-                            MetroSectionHeader(title = "LOCKSCREEN UNLOCK RIPPLE (SAMSUNG S23)")
-                            MaterialYouCard {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                LauncherHaptics.playClick(context)
-                                                onEnableUnlockRippleToggled(!enableUnlockRipple)
-                                                animReplayKey++
-                                                if (!enableUnlockRipple) onTestUnlockRipple()
-                                            },
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Pixel Unlock Ripple", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Luminous radial bloom on phone unlock from ultrasonic FP sensor", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(
-                                            checked = enableUnlockRipple,
-                                            onCheckedChange = { enabled ->
-                                                onEnableUnlockRippleToggled(enabled)
-                                                animReplayKey++
-                                                if (enabled) onTestUnlockRipple()
-                                            }
-                                        )
-                                    }
-
-                                    UnlockRippleMiniPreview(
-                                        sensorYFraction = unlockRippleSensorY,
-                                        replayKey = animReplayKey,
-                                        onTapPreview = { onTestUnlockRipple() },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aetherUnlockRippleEffect(
-                                                triggerCount = animReplayKey,
-                                                enabled = enableUnlockRipple,
-                                                sensorYFraction = unlockRippleSensorY,
-                                                strength = unlockRippleStrength,
-                                                speed = unlockRippleSpeed
-                                            )
-                                    )
-
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Fingerprint Origin Y (S23 = 83%)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                        Text("${(unlockRippleSensorY * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    Slider(
-                                        value = unlockRippleSensorY,
-                                        onValueChange = onUnlockRippleSensorYChanged,
-                                        onValueChangeFinished = { animReplayKey++ },
-                                        valueRange = 0.68f..0.92f
-                                    )
-
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Refraction Strength", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                        Text("${String.format("%.1fx", unlockRippleStrength)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    Slider(
-                                        value = unlockRippleStrength,
-                                        onValueChange = onUnlockRippleStrengthChanged,
-                                        onValueChangeFinished = { animReplayKey++ },
-                                        valueRange = 0.4f..1.8f
-                                    )
-
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Wave Propagation Speed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                        Text("${String.format("%.1fx", unlockRippleSpeed)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    Slider(
-                                        value = unlockRippleSpeed,
-                                        onValueChange = onUnlockRippleSpeedChanged,
-                                        onValueChangeFinished = { animReplayKey++ },
-                                        valueRange = 0.6f..1.6f
-                                    )
-
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        FilterChip(
-                                            selected = kotlin.math.abs(unlockRippleSensorY - 0.83f) < 0.015f,
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                onUnlockRippleSensorYChanged(0.83f)
-                                                animReplayKey++
-                                            },
-                                            label = { Text("S23 (83%)", maxLines = 1, softWrap = false) },
-                                            modifier = Modifier.height(40.dp)
-                                        )
-                                        OutlinedButton(
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                animReplayKey++
-                                                onTestUnlockRipple()
-                                            },
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(1f).height(40.dp)
-                                        ) {
-                                            Text("Test Ripple", maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                }
-                            }
-
-                            }
-
                             if (selectedSubMenu == "anim_canvas") {
                             MetroSectionHeader(title = "SAMSUNG ONEUI CONTINUOUS CANVAS")
                             MaterialYouCard {
@@ -2829,6 +2733,44 @@ fun SettingsSheet(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+
+                            MetroSectionHeader(title = "PIXEL DRAWER GRID & ICONS")
+                            MaterialYouCard {
+                                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Items Per Row", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("$pixelDrawerColumns columns", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        (3..7).forEach { cols ->
+                                            FilterChip(
+                                                selected = pixelDrawerColumns == cols,
+                                                onClick = {
+                                                    LauncherHaptics.playClick(context)
+                                                    onPixelDrawerColumnsChanged(cols)
+                                                },
+                                                label = { Text("$cols", fontSize = 11.sp) }
+                                            )
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Icon Size", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("${pixelDrawerIconSizeDp}dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Slider(
+                                        value = pixelDrawerIconSizeDp.toFloat(),
+                                        onValueChange = { onPixelDrawerIconSizeDpChanged(it.toInt()) },
+                                        valueRange = 32f..64f
+                                    )
+                                    if (pixelDrawerColumns >= 6 && !pixelDrawerForceLabels) {
+                                        Text(
+                                            text = "App names auto-hide at 6–7 columns to prevent overlap (override in Developer Options).",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
                                     }
                                 }
                             }
@@ -3981,6 +3923,60 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 8. ABOUT NOMA SUB-PAGE (DIRECT SHOW DETAILS, CREDITS, DONATIONS & FEEDBACK)
                 // -------------------------------------------------------------
+                if (selectedCategory == "developer") {
+                    item(key = "page_developer_options") {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            MetroSectionHeader(title = "MOTION & TACTILE ENGINE")
+                            MaterialYouCard {
+                                Column {
+                                    SettingsSubMenuRow(
+                                        title = "Motion & Transitions",
+                                        subtitle = "Continuous canvas, curves & spring physics",
+                                        icon = Icons.Outlined.Animation,
+                                        tint = Color(0xFF06B6D4),
+                                        onClick = {
+                                            selectedSubMenu = null
+                                            selectedCategory = "animations"
+                                        }
+                                    )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    SettingsSubMenuRow(
+                                        title = "Haptics & Tactile Engine",
+                                        subtitle = if (hapticsConfig.masterEnabled) "Linear motor • ${(hapticsConfig.intensity * 100).toInt()}%" else "Disabled",
+                                        icon = Icons.Outlined.Vibration,
+                                        tint = Color(0xFFEC4899),
+                                        onClick = {
+                                            selectedSubMenu = null
+                                            selectedCategory = "haptics"
+                                        }
+                                    )
+                                }
+                            }
+
+                            MetroSectionHeader(title = "DRAWER OVERRIDES")
+                            MaterialYouCard {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            LauncherHaptics.playClick(context)
+                                            onPixelDrawerForceLabelsChanged(!pixelDrawerForceLabels)
+                                        }
+                                        .padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Force App Names in Pixel Drawer", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                        Text("Keep app labels visible even at 6–7 columns per row", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                    Switch(checked = pixelDrawerForceLabels, onCheckedChange = onPixelDrawerForceLabelsChanged)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (selectedCategory == "about") {
                     item(key = "page_about_noma") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

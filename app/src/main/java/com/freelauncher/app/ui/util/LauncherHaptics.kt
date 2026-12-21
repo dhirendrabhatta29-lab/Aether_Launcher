@@ -25,7 +25,7 @@ data class HapticActionConfig(
 
 data class HapticsConfig(
     val masterEnabled: Boolean = true,
-    val intensity: Float = 0.85f,            // Global multiplier 0.2f..1.0f
+    val intensity: Float = 0.95f,            // Global multiplier 0.2f..1.0f (full physical feel on linear motor)
     val profile: String = "crisp",           // Global default style preset
     val buttonClicks: Boolean = true,
     val appLaunch: Boolean = true,
@@ -40,10 +40,10 @@ data class HapticsConfig(
         if (base != null) return base
         return when (kind) {
             "click", "tick" -> HapticActionConfig(buttonClicks, profile, intensity)
-            "launch" -> HapticActionConfig(appLaunch, "double_pulse", intensity)
-            "long_press" -> HapticActionConfig(longPress, "heavy_thud", intensity)
-            "scroll" -> HapticActionConfig(scrollTicks, "sharp_tick", (intensity * 0.82f).coerceIn(0.2f, 1f))
-            "swipe" -> HapticActionConfig(swipeDetent, "soft_glass", (intensity * 0.72f).coerceIn(0.2f, 1f))
+            "launch" -> HapticActionConfig(appLaunch, "crisp", 1.0f)
+            "long_press" -> HapticActionConfig(longPress, "heavy_thud", 1.0f)
+            "scroll" -> HapticActionConfig(scrollTicks, "sharp_tick", (intensity * 0.88f).coerceIn(0.25f, 1f))
+            "swipe" -> HapticActionConfig(swipeDetent, "soft_glass", (intensity * 0.85f).coerceIn(0.25f, 1f))
             "scribble" -> HapticActionConfig(scribbleConfirm, "sharp_tick", intensity)
             else -> HapticActionConfig(true, profile, intensity)
         }
@@ -91,14 +91,14 @@ data class HapticsConfig(
             swipeDetent: Boolean = false,
             scribbleConfirm: Boolean = true,
             defaultProfile: String = "crisp",
-            defaultIntensity: Float = 0.85f
+            defaultIntensity: Float = 0.95f
         ): Map<String, HapticActionConfig> = mapOf(
             "click" to HapticActionConfig(buttonClicks, defaultProfile, defaultIntensity),
-            "launch" to HapticActionConfig(appLaunch, "double_pulse", (defaultIntensity * 0.95f).coerceIn(0.2f, 1f)),
-            "long_press" to HapticActionConfig(longPress, "heavy_thud", defaultIntensity),
-            "scroll" to HapticActionConfig(scrollTicks, "sharp_tick", (defaultIntensity * 0.78f).coerceIn(0.2f, 1f)),
-            "swipe" to HapticActionConfig(swipeDetent, "soft_glass", (defaultIntensity * 0.72f).coerceIn(0.2f, 1f)),
-            "scribble" to HapticActionConfig(scribbleConfirm, "sharp_tick", (defaultIntensity * 0.82f).coerceIn(0.2f, 1f))
+            "launch" to HapticActionConfig(appLaunch, "crisp", 1.0f),
+            "long_press" to HapticActionConfig(longPress, "heavy_thud", 1.0f),
+            "scroll" to HapticActionConfig(scrollTicks, "sharp_tick", (defaultIntensity * 0.88f).coerceIn(0.25f, 1f)),
+            "swipe" to HapticActionConfig(swipeDetent, "soft_glass", (defaultIntensity * 0.85f).coerceIn(0.25f, 1f)),
+            "scribble" to HapticActionConfig(scribbleConfirm, "sharp_tick", (defaultIntensity * 0.92f).coerceIn(0.25f, 1f))
         )
 
         fun parseActionsJson(
@@ -113,9 +113,12 @@ data class HapticsConfig(
                     val child = obj.optJSONObject(key)
                     if (child != null) {
                         val base = fallback[key] ?: HapticActionConfig()
+                        val parsedStyle = child.optString("style", base.style)
+                        // Migrate legacy double_pulse default on launch to crisp single click
+                        val safeStyle = if (key == "launch" && parsedStyle == "double_pulse") "crisp" else parsedStyle
                         out[key] = HapticActionConfig(
                             enabled = child.optBoolean("enabled", base.enabled),
-                            style = child.optString("style", base.style),
+                            style = safeStyle,
                             intensity = child.optDouble("intensity", base.intensity.toDouble()).toFloat().coerceIn(0.2f, 1f)
                         )
                     }
@@ -250,33 +253,29 @@ object LauncherHaptics {
                         val comp = VibrationEffect.startComposition()
                         when (style) {
                             "velvet_tap" -> {
-                                comp.addPrimitive(lowTickPrim, (effectiveStrength * 0.62f).coerceIn(0.18f, 1f))
-                                comp.addPrimitive(fallPrim, (effectiveStrength * 0.42f).coerceIn(0.15f, 1f), 8)
+                                comp.addPrimitive(lowTickPrim, (effectiveStrength * 0.90f).coerceIn(0.30f, 1f))
                             }
                             "liquid_pop" -> {
-                                comp.addPrimitive(risePrim, (effectiveStrength * 0.58f).coerceIn(0.18f, 1f))
-                                comp.addPrimitive(tickPrim, (effectiveStrength * 0.84f).coerceIn(0.24f, 1f), 11)
+                                comp.addPrimitive(risePrim, (effectiveStrength * 0.92f).coerceIn(0.30f, 1f))
                             }
                             "mechanical" -> {
-                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.90f).coerceIn(0.25f, 1f))
-                                comp.addPrimitive(tickPrim, (effectiveStrength * 0.65f).coerceIn(0.20f, 1f), 10)
+                                comp.addPrimitive(clickPrim, (effectiveStrength * 1.0f).coerceIn(0.38f, 1f))
                             }
                             "soft_glass" -> {
-                                comp.addPrimitive(lowTickPrim, (effectiveStrength * 0.78f).coerceIn(0.22f, 1f))
+                                comp.addPrimitive(lowTickPrim, (effectiveStrength * 0.88f).coerceIn(0.28f, 1f))
                             }
                             "heavy_thud" -> {
-                                comp.addPrimitive(thudPrim, (effectiveStrength * 0.96f).coerceIn(0.28f, 1f))
-                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.72f).coerceIn(0.22f, 1f), 14)
+                                comp.addPrimitive(thudPrim, (effectiveStrength * 1.0f).coerceIn(0.42f, 1f))
                             }
                             "double_pulse" -> {
-                                comp.addPrimitive(risePrim, (effectiveStrength * 0.72f).coerceIn(0.22f, 1f))
-                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.95f).coerceIn(0.28f, 1f), 14)
+                                comp.addPrimitive(risePrim, (effectiveStrength * 0.78f).coerceIn(0.25f, 1f))
+                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.95f).coerceIn(0.30f, 1f), 14)
                             }
                             "sharp_tick" -> {
-                                comp.addPrimitive(tickPrim, (effectiveStrength * 0.80f).coerceIn(0.25f, 1f))
+                                comp.addPrimitive(tickPrim, (effectiveStrength * 0.92f).coerceIn(0.32f, 1f))
                             }
-                            else -> { // "crisp"
-                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.88f).coerceIn(0.24f, 1f))
+                            else -> { // "crisp" — full-bodied single physical click
+                                comp.addPrimitive(clickPrim, (effectiveStrength * 0.98f).coerceIn(0.35f, 1f))
                             }
                         }
                         vibrateWithTouchAttributes(vibrator, comp.compose())

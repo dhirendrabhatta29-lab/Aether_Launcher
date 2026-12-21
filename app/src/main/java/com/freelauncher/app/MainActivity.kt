@@ -338,18 +338,15 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Trigger Pixel/S23 unlock ripple ONLY when user unlocks directly into Aether Launcher
+            // Trigger iOS-style Homescreen fly-in ONLY when user unlocks directly into Aether Launcher
             DisposableEffect(Unit) {
                 val receiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
                         if (intent?.action == android.content.Intent.ACTION_USER_PRESENT) {
                             if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                                 pendingUnlockTimestampMs = 0L
-                                viewModel.triggerUnlockRipple()
+                                viewModel.triggerUnlockFlyIn()
                             } else {
-                                // Some OEMs deliver ACTION_USER_PRESENT slightly before onResume();
-                                // record timestamp so immediate resume into Aether triggers once,
-                                // while unlocking into another app never leaves a stale trigger.
                                 pendingUnlockTimestampMs = android.os.SystemClock.elapsedRealtime()
                             }
                         }
@@ -540,6 +537,31 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            // Smooth Recents/App -> Home blur & zoom dissolve (eliminates hard pop from One UI Recents blur!)
+            val recentsBlurDissolve = remember { androidx.compose.animation.core.Animatable(0f) }
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                var wasPaused = false
+                val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+                        wasPaused = true
+                    } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && wasPaused) {
+                        wasPaused = false
+                        if (viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
+                            lifecycleScope.launch {
+                                recentsBlurDissolve.snapTo(1f)
+                                recentsBlurDissolve.animateTo(
+                                    0f,
+                                    animationSpec = com.freelauncher.app.ui.util.AetherMotion.enterTween(240)
+                                )
+                            }
+                        }
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+            }
+
             // Hardware GPU Live Blur for Live Wallpapers + non-Home screens (direct 1:1 finger tracking in continuous canvas!)
             val animatedOverlayBlurPx by androidx.compose.animation.core.animateIntAsState(
                 targetValue = targetBlurPx,
@@ -550,11 +572,13 @@ class MainActivity : FragmentActivity() {
                 label = "window_live_blur_px"
             )
             val smoothAwayFactor = pagerAwayFactor * pagerAwayFactor * (3f - 2f * pagerAwayFactor)
-            val effectiveBlurPx = if (inContinuousCanvas && !isOverlayBlurred && state.frostedSectionBackgrounds) {
+            val baseEffectiveBlurPx = if (inContinuousCanvas && !isOverlayBlurred && state.frostedSectionBackgrounds) {
                 (state.frostIntensity * 160f * smoothAwayFactor * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
             } else {
                 animatedOverlayBlurPx
             }
+            val recentsCarryBlurPx = if (state.frostedSectionBackgrounds) (28f * recentsBlurDissolve.value).toInt() else 0
+            val effectiveBlurPx = maxOf(baseEffectiveBlurPx, recentsCarryBlurPx)
             val quantizedWindowBlurPx = if (effectiveBlurPx <= 2) 0 else effectiveBlurPx
             LaunchedEffect(quantizedWindowBlurPx) {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, quantizedWindowBlurPx)
@@ -562,8 +586,9 @@ class MainActivity : FragmentActivity() {
 
             // Live System Wallpaper Zoom-Out Sync (Android 11+ / Galaxy S23)
             val targetWallpaperZoom = if (state.enableWallpaperZoom) {
-                if (inContinuousCanvas) 0.55f * pagerAwayFactor
+                val base = if (inContinuousCanvas) 0.55f * pagerAwayFactor
                 else if (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME) 0.55f else 0f
+                maxOf(base, 0.22f * recentsBlurDissolve.value)
             } else 0f
             val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetWallpaperZoom,
@@ -644,14 +669,7 @@ class MainActivity : FragmentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isSystemWallpaper) Color.Transparent else Color.Black)
-                        .aetherUnlockRippleEffect(
-                            triggerCount = state.unlockRippleTriggerCount,
-                            enabled = state.enableUnlockRipple,
-                            sensorYFraction = state.unlockRippleSensorY,
-                            strength = state.unlockRippleStrength,
-                            speed = state.unlockRippleSpeed
-                        ),
+                        .background(if (isSystemWallpaper) Color.Transparent else Color.Black),
                 ) {
                     // Biometric Authentication Handler (Direct System Prompt)
                     LaunchedEffect(state.pendingBiometricUnlock, state.biometricAuthTrigger) {
@@ -1377,15 +1395,6 @@ class MainActivity : FragmentActivity() {
                         onOpenCreator = onOpenCreator,
                         onDeleteTheme = onDeleteTheme
                     )
-
-                    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
-                        com.freelauncher.app.ui.components.UnlockRippleOverlay(
-                            triggerCount = state.unlockRippleTriggerCount,
-                            enabled = state.enableUnlockRipple,
-                            sensorYFraction = state.unlockRippleSensorY,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
                 }
             }
         }
@@ -1425,16 +1434,19 @@ class MainActivity : FragmentActivity() {
         val unlockAt = pendingUnlockTimestampMs
         pendingUnlockTimestampMs = 0L
         if (unlockAt > 0L && (android.os.SystemClock.elapsedRealtime() - unlockAt) in 0L..900L) {
-            viewModel.triggerUnlockRipple()
+            viewModel.triggerUnlockFlyIn()
         }
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
-        viewModel.refreshApps(forceRefresh = false)
-        viewModel.refreshDigitalWellbeingStats()
-        viewModel.refreshFinderPermissions()
-        if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {
-            viewModel.refreshGeminiGreeting(force = false)
-        }
+        // Defer background refreshes by 260ms so Recents -> Home frames stay locked at 120fps
+        window.decorView.postDelayed({
+            viewModel.refreshApps(forceRefresh = false)
+            viewModel.refreshDigitalWellbeingStats()
+            viewModel.refreshFinderPermissions()
+            if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {
+                viewModel.refreshGeminiGreeting(force = false)
+            }
+        }, 260L)
     }
 
     override fun onDestroy() {
@@ -1852,15 +1864,14 @@ class MainActivity : FragmentActivity() {
                 onRefreshGeminiGreetingNow = { viewModel.refreshGeminiGreeting(force = true) },
                 homeElementsConfig = state.homeElementsConfig,
                 onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
-                enableUnlockRipple = state.enableUnlockRipple,
-                onEnableUnlockRippleToggled = { viewModel.setEnableUnlockRipple(it) },
-                unlockRippleSensorY = state.unlockRippleSensorY,
-                onUnlockRippleSensorYChanged = { viewModel.setUnlockRippleSensorY(it) },
-                unlockRippleStrength = state.unlockRippleStrength,
-                onUnlockRippleStrengthChanged = { viewModel.setUnlockRippleStrength(it) },
-                unlockRippleSpeed = state.unlockRippleSpeed,
-                onUnlockRippleSpeedChanged = { viewModel.setUnlockRippleSpeed(it) },
-                onTestUnlockRipple = { viewModel.triggerUnlockRipple() },
+                pixelDrawerColumns = state.pixelDrawerColumns,
+                onPixelDrawerColumnsChanged = { viewModel.setPixelDrawerColumns(it) },
+                pixelDrawerIconSizeDp = state.pixelDrawerIconSizeDp,
+                onPixelDrawerIconSizeDpChanged = { viewModel.setPixelDrawerIconSizeDp(it) },
+                pixelDrawerForceLabels = state.pixelDrawerForceLabels,
+                onPixelDrawerForceLabelsChanged = { viewModel.setPixelDrawerForceLabels(it) },
+                developerOptionsUnlocked = state.developerOptionsUnlocked,
+                onUnlockDeveloperOptions = { viewModel.unlockDeveloperOptions() },
                 themeAccentPreset = state.themeAccentPreset,
                 onThemeAccentPresetChanged = { viewModel.setThemeAccentPreset(it) },
                 themeContrastMode = state.themeContrastMode,

@@ -137,14 +137,14 @@ fun AppIcon(
                     contentAlignment = Alignment.Center,
                     modifier = modifier
                         .size(size)
-                        .clip(RoundedCornerShape((size.value * 0.28f).dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.30f), RoundedCornerShape((size.value * 0.28f).dp))
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
+                        .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), CircleShape)
                 ) {
                     LawniconGlyph(
                         iconData = lawnicon,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size((size.value * 0.60f).dp)
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size((size.value * 0.58f).dp)
                     )
                 }
             } else {
@@ -155,7 +155,7 @@ fun AppIcon(
                         }
                     }
                 }
-                val tintColor = MaterialTheme.colorScheme.onSurface
+                val tintColor = MaterialTheme.colorScheme.onPrimaryContainer
                 val tintArgb = remember(tintColor) {
                     android.graphics.Color.argb(
                         (tintColor.alpha * 255).toInt(),
@@ -184,14 +184,14 @@ fun AppIcon(
                         contentAlignment = Alignment.Center,
                         modifier = modifier
                             .size(size)
-                            .clip(RoundedCornerShape((size.value * 0.28f).dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.30f), RoundedCornerShape((size.value * 0.28f).dp))
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
+                            .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), CircleShape)
                     ) {
                         Image(
                             painter = BitmapPainter(lineArtBitmap!!),
                             contentDescription = null,
-                            modifier = Modifier.size((size.value * 0.68f).dp)
+                            modifier = Modifier.size((size.value * 0.64f).dp)
                         )
                     }
                 } else if (drawable != null) {

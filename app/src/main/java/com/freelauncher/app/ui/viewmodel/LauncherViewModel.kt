@@ -229,15 +229,15 @@ data class LauncherUiState(
     val geminiGreetingIntervalMin: Int = 60,
     val isRefreshingGeminiGreeting: Boolean = false,
     val homeElementsConfig: HomeElementsConfig = HomeElementsConfig(),
-    val enableUnlockRipple: Boolean = true,
-    val unlockRippleSensorY: Float = 0.83f,
-    val unlockRippleTriggerCount: Int = 0,
+    val unlockFlyInTriggerCount: Int = 0,
+    val pixelDrawerColumns: Int = 5,
+    val pixelDrawerIconSizeDp: Int = 52,
+    val pixelDrawerForceLabels: Boolean = false,
+    val developerOptionsUnlocked: Boolean = false,
     val themeAccentPreset: com.freelauncher.app.ui.theme.ThemeAccentPreset = com.freelauncher.app.ui.theme.ThemeAccentPreset.DEFAULT,
     val themeContrastMode: com.freelauncher.app.ui.theme.ThemeContrastMode = com.freelauncher.app.ui.theme.ThemeContrastMode.BALANCED,
     val finderButtonOffsetYDp: Int = 44,
     val finderButtonOffsetXDp: Int = 24,
-    val unlockRippleStrength: Float = 1.0f,
-    val unlockRippleSpeed: Float = 1.0f,
     val aiIconRecipes: Map<String, com.freelauncher.app.data.service.AiIconStyleRecipe> = emptyMap(),
     val isAnalyzingAiIcons: Boolean = false,
     val aiIconStatus: String? = null,
@@ -697,8 +697,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     settingsMap["folder_app_orders_json"]
                 )
                 val homeElementsConfig = HomeElementsConfig.deserialize(settingsMap["home_elements_config"])
-                val enableUnlockRipple = settingsMap["enable_unlock_ripple"] != "false"
-                val unlockRippleSensorY = settingsMap["unlock_ripple_sensor_y"]?.toFloatOrNull()?.coerceIn(0.68f, 0.94f) ?: 0.83f
+                val pixelDrawerColumns = settingsMap["pixel_drawer_columns"]?.toIntOrNull()?.coerceIn(3, 7) ?: 5
+                val pixelDrawerIconSizeDp = settingsMap["pixel_drawer_icon_size_dp"]?.toIntOrNull()?.coerceIn(32, 64) ?: 52
+                val pixelDrawerForceLabels = settingsMap["pixel_drawer_force_labels"]?.toBooleanStrictOrNull() ?: false
+                val developerOptionsUnlocked = settingsMap["developer_options_unlocked"]?.toBooleanStrictOrNull() ?: false
                 val themeAccentPreset = com.freelauncher.app.ui.theme.ThemeAccentPreset.fromId(
                     settingsMap["theme_accent_preset"] ?: "default"
                 )
@@ -707,8 +709,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
                 val finderButtonOffsetYDp = settingsMap["finder_button_offset_y_dp"]?.toIntOrNull()?.coerceIn(16, 140) ?: 44
                 val finderButtonOffsetXDp = settingsMap["finder_button_offset_x_dp"]?.toIntOrNull()?.coerceIn(8, 64) ?: 24
-                val unlockRippleStrength = settingsMap["unlock_ripple_strength"]?.toFloatOrNull()?.coerceIn(0.4f, 1.8f) ?: 1.0f
-                val unlockRippleSpeed = settingsMap["unlock_ripple_speed"]?.toFloatOrNull()?.coerceIn(0.6f, 1.6f) ?: 1.0f
                 val aiIconRecipes = com.freelauncher.app.data.service.GeminiIconAssistant.deserializeRecipes(
                     settingsMap["ai_icon_recipes_json"]
                 )
@@ -833,14 +833,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         customAppIcons = customAppIcons,
                         folderAppOrders = folderAppOrders,
                         homeElementsConfig = homeElementsConfig,
-                        enableUnlockRipple = enableUnlockRipple,
-                        unlockRippleSensorY = unlockRippleSensorY,
+                        pixelDrawerColumns = pixelDrawerColumns,
+                        pixelDrawerIconSizeDp = pixelDrawerIconSizeDp,
+                        pixelDrawerForceLabels = pixelDrawerForceLabels,
+                        developerOptionsUnlocked = developerOptionsUnlocked,
                         themeAccentPreset = themeAccentPreset,
                         themeContrastMode = themeContrastMode,
                         finderButtonOffsetYDp = finderButtonOffsetYDp,
                         finderButtonOffsetXDp = finderButtonOffsetXDp,
-                        unlockRippleStrength = unlockRippleStrength,
-                        unlockRippleSpeed = unlockRippleSpeed,
                         aiIconRecipes = aiIconRecipes,
                         rssCompactMode = rssCompactMode,
                         rssShowThumbnails = rssShowThumbnails,
@@ -859,23 +859,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setEnableUnlockRipple(enabled: Boolean) {
-        _uiState.update { it.copy(enableUnlockRipple = enabled) }
-        viewModelScope.launch {
-            repository.updateSetting("enable_unlock_ripple", enabled.toString())
-        }
+    fun triggerUnlockFlyIn() {
+        _uiState.update { it.copy(unlockFlyInTriggerCount = it.unlockFlyInTriggerCount + 1) }
     }
 
-    fun setUnlockRippleSensorY(yFraction: Float) {
-        val clamped = yFraction.coerceIn(0.68f, 0.94f)
-        _uiState.update { it.copy(unlockRippleSensorY = clamped) }
-        viewModelScope.launch {
-            repository.updateSetting("unlock_ripple_sensor_y", clamped.toString())
-        }
+    fun setPixelDrawerColumns(cols: Int) {
+        val clamped = cols.coerceIn(3, 7)
+        _uiState.update { it.copy(pixelDrawerColumns = clamped) }
+        viewModelScope.launch { repository.updateSetting("pixel_drawer_columns", clamped.toString()) }
     }
 
-    fun triggerUnlockRipple() {
-        _uiState.update { it.copy(unlockRippleTriggerCount = it.unlockRippleTriggerCount + 1) }
+    fun setPixelDrawerIconSizeDp(sizeDp: Int) {
+        val clamped = sizeDp.coerceIn(32, 64)
+        _uiState.update { it.copy(pixelDrawerIconSizeDp = clamped) }
+        viewModelScope.launch { repository.updateSetting("pixel_drawer_icon_size_dp", clamped.toString()) }
+    }
+
+    fun setPixelDrawerForceLabels(force: Boolean) {
+        _uiState.update { it.copy(pixelDrawerForceLabels = force) }
+        viewModelScope.launch { repository.updateSetting("pixel_drawer_force_labels", force.toString()) }
+    }
+
+    fun unlockDeveloperOptions() {
+        if (_uiState.value.developerOptionsUnlocked) return
+        _uiState.update { it.copy(developerOptionsUnlocked = true) }
+        viewModelScope.launch { repository.updateSetting("developer_options_unlocked", "true") }
     }
 
     fun setThemeAccentPreset(preset: com.freelauncher.app.ui.theme.ThemeAccentPreset) {
@@ -905,22 +913,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(finderButtonOffsetXDp = clamped) }
         viewModelScope.launch {
             repository.updateSetting("finder_button_offset_x_dp", clamped.toString())
-        }
-    }
-
-    fun setUnlockRippleStrength(strength: Float) {
-        val clamped = strength.coerceIn(0.4f, 1.8f)
-        _uiState.update { it.copy(unlockRippleStrength = clamped) }
-        viewModelScope.launch {
-            repository.updateSetting("unlock_ripple_strength", clamped.toString())
-        }
-    }
-
-    fun setUnlockRippleSpeed(speed: Float) {
-        val clamped = speed.coerceIn(0.6f, 1.6f)
-        _uiState.update { it.copy(unlockRippleSpeed = clamped) }
-        viewModelScope.launch {
-            repository.updateSetting("unlock_ripple_speed", clamped.toString())
         }
     }
 

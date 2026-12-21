@@ -135,6 +135,19 @@ fun FinderScreen(
     val isImeVisible = imeBottomPx > 0
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
 
+    // Auto-close Finder whenever the user launches into an external app/result (#7)
+    val finderLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(finderLifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                onFinderQueryChange("")
+                onNavigate(LauncherScreen.HOME)
+            }
+        }
+        finderLifecycle.lifecycle.addObserver(observer)
+        onDispose { finderLifecycle.lifecycle.removeObserver(observer) }
+    }
+
     BackHandler {
         when {
             isImeVisible -> {
@@ -516,7 +529,10 @@ fun FinderScreen(
                                         .fillMaxWidth()
                                         .clickable {
                                             LauncherHaptics.playClick(context)
+                                            onFinderQueryChange("")
+                                            onNavigate(LauncherScreen.HOME)
                                             rootCmdScope.launch {
+                                                kotlinx.coroutines.delay(140L)
                                                 val msg = RootPowerToolkit.executeQuickCommand(context, cmd)
                                                 android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                                             }
@@ -642,6 +658,8 @@ fun FinderScreen(
                                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                 }
                                                 try {
+                                                    onFinderQueryChange("")
+                                                    onNavigate(LauncherScreen.HOME)
                                                     context.startActivity(target)
                                                 } catch (_: Throwable) {
                                                     android.widget.Toast.makeText(context, "Could not open $agentName", android.widget.Toast.LENGTH_SHORT).show()

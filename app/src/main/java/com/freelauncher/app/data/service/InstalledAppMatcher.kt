@@ -173,6 +173,15 @@ object InstalledAppMatcher {
                         val fuzzy = fuzzyScore(labelCompact, qCompact)
                         if (fuzzy > 0) {
                             score = fuzzy
+                        } else if (q.length >= 3) {
+                            val tiered = TieredSearchRanker.scoreCandidate(
+                                query = q,
+                                primaryLabel = app.label,
+                                packageName = app.packageName
+                            )
+                            if (tiered > 0.0) {
+                                score = (tiered * 14.0).toInt().coerceIn(25, 160)
+                            }
                         }
                     }
                 } else {

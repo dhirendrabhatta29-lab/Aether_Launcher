@@ -1087,7 +1087,10 @@ fun PixelAppDrawer(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val colCount = if (isLandscape) 5 else 4
+    val baseCols = state.pixelDrawerColumns.coerceIn(3, 7)
+    val colCount = if (isLandscape) (baseCols + 1).coerceAtMost(7) else baseCols
+    val showAppLabels = state.pixelDrawerForceLabels || colCount <= 5
+    val effectiveIconSizeDp = state.pixelDrawerIconSizeDp.coerceIn(32, if (colCount >= 7) 44 else if (colCount == 6) 50 else 64).dp
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -1301,7 +1304,8 @@ fun PixelAppDrawer(
                                                 iconPackPackage = state.selectedIconPackPackage,
                                                 iconPackManager = effectiveIconPackManager,
                                                 minimalConfig = state.minimalIconPackConfig,
-                                                scale = state.sixAppsScale,
+                                                iconSize = effectiveIconSizeDp,
+                                                showLabel = showAppLabels,
                                                 onClick = { onLaunchApp(app) },
                                                 onLongClick = {
                                                     LauncherHaptics.playLongPress(context)
@@ -1331,7 +1335,8 @@ fun PixelAppDrawer(
                                     iconPackPackage = state.selectedIconPackPackage,
                                     iconPackManager = effectiveIconPackManager,
                                     minimalConfig = state.minimalIconPackConfig,
-                                    scale = state.sixAppsScale,
+                                    iconSize = effectiveIconSizeDp,
+                                    showLabel = showAppLabels,
                                     onClick = {
                                         keyboardController?.hide()
                                         onLaunchApp(app)
@@ -1459,7 +1464,8 @@ private fun PixelGridAppTile(
     iconPackPackage: String,
     iconPackManager: IconPackManager,
     minimalConfig: com.freelauncher.app.data.models.MinimalIconPackConfig,
-    scale: Float,
+    iconSize: androidx.compose.ui.unit.Dp = 48.dp,
+    showLabel: Boolean = true,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1478,16 +1484,18 @@ private fun PixelGridAppTile(
             iconPackPackage = iconPackPackage,
             iconPackManager = iconPackManager,
             minimalConfig = minimalConfig,
-            size = (48f * scale.coerceIn(0.8f, 1.25f)).dp
+            size = iconSize
         )
-        Text(
-            text = app.label,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
+        if (showLabel) {
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

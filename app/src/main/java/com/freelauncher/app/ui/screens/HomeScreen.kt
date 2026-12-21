@@ -289,16 +289,40 @@ fun HomeScreen(
     val homeScope = rememberCoroutineScope()
     var lastEmptyTapMs by remember { mutableLongStateOf(0L) }
 
+    // Patch #2: iOS-style Homescreen Fly-In on unlock + subtle radial tap-origin screen-off collapse
+    val unlockFlyIn = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(state.unlockFlyInTriggerCount) {
+        if (state.unlockFlyInTriggerCount > 0) {
+            unlockFlyIn.snapTo(0f)
+            unlockFlyIn.animateTo(
+                targetValue = 1f,
+                animationSpec = com.freelauncher.app.ui.util.AetherMotion.spatialSpring(dampingRatio = 0.86f, stiffness = 360f)
+            )
+        }
+    }
+    val sleepCollapseProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var sleepTapOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
+
     Box(modifier = modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .then(if (homeMenuBlurDp > 0.5.dp) Modifier.blur(homeMenuBlurDp) else Modifier)
+            .graphicsLayer {
+                val p = unlockFlyIn.value
+                if (p < 0.999f) {
+                    val s = 0.90f + 0.10f * p
+                    scaleX = s
+                    scaleY = s
+                    translationY = (1f - p) * 38f
+                    alpha = p.coerceIn(0f, 1f)
+                }
+            }
             .displayCutoutPadding()
             .navigationBarsPadding()
             .pointerInput(isEditMode, scribbleState.isActive, state.enableRootDoubleTapSleep) {
                 detectTapGestures(
-                    onTap = {
+                    onTap = { tapOffset ->
                         val now = System.currentTimeMillis()
                         if (showHomeLongPressMenu) {
                             showHomeLongPressMenu = false
@@ -310,8 +334,16 @@ fun HomeScreen(
                             if (now - lastEmptyTapMs in 40L..340L) {
                                 lastEmptyTapMs = 0L
                                 LauncherHaptics.playClick(context)
+                                sleepTapOrigin = tapOffset
                                 homeScope.launch {
+                                    sleepCollapseProgress.snapTo(0f)
+                                    sleepCollapseProgress.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = com.freelauncher.app.ui.util.AetherMotion.exitTween(230)
+                                    )
                                     com.freelauncher.app.ui.util.RootPowerToolkit.sleepScreenBiometricSafe(context)
+                                    kotlinx.coroutines.delay(240L)
+                                    sleepCollapseProgress.snapTo(0f)
                                 }
                             } else {
                                 lastEmptyTapMs = now
@@ -2226,6 +2258,31 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Subtle radial screen-off collapse converging onto the exact double-tap point (#2)
+        if (sleepCollapseProgress.value > 0.005f) {
+            val p = sleepCollapseProgress.value
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = if (sleepTapOrigin == androidx.compose.ui.geometry.Offset.Unspecified) {
+                    androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.5f)
+                } else {
+                    sleepTapOrigin
+                }
+                val maxR = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat().coerceAtLeast(1f)
+                val clearRadius = (maxR * (1f - p)).coerceAtLeast(1f)
+                val edgeAlpha = (p * 1.15f).coerceIn(0f, 1f)
+                val centerAlpha = ((p - 0.65f) / 0.35f).coerceIn(0f, 1f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        0.0f to Color.Black.copy(alpha = centerAlpha),
+                        0.55f to Color.Black.copy(alpha = (edgeAlpha * 0.72f).coerceIn(0f, 1f)),
+                        1.0f to Color.Black.copy(alpha = edgeAlpha),
+                        center = center,
+                        radius = clearRadius
+                    )
+                )
             }
         }
     } // end outer root box
