@@ -61,7 +61,8 @@ fun AppIcon(
     iconPackManager: IconPackManager? = null,
     minimalConfig: MinimalIconPackConfig = MinimalIconPackConfig(),
     modifier: Modifier = Modifier,
-    size: Dp = 36.dp
+    size: Dp = 36.dp,
+    bareOutline: Boolean = false
 ) {
     val customOverrides by (iconPackManager?.customOverrides?.collectAsState()
         ?: remember { mutableStateOf(emptyMap()) })
@@ -132,20 +133,38 @@ fun AppIcon(
             val lawnicon = remember(app.packageName) {
                 LawniconsQuickIconRegistry.resolve(ctx, app.packageName)
             }
+            val glyphTint = if (bareOutline) {
+                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f)
+            } else {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            }
             if (lawnicon != null) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = modifier
-                        .size(size)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
-                        .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), CircleShape)
-                ) {
-                    LawniconGlyph(
-                        iconData = lawnicon,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size((size.value * 0.58f).dp)
-                    )
+                if (bareOutline) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = modifier.size(size)
+                    ) {
+                        LawniconGlyph(
+                            iconData = lawnicon,
+                            tint = glyphTint,
+                            modifier = Modifier.size((size.value * 0.72f).dp)
+                        )
+                    }
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = modifier
+                            .size(size)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
+                            .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), CircleShape)
+                    ) {
+                        LawniconGlyph(
+                            iconData = lawnicon,
+                            tint = glyphTint,
+                            modifier = Modifier.size((size.value * 0.58f).dp)
+                        )
+                    }
                 }
             } else {
                 val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName), app.packageName, app.activityName, iconPackManager) {
@@ -155,13 +174,12 @@ fun AppIcon(
                         }
                     }
                 }
-                val tintColor = MaterialTheme.colorScheme.onPrimaryContainer
-                val tintArgb = remember(tintColor) {
+                val tintArgb = remember(glyphTint) {
                     android.graphics.Color.argb(
-                        (tintColor.alpha * 255).toInt(),
-                        (tintColor.red * 255).toInt(),
-                        (tintColor.green * 255).toInt(),
-                        (tintColor.blue * 255).toInt()
+                        (glyphTint.alpha * 255).toInt(),
+                        (glyphTint.red * 255).toInt(),
+                        (glyphTint.green * 255).toInt(),
+                        (glyphTint.blue * 255).toInt()
                     )
                 }
                 val lineArtBitmap by produceState<ImageBitmap?>(
@@ -180,19 +198,32 @@ fun AppIcon(
                     }
                 }
                 if (lineArtBitmap != null) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = modifier
-                            .size(size)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
-                            .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), CircleShape)
-                    ) {
-                        Image(
-                            painter = BitmapPainter(lineArtBitmap!!),
-                            contentDescription = null,
-                            modifier = Modifier.size((size.value * 0.64f).dp)
-                        )
+                    if (bareOutline) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = modifier.size(size)
+                        ) {
+                            Image(
+                                painter = BitmapPainter(lineArtBitmap!!),
+                                contentDescription = null,
+                                modifier = Modifier.size((size.value * 0.78f).dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = modifier
+                                .size(size)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
+                                .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), CircleShape)
+                        ) {
+                            Image(
+                                painter = BitmapPainter(lineArtBitmap!!),
+                                contentDescription = null,
+                                modifier = Modifier.size((size.value * 0.64f).dp)
+                            )
+                        }
                     }
                 } else if (drawable != null) {
                     DrawableImageIcon(

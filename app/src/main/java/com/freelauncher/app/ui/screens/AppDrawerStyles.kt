@@ -1484,7 +1484,8 @@ private fun PixelGridAppTile(
             iconPackPackage = iconPackPackage,
             iconPackManager = iconPackManager,
             minimalConfig = minimalConfig,
-            size = iconSize
+            size = iconSize,
+            bareOutline = true
         )
         if (showLabel) {
             Text(
