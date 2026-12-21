@@ -539,6 +539,7 @@ class MainActivity : FragmentActivity() {
 
             // Smooth Recents/App -> Home blur & zoom dissolve (eliminates hard pop from One UI Recents blur!)
             val recentsBlurDissolve = remember { androidx.compose.animation.core.Animatable(0f) }
+            val recentsScope = rememberCoroutineScope()
             val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
                 var wasPaused = false
@@ -548,7 +549,7 @@ class MainActivity : FragmentActivity() {
                     } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && wasPaused) {
                         wasPaused = false
                         if (viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
-                            lifecycleScope.launch {
+                            recentsScope.launch {
                                 recentsBlurDissolve.snapTo(1f)
                                 recentsBlurDissolve.animateTo(
                                     0f,
