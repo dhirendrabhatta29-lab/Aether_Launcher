@@ -229,7 +229,6 @@ data class LauncherUiState(
     val geminiGreetingIntervalMin: Int = 60,
     val isRefreshingGeminiGreeting: Boolean = false,
     val homeElementsConfig: HomeElementsConfig = HomeElementsConfig(),
-    val unlockFlyInTriggerCount: Int = 0,
     val pixelDrawerColumns: Int = 5,
     val pixelDrawerIconSizeDp: Int = 52,
     val pixelDrawerForceLabels: Boolean = false,
@@ -857,10 +856,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.updateSetting("home_elements_config", HomeElementsConfig.serialize(cfg))
         }
-    }
-
-    fun triggerUnlockFlyIn() {
-        _uiState.update { it.copy(unlockFlyInTriggerCount = it.unlockFlyInTriggerCount + 1) }
     }
 
     fun setPixelDrawerColumns(cols: Int) {

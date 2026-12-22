@@ -79,7 +79,6 @@ class MainActivity : FragmentActivity() {
         }
 
     private var pendingWidgetForHome: Boolean = false
-    private var pendingUnlockTimestampMs: Long = 0L
 
     private val systemWidgetPickLauncher =
         registerForActivityResult(
@@ -338,37 +337,6 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Trigger iOS-style Homescreen fly-in ONLY when user unlocks directly into Aether Launcher
-            DisposableEffect(Unit) {
-                val receiver = object : android.content.BroadcastReceiver() {
-                    override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
-                        if (intent?.action == android.content.Intent.ACTION_USER_PRESENT) {
-                            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                                pendingUnlockTimestampMs = 0L
-                                viewModel.triggerUnlockFlyIn()
-                            } else {
-                                pendingUnlockTimestampMs = android.os.SystemClock.elapsedRealtime()
-                            }
-                        }
-                    }
-                }
-                val filter = android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT)
-                try {
-                    androidx.core.content.ContextCompat.registerReceiver(
-                        this@MainActivity,
-                        receiver,
-                        filter,
-                        // ACTION_USER_PRESENT is sent by the system process. On newer Android
-                        // releases NOT_EXPORTED receivers can miss broadcasts from privileged
-                        // system components, which made the unlock animation appear inert.
-                        androidx.core.content.ContextCompat.RECEIVER_EXPORTED
-                    )
-                } catch (_: Throwable) {}
-                onDispose {
-                    try { unregisterReceiver(receiver) } catch (_: Throwable) {}
-                }
-            }
-
             // Force Activity orientation when Landscape Mode setting is toggled
             LaunchedEffect(state.enableLandscapeMode) {
                 this@MainActivity.requestedOrientation = if (state.enableLandscapeMode) {
@@ -506,100 +474,6 @@ class MainActivity : FragmentActivity() {
                 label = "wallpaper_live_blur"
             )
 
-            // Cached System Wallpaper bitmap for guaranteed GPU RenderEffect blur on OneUI/Android 12+
-            // Tries WallpaperManager first, then falls back to root snapshot (/data/system/users/0/wallpaper_assets/*/thumbnail.jpg).
-            var wallpaperReloadTick by remember { mutableIntStateOf(0) }
-            var cachedSystemWallpaperBmp by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-            LaunchedEffect(isSystemWallpaper, wallpaperReloadTick) {
-                if (!isSystemWallpaper) {
-                    cachedSystemWallpaperBmp = null
-                    return@LaunchedEffect
-                }
-                val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val fromRoot = com.freelauncher.app.ui.util.RootPowerToolkit.loadSystemWallpaperViaRoot(context)?.asImageBitmap()
-                    if (fromRoot != null) return@withContext fromRoot
-                    try {
-                        val wm = android.app.WallpaperManager.getInstance(context)
-                        val drawable = try { wm.drawable } catch (_: SecurityException) { null }
-                            ?: try { wm.peekDrawable() } catch (_: Throwable) { null }
-                        drawable?.let { d ->
-                            if (d is android.graphics.drawable.BitmapDrawable && d.bitmap != null) {
-                                d.bitmap.asImageBitmap()
-                            } else {
-                                val w = d.intrinsicWidth.coerceIn(64, 720)
-                                val h = d.intrinsicHeight.coerceIn(64, 1280)
-                                val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-                                val canvas = android.graphics.Canvas(bmp)
-                                d.setBounds(0, 0, canvas.width, canvas.height)
-                                d.draw(canvas)
-                                bmp.asImageBitmap()
-                            }
-                        }
-                    } catch (_: Throwable) { null }
-                }
-                if (loaded != null) {
-                    cachedSystemWallpaperBmp = loaded
-                }
-            }
-
-            // Smooth Recents/App -> Home transition dissolve:
-            // - NEVER snap blur on ON_PAUSE (avoids abrupt blur pop while dragging up from Home to Recents!).
-            // - On ON_RESUME, check if system blur is actually enabled (respects Samsung "Reduce transparency and blur"):
-            //   * Blur ON  -> smooth optical GPU RenderEffect unblur (28dp -> 0dp) on the newest active wallpaper.
-            //   * Blur OFF -> subtle dark scrim settle (no fake bright blurred wallpaper haze!).
-            val recentsBlurDissolve = remember { androidx.compose.animation.core.Animatable(0f) }
-            var recentsDissolveUseBlur by remember { mutableStateOf(true) }
-            val recentsScope = rememberCoroutineScope()
-            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-            LaunchedEffect(state.unlockFlyInTriggerCount) {
-                if (state.unlockFlyInTriggerCount > 0) {
-                    recentsBlurDissolve.snapTo(0f)
-                }
-            }
-            DisposableEffect(lifecycleOwner) {
-                var armedForReturn = false
-                val pm = getSystemService(android.os.PowerManager::class.java)
-                fun isSystemBlurEnabled(): Boolean {
-                    val reduceGlobal = try {
-                        android.provider.Settings.Global.getInt(contentResolver, "accessibility_reduce_transparency", 0)
-                    } catch (_: Throwable) { 0 }
-                    val reduceSystem = try {
-                        android.provider.Settings.System.getInt(contentResolver, "accessibility_reduce_transparency", 0)
-                    } catch (_: Throwable) { 0 }
-                    if (reduceGlobal != 0 || reduceSystem != 0) return false
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                        val wm = getSystemService(android.view.WindowManager::class.java)
-                        if (wm != null && !wm.isCrossWindowBlurEnabled) return false
-                    }
-                    return true
-                }
-                val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                    if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
-                        val screenOn = pm?.isInteractive ?: true
-                        armedForReturn = screenOn && viewModel.uiState.value.currentScreen == LauncherScreen.HOME
-                    } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && armedForReturn) {
-                        armedForReturn = false
-                        if (viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
-                            val blurOn = isSystemBlurEnabled()
-                            recentsDissolveUseBlur = blurOn
-                            recentsScope.launch {
-                                recentsBlurDissolve.snapTo(1f)
-                                recentsBlurDissolve.animateTo(
-                                    0f,
-                                    animationSpec = com.freelauncher.app.ui.util.AetherMotion.enterTween(
-                                        if (blurOn) 360 else 240
-                                    )
-                                )
-                            }
-                        } else if (recentsBlurDissolve.value > 0.01f) {
-                            recentsScope.launch { recentsBlurDissolve.snapTo(0f) }
-                        }
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(obs)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-            }
-
             // Hardware GPU Live Blur for Live Wallpapers + non-Home screens (direct 1:1 finger tracking in continuous canvas!)
             val animatedOverlayBlurPx by androidx.compose.animation.core.animateIntAsState(
                 targetValue = targetBlurPx,
@@ -610,13 +484,11 @@ class MainActivity : FragmentActivity() {
                 label = "window_live_blur_px"
             )
             val smoothAwayFactor = pagerAwayFactor * pagerAwayFactor * (3f - 2f * pagerAwayFactor)
-            val baseEffectiveBlurPx = if (inContinuousCanvas && !isOverlayBlurred && state.frostedSectionBackgrounds) {
+            val effectiveBlurPx = if (inContinuousCanvas && !isOverlayBlurred && state.frostedSectionBackgrounds) {
                 (state.frostIntensity * 160f * smoothAwayFactor * (1f - predictiveBackProgress)).toInt().coerceIn(0, 160)
             } else {
                 animatedOverlayBlurPx
             }
-            val recentsCarryBlurPx = if (state.frostedSectionBackgrounds) (28f * recentsBlurDissolve.value).toInt() else 0
-            val effectiveBlurPx = maxOf(baseEffectiveBlurPx, recentsCarryBlurPx)
             val quantizedWindowBlurPx = if (effectiveBlurPx <= 2) 0 else effectiveBlurPx
             LaunchedEffect(quantizedWindowBlurPx) {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, quantizedWindowBlurPx)
@@ -624,9 +496,8 @@ class MainActivity : FragmentActivity() {
 
             // Live System Wallpaper Zoom-Out Sync (Android 11+ / Galaxy S23)
             val targetWallpaperZoom = if (state.enableWallpaperZoom) {
-                val base = if (inContinuousCanvas) 0.55f * pagerAwayFactor
+                if (inContinuousCanvas) 0.55f * pagerAwayFactor
                 else if (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME) 0.55f else 0f
-                maxOf(base, 0.22f * recentsBlurDissolve.value)
             } else 0f
             val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetWallpaperZoom,
@@ -669,7 +540,6 @@ class MainActivity : FragmentActivity() {
                 val wallpaperReceiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
                         if (intent?.action == android.content.Intent.ACTION_WALLPAPER_CHANGED) {
-                            wallpaperReloadTick++
                             viewModel.refreshApps()
                         }
                     }
@@ -738,43 +608,6 @@ class MainActivity : FragmentActivity() {
                     }
                     if (isSystemWallpaper) {
                         // Native live & static system wallpaper shines directly through on Home.
-                        // During Recents/App -> Home handoff, dissolve a GPU RenderEffect blurred layer
-                        // so One UI dropping its Recents blur never pops abruptly to sharp!
-                        val dissolve = recentsBlurDissolve.value
-                        if (dissolve > 0.004f) {
-                            val bmp = cachedSystemWallpaperBmp
-                            if (recentsDissolveUseBlur && bmp != null) {
-                                // Pure optical unblur when system blur is enabled:
-                                // focuses 28dp -> ~6dp at full opacity, then crossfades invisibly to live wallpaper.
-                                val blurDp = (28f * dissolve).dp
-                                val layerAlpha = (dissolve / 0.25f).coerceIn(0f, 1f)
-                                androidx.compose.foundation.Image(
-                                    bitmap = bmp,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .blur(
-                                            radius = blurDp,
-                                            edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded
-                                        )
-                                        .graphicsLayer {
-                                            val s = 1f + 0.03f * dissolve
-                                            scaleX = s
-                                            scaleY = s
-                                            alpha = layerAlpha
-                                        }
-                                )
-                            } else {
-                                // When "Reduce transparency and blur" is ON (or wallpaper bitmap unavailable),
-                                // use a clean subtle dark dim settle matching Recents' dark backdrop (zero bright haze).
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = (0.24f * dissolve).coerceIn(0f, 0.24f)))
-                                )
-                            }
-                        }
                     } else if (isCustomActive) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
@@ -1506,11 +1339,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        val unlockAt = pendingUnlockTimestampMs
-        pendingUnlockTimestampMs = 0L
-        if (unlockAt > 0L && (android.os.SystemClock.elapsedRealtime() - unlockAt) in 0L..900L) {
-            viewModel.triggerUnlockFlyIn()
-        }
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
         // Defer background refreshes by 260ms so Recents -> Home frames stay locked at 120fps

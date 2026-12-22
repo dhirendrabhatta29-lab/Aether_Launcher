@@ -290,17 +290,7 @@ fun HomeScreen(
     val homeScope = rememberCoroutineScope()
     var lastEmptyTapMs by remember { mutableLongStateOf(0L) }
 
-    // Patch #2: iOS-style Homescreen Fly-In on unlock + subtle radial tap-origin screen-off collapse
-    val unlockFlyIn = remember { androidx.compose.animation.core.Animatable(1f) }
-    LaunchedEffect(state.unlockFlyInTriggerCount) {
-        if (state.unlockFlyInTriggerCount > 0) {
-            unlockFlyIn.snapTo(0f)
-            unlockFlyIn.animateTo(
-                targetValue = 1f,
-                animationSpec = com.freelauncher.app.ui.util.AetherMotion.spatialSpring(dampingRatio = 0.86f, stiffness = 360f)
-            )
-        }
-    }
+    // Subtle radial tap-origin screen-off collapse
     val sleepCollapseProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     var sleepTapOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
 
@@ -309,16 +299,6 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .then(if (homeMenuBlurDp > 0.5.dp) Modifier.blur(homeMenuBlurDp) else Modifier)
-            .graphicsLayer {
-                val p = unlockFlyIn.value
-                if (p < 0.999f) {
-                    val s = 0.90f + 0.10f * p
-                    scaleX = s
-                    scaleY = s
-                    translationY = (1f - p) * 38f
-                    alpha = p.coerceIn(0f, 1f)
-                }
-            }
             .displayCutoutPadding()
             .navigationBarsPadding()
             .pointerInput(isEditMode, scribbleState.isActive, state.enableRootDoubleTapSleep) {
