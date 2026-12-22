@@ -100,10 +100,6 @@ fun SamsungContinuousHomePager(
     onRemoveHomeWidget: (Int) -> Unit,
     onResizeHomeWidgetGrid: (Int, Int, Int) -> Unit,
     onOpenTheming: () -> Unit,
-    onOpenAiWidgetCreator: () -> Unit,
-    onRemoveAiWidget: (String) -> Unit,
-    onToggleAiWidgetLocation: (String) -> Unit,
-    onRefreshAiWidget: (String) -> Unit,
     onUpdateStickyNote: (String) -> Unit,
     onHomeMenuBlurChanged: (Boolean) -> Unit,
     onRequestBindSystemWidget: (AppWidgetProviderInfo) -> Unit,
@@ -123,6 +119,7 @@ fun SamsungContinuousHomePager(
     onScribbleTouchDown: () -> Unit = {},
     onRefreshGeminiGreeting: () -> Unit = {},
     onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
+    recentsReturnTrigger: Int = 0,
     isInteractive: Boolean = true
 ) {
     val ringSlots = remember(state.leftPage, state.rightPage, state.showTimeAway, state.showNewsFeed) {
@@ -491,10 +488,6 @@ fun SamsungContinuousHomePager(
                                 onRemoveHomeWidget = onRemoveHomeWidget,
                                 onResizeHomeWidgetGrid = onResizeHomeWidgetGrid,
                                 onOpenTheming = onOpenTheming,
-                                onOpenAiWidgetCreator = onOpenAiWidgetCreator,
-                                onRemoveAiWidget = onRemoveAiWidget,
-                                onToggleAiWidgetLocation = onToggleAiWidgetLocation,
-                                onRefreshAiWidget = onRefreshAiWidget,
                                 onUpdateStickyNote = onUpdateStickyNote,
                                 onHomeMenuBlurChanged = onHomeMenuBlurChanged,
                                 iconPackManager = iconPackManager,
@@ -503,6 +496,7 @@ fun SamsungContinuousHomePager(
                                 onScribbleTouchDown = onScribbleTouchDown,
                                 onRefreshGeminiGreeting = onRefreshGeminiGreeting,
                                 onHomeElementsConfigChanged = onHomeElementsConfigChanged,
+                                recentsReturnTrigger = recentsReturnTrigger,
                                 isActivePage = slotIdx == activeSlotIndex
                             )
                         }
@@ -521,9 +515,6 @@ fun SamsungContinuousHomePager(
                                 onToggleWidgetsLock = onToggleWidgetsLock,
                                 onMoveWidget = onMoveWidget,
                                 onResizeWidgetGrid = onResizeHomeWidgetGrid,
-                                onToggleAiWidgetLocation = onToggleAiWidgetLocation,
-                                onRefreshAiWidget = onRefreshAiWidget,
-                                onRemoveAiWidget = onRemoveAiWidget,
                                 onLaunchApp = onLaunchApp,
                                 onUpdateStickyNote = onUpdateStickyNote,
                                 onLiquidGlassPresetChanged = onLiquidGlassPresetChanged,

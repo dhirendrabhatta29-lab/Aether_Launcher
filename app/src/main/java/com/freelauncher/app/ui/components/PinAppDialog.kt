@@ -455,39 +455,6 @@ fun PinAppDialog(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Cache", fontSize = 11.sp, maxLines = 1)
                     }
-
-                    FilledTonalButton(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            rootScope.launch {
-                                val ok = if (isAppFrozen) {
-                                    RootPowerToolkit.unfreezeApp(app.packageName)
-                                } else {
-                                    RootPowerToolkit.freezeApp(app.packageName)
-                                }
-                                android.widget.Toast.makeText(
-                                    context,
-                                    when {
-                                        ok && isAppFrozen -> "Unfrozen ${app.label}"
-                                        ok -> "Frozen ${app.label}"
-                                        else -> "Root permission needed"
-                                    },
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                                if (ok) {
-                                    onFreezeStateChanged(!isAppFrozen)
-                                    onDismiss()
-                                }
-                            }
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Outlined.AcUnit, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isAppFrozen) "Unfreeze" else "Freeze", fontSize = 11.sp, maxLines = 1)
-                    }
                 }
 
                 // Smart Freeze Queue & Per-Item Customization (#11, #16, Optional #1)

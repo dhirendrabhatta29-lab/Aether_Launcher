@@ -27,6 +27,7 @@ data class HomeElementsConfig(
     val quickActionsOpacity: Float = 1.0f,
     val quickActionsLayoutStyle: String = "grid", // "grid", "circular", "butterfly", "arc", "diamond"
     val finderPillScale: Float = 1.0f,
+    val finderPillHideBackground: Boolean = false,
     val showGreeting: Boolean = true,
     val greetingScale: Float = 1.0f,
     val greetingStyle: String = "plain", // "plain", "italic", "pill", "frosted"
@@ -70,6 +71,7 @@ data class HomeElementsConfig(
                 "quickActionsOpacity=${fmt(cfg.quickActionsOpacity, 0.25f, 1.0f)}",
                 "quickActionsLayoutStyle=${cfg.quickActionsLayoutStyle}",
                 "finderPillScale=${fmt(cfg.finderPillScale, 0.75f, 1.40f)}",
+                "finderPillHideBackground=${cfg.finderPillHideBackground}",
                 "showGreeting=${cfg.showGreeting}",
                 "greetingScale=${fmt(cfg.greetingScale, 0.7f, 1.5f)}",
                 "greetingStyle=${cfg.greetingStyle}",
@@ -127,6 +129,7 @@ data class HomeElementsConfig(
                     it in setOf("grid", "circular", "butterfly", "arc", "diamond")
                 } ?: "grid",
                 finderPillScale = f("finderPillScale", 1.0f, 0.75f, 1.40f),
+                finderPillHideBackground = b("finderPillHideBackground", false),
                 showGreeting = b("showGreeting", true),
                 greetingScale = f("greetingScale", 1.0f, 0.7f, 1.5f),
                 greetingStyle = map["greetingStyle"]?.takeIf { it in setOf("plain", "italic", "pill", "frosted") } ?: "plain",

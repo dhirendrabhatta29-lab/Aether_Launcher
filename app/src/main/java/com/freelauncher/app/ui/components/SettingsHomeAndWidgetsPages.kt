@@ -533,7 +533,6 @@ fun SettingsWidgetsSubPage(
     frostIntensity: Float,
     onFrostIntensityChanged: (Float) -> Unit,
     onAddHomeWidget: () -> Unit,
-    onOpenAiWidgetCreator: () -> Unit,
     onOpenWidgetsSection: () -> Unit,
     showTelemetryHomeWidget: Boolean,
     onShowTelemetryHomeWidgetToggled: (Boolean) -> Unit,
@@ -577,7 +576,7 @@ fun SettingsWidgetsSubPage(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Open Widgets Deck (6×12 Grid)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                        Text("Open Widgets Deck (100×100 Grid)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                         Text("Arrange BS Calendar, Dual World Clock, Countdown & app widgets", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Icon(Icons.Outlined.Widgets, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -599,24 +598,6 @@ fun SettingsWidgetsSubPage(
                         Text("Browse system widgets with visual previews and pin to Home", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Icon(Icons.Outlined.Widgets, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        LauncherHaptics.playClick(context)
-                        onDismiss()
-                        onOpenAiWidgetCreator()
-                    },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Gemini AI Widget Creator", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                        Text("Describe any telemetry/note card and generate with Gemini", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    }
-                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))

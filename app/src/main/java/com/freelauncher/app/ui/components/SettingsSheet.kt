@@ -165,7 +165,6 @@ fun SettingsSheet(
     geminiKeyStatus: String = "idle",
     onGeminiApiKeyChanged: (String) -> Unit = {},
     onVerifyGeminiKey: () -> Unit = {},
-    onOpenAiWidgetCreator: () -> Unit = {},
     enableNiagaraAlphabetSlider: Boolean = true,
     onEnableNiagaraAlphabetSliderToggled: (Boolean) -> Unit = {},
     enableRootDoubleTapSleep: Boolean = true,
@@ -1826,6 +1825,33 @@ fun SettingsSheet(
                                         }
                                     }
 
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Hide Pill Background (Text Only)",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                            )
+                                            Text(
+                                                text = "Remove pill & icon, keep only 'Search' text",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        Switch(
+                                            checked = homeElementsConfig.finderPillHideBackground,
+                                            onCheckedChange = { checked ->
+                                                LauncherHaptics.playTick(context)
+                                                onHomeElementsConfigChanged(
+                                                    homeElementsConfig.copy(finderPillHideBackground = checked)
+                                                )
+                                            }
+                                        )
+                                    }
+
                                     TextButton(
                                         onClick = {
                                             LauncherHaptics.playTick(context)
@@ -2018,7 +2044,6 @@ fun SettingsSheet(
                             frostIntensity = frostIntensity,
                             onFrostIntensityChanged = onFrostIntensityChanged,
                             onAddHomeWidget = onAddHomeWidget,
-                            onOpenAiWidgetCreator = onOpenAiWidgetCreator,
                             onOpenWidgetsSection = onOpenWidgetsSection,
                             showTelemetryHomeWidget = showTelemetryHomeWidget,
                             onShowTelemetryHomeWidgetToggled = onShowTelemetryHomeWidgetToggled,

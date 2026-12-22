@@ -18,24 +18,9 @@ data class AiCategorizationResult(
     val errorMessage: String? = null
 )
 
-data class AiWidgetSpec(
-    val id: String,
-    val title: String,
-    val subtitle: String = "",
-    val badge: String = "AI",
-    val items: List<String> = emptyList(),
-    val footer: String = "",
-    val pinnedToHome: Boolean = false,
-    val widgetType: String = "auto", // "auto", "checklist", "counter", "timer", "habit_grid", "quote", "quick_links"
-    val targetCount: Int = 8,
-    val timerMinutes: Int = 25,
-    val accentHex: String = "",
-    val actionUrl: String = ""
-)
-
 /**
  * Lightweight, zero-bloat literary greeting bank + optional Gemini REST API client
- * for daily AI literary phrases and native Compose AI Widget creation.
+ * for daily AI literary phrases and smart app categorization.
  */
 object GeminiService {
 
@@ -229,94 +214,6 @@ object GeminiService {
         val freshFallback = curatedLiteraryFallbacks.firstOrNull { !isLowQualityGreeting(it, allRecent) }
             ?: curatedLiteraryFallbacks.random()
         freshFallback
-    }
-
-    suspend fun generateAiWidget(
-        apiKey: String,
-        userPrompt: String,
-        preferredType: String = "auto",
-        pinToHome: Boolean = false
-    ): AiWidgetSpec = withContext(Dispatchers.IO) {
-        val id = "aiw_${System.currentTimeMillis()}"
-        val lower = userPrompt.lowercase(Locale.ROOT)
-        val inferredType = if (preferredType != "auto") preferredType else when {
-            listOf("timer", "pomodoro", "countdown", "meditat", "breath", "focus session").any { lower.contains(it) } -> "timer"
-            listOf("counter", "water", "glasses", "reps", "tally", "track").any { lower.contains(it) } -> "counter"
-            listOf("habit", "streak", "7-day", "7 day", "weekly").any { lower.contains(it) } -> "habit_grid"
-            listOf("check", "todo", "task", "step", "morning", "goal").any { lower.contains(it) } -> "checklist"
-            else -> "quote"
-        }
-
-        if (apiKey.isBlank()) {
-            val fallbackItems = when (inferredType) {
-                "timer" -> listOf("Eliminate notifications before starting", "Breathe steadily when the bell rings")
-                "counter" -> listOf("Tap + after each completed rep", "Aim for steady daily consistency")
-                "habit_grid" -> listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-                else -> listOf("Focused, calm, distraction-free", "Tap widget to interact or regenerate")
-            }
-            return@withContext AiWidgetSpec(
-                id = id,
-                title = userPrompt.take(26).replaceFirstChar { it.uppercase() },
-                subtitle = when (inferredType) {
-                    "timer" -> "Interactive Pomodoro Sprint"
-                    "counter" -> "Tap + / - to log progress"
-                    "habit_grid" -> "Tap circles below to mark days"
-                    else -> "Add your Gemini API key in Widgets & Glass for live generation"
-                },
-                badge = inferredType.uppercase(Locale.ROOT).take(8),
-                items = fallbackItems,
-                footer = if (inferredType == "timer") "Tap Start" else "Local Interactive Widget",
-                pinnedToHome = pinToHome,
-                widgetType = inferredType,
-                targetCount = Regex("(\\d+)").find(userPrompt)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(2, 30) ?: 8,
-                timerMinutes = Regex("(\\d+)\\s*min").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 90) ?: 25
-            )
-        }
-
-        val systemPrompt = """
-            Create a compact, genuinely interactive Android home widget for this request: "$userPrompt".
-            Preferred widgetType: "$inferredType" (one of: "checklist", "counter", "timer", "habit_grid", "quote", "quick_links").
-            Respond ONLY with valid raw JSON (no markdown fences) in this exact schema:
-            {"title":"short title max 24 chars","subtitle":"brief subtitle","badge":"1 word tag","widgetType":"$inferredType","targetCount":8,"timerMinutes":25,"actionUrl":"","items":["item 1","item 2","item 3"],"footer":"short footer"}
-            If widgetType is "habit_grid", items should be 5-7 short day/step labels. Keep all lines concise.
-        """.trimIndent()
-
-        val raw = callGeminiText(apiKey, systemPrompt)
-        if (raw != null) {
-            try {
-                val jsonText = raw.substringAfter("{").substringBeforeLast("}")
-                val obj = JSONObject("{$jsonText}")
-                val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                val items = (0 until itemsArr.length()).mapNotNull { idx ->
-                    itemsArr.optString(idx)?.takeIf { it.isNotBlank() }
-                }.take(7)
-                return@withContext AiWidgetSpec(
-                    id = id,
-                    title = obj.optString("title", userPrompt.take(24)).ifBlank { "AI Widget" },
-                    subtitle = obj.optString("subtitle", ""),
-                    badge = obj.optString("badge", "GEMINI").uppercase().take(10),
-                    items = items,
-                    footer = obj.optString("footer", "Generated with Gemini"),
-                    pinnedToHome = pinToHome,
-                    widgetType = obj.optString("widgetType", inferredType),
-                    targetCount = obj.optInt("targetCount", 8).coerceIn(1, 100),
-                    timerMinutes = obj.optInt("timerMinutes", 25).coerceIn(1, 120),
-                    accentHex = obj.optString("accentHex", ""),
-                    actionUrl = obj.optString("actionUrl", "")
-                )
-            } catch (_: Exception) {}
-        }
-
-        AiWidgetSpec(
-            id = id,
-            title = userPrompt.take(24).replaceFirstChar { it.uppercase() },
-            subtitle = raw?.take(120) ?: "Could not reach Gemini API. Check your key & connection.",
-            badge = "GEMINI",
-            items = emptyList(),
-            footer = "Aether AI Widget",
-            pinnedToHome = pinToHome,
-            widgetType = inferredType
-        )
     }
 
     /**
@@ -520,55 +417,6 @@ object GeminiService {
             }
         } catch (_: Exception) {
             null
-        }
-    }
-
-    fun serializeWidgets(widgets: List<AiWidgetSpec>): String {
-        val arr = JSONArray()
-        widgets.forEach { w ->
-            arr.put(JSONObject().apply {
-                put("id", w.id)
-                put("title", w.title)
-                put("subtitle", w.subtitle)
-                put("badge", w.badge)
-                put("items", JSONArray(w.items))
-                put("footer", w.footer)
-                put("pinnedToHome", w.pinnedToHome)
-                put("widgetType", w.widgetType)
-                put("targetCount", w.targetCount)
-                put("timerMinutes", w.timerMinutes)
-                put("accentHex", w.accentHex)
-                put("actionUrl", w.actionUrl)
-            })
-        }
-        return arr.toString()
-    }
-
-    fun deserializeWidgets(raw: String?): List<AiWidgetSpec> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return try {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).mapNotNull { i ->
-                val obj = arr.optJSONObject(i) ?: return@mapNotNull null
-                val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                val items = (0 until itemsArr.length()).mapNotNull { j -> itemsArr.optString(j) }
-                AiWidgetSpec(
-                    id = obj.optString("id", "aiw_$i"),
-                    title = obj.optString("title", "AI Widget"),
-                    subtitle = obj.optString("subtitle", ""),
-                    badge = obj.optString("badge", "GEMINI"),
-                    items = items,
-                    footer = obj.optString("footer", ""),
-                    pinnedToHome = obj.optBoolean("pinnedToHome", false),
-                    widgetType = obj.optString("widgetType", "auto"),
-                    targetCount = obj.optInt("targetCount", 8),
-                    timerMinutes = obj.optInt("timerMinutes", 25),
-                    accentHex = obj.optString("accentHex", ""),
-                    actionUrl = obj.optString("actionUrl", "")
-                )
-            }
-        } catch (_: Exception) {
-            emptyList()
         }
     }
 }

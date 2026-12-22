@@ -80,6 +80,28 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
+@Composable
+internal fun rememberScrollAwareFabVisibility(listState: androidx.compose.foundation.lazy.LazyListState): Boolean {
+    var visible by remember { mutableStateOf(true) }
+    var prevIndex by remember { mutableIntStateOf(listState.firstVisibleItemIndex) }
+    var prevOffset by remember { mutableIntStateOf(listState.firstVisibleItemScrollOffset) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (idx, off) ->
+                if (idx == 0 && off < 36) {
+                    visible = true
+                } else {
+                    val delta = (idx - prevIndex) * 1000 + (off - prevOffset)
+                    if (delta > 18) visible = false
+                    else if (delta < -14) visible = true
+                }
+                prevIndex = idx
+                prevOffset = off
+            }
+    }
+    return visible
+}
+
 /**
  * Cute floating bottom-right search icon that expands into a full-width glass search pill
  * and automatically pops up the soft keyboard.
@@ -92,7 +114,8 @@ fun BoxScope.ExpandableBottomRightSearchDock(
     focusRequester: FocusRequester,
     onExpand: () -> Unit,
     onQueryChange: (String) -> Unit,
-    onCollapse: () -> Unit
+    onCollapse: () -> Unit,
+    isVisible: Boolean = true
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -109,13 +132,24 @@ fun BoxScope.ExpandableBottomRightSearchDock(
     }
 
     val searchBarConfig by com.freelauncher.app.ui.util.SearchBarBlurStore.observe(context).collectAsState()
-    Box(
+    androidx.compose.animation.AnimatedVisibility(
+        visible = isVisible || showExpanded,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+            androidx.compose.animation.slideInVertically(
+                animationSpec = androidx.compose.animation.core.tween(220),
+                initialOffsetY = { it / 2 }
+            ),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
+            androidx.compose.animation.slideOutVertically(
+                animationSpec = androidx.compose.animation.core.tween(160),
+                targetOffsetY = { it / 2 }
+            ),
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .imePadding()
-            .padding(horizontal = 10.dp, vertical = 14.dp),
-        contentAlignment = Alignment.BottomEnd
+            .padding(horizontal = 10.dp, vertical = 14.dp)
     ) {
+        Box(contentAlignment = Alignment.BottomEnd) {
         AnimatedContent(
             targetState = showExpanded,
             transitionSpec = {
@@ -137,19 +171,8 @@ fun BoxScope.ExpandableBottomRightSearchDock(
             if (!expanded) {
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .border(
-                            1.dp,
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.38f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
-                                    Color.White.copy(alpha = 0.12f)
-                                )
-                            ),
-                            CircleShape
-                        )
                         .clickable {
                             LauncherHaptics.playClick(context)
                             onExpand()
@@ -157,15 +180,10 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                         .testTag("all_apps_expand_search_fab"),
                     contentAlignment = Alignment.Center
                 ) {
-                    com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
-                        config = searchBarConfig,
-                        cornerRadius = 28.dp,
-                        modifier = Modifier.matchParentSize()
-                    )
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Search Apps",
-                        tint = Color.White.copy(alpha = 0.92f),
+                        tint = Color.White.copy(alpha = 0.94f),
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -263,6 +281,7 @@ fun BoxScope.ExpandableBottomRightSearchDock(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -426,6 +445,7 @@ fun IosAppLibraryDrawer(
 
     val listState = rememberLazyListState()
     TrackScrollHaptics(listState)
+    val showSearchFab = rememberScrollAwareFabVisibility(listState)
 
     Box(
         modifier = modifier
@@ -652,7 +672,8 @@ fun IosAppLibraryDrawer(
             focusRequester = focusRequester,
             onExpand = { isSearchExpanded = true },
             onQueryChange = onSearchQueryChange,
-            onCollapse = { isSearchExpanded = false }
+            onCollapse = { isSearchExpanded = false },
+            isVisible = showSearchFab
         )
     }
 
@@ -1156,6 +1177,7 @@ fun PixelAppDrawer(
     val appRows = remember(displayedApps, colCount) { displayedApps.chunked(colCount) }
     val listState = rememberLazyListState()
     TrackScrollHaptics(listState)
+    val showSearchFab = rememberScrollAwareFabVisibility(listState)
     val sliderScope = rememberCoroutineScope()
     var activeAlphaBubble by remember { mutableStateOf<Char?>(null) }
 
@@ -1451,7 +1473,8 @@ fun PixelAppDrawer(
             focusRequester = focusRequester,
             onExpand = { isSearchExpanded = true },
             onQueryChange = onSearchQueryChange,
-            onCollapse = { isSearchExpanded = false }
+            onCollapse = { isSearchExpanded = false },
+            isVisible = showSearchFab
         )
     }
 }

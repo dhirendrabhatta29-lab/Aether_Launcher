@@ -126,6 +126,7 @@ fun NeoMinimalAppDrawer(
 
     var isSearchFocused by remember { mutableStateOf(false) }
     var isSearchExpanded by remember { mutableStateOf(false) }
+    var showSearchFab by remember { mutableStateOf(true) }
     // Pure All Apps Search: clearing the search bar immediately shows the full All Apps list.
     val isSearching = state.searchQuery.isNotBlank()
 
@@ -468,6 +469,12 @@ fun NeoMinimalAppDrawer(
 
                     val listState = rememberLazyListState()
                     TrackScrollHaptics(listState)
+                    val pageFabVisible = com.freelauncher.app.ui.screens.rememberScrollAwareFabVisibility(listState)
+                    LaunchedEffect(pageFabVisible, pagerState.currentPage) {
+                        if (pagerState.currentPage == page) {
+                            showSearchFab = pageFabVisible
+                        }
+                    }
                     val sliderScope = rememberCoroutineScope()
                     var activeAlphaBubble by remember { mutableStateOf<Char?>(null) }
 
@@ -859,7 +866,8 @@ fun NeoMinimalAppDrawer(
             onCollapse = {
                 isSearchExpanded = false
                 isSearchFocused = false
-            }
+            },
+            isVisible = showSearchFab
         )
 
         // Live Smooth Ink Drawing Canvas Overlay for Scribble Search

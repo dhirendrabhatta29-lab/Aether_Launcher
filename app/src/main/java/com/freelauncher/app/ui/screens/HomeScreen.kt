@@ -115,10 +115,6 @@ fun HomeScreen(
     onRemoveHomeWidget: (Int) -> Unit = {},
     onResizeHomeWidgetGrid: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onOpenTheming: () -> Unit = {},
-    onOpenAiWidgetCreator: () -> Unit = {},
-    onRemoveAiWidget: (String) -> Unit = {},
-    onToggleAiWidgetLocation: (String) -> Unit = {},
-    onRefreshAiWidget: (String) -> Unit = {},
     onUpdateStickyNote: (String) -> Unit = {},
     onHomeMenuBlurChanged: (Boolean) -> Unit = {},
     iconPackManager: IconPackManager? = null,
@@ -127,6 +123,7 @@ fun HomeScreen(
     onScribbleTouchDown: () -> Unit = {},
     onRefreshGeminiGreeting: () -> Unit = {},
     onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
+    recentsReturnTrigger: Int = 0,
     isActivePage: Boolean = true
 ) {
     BackHandler(enabled = isActivePage && (state.isClockEditMode || scribbleState.isActive)) {
@@ -294,11 +291,55 @@ fun HomeScreen(
     val sleepCollapseProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     var sleepTapOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
 
+    // iOS-style Recents -> Home focus-in animation (subtle 0.92x -> 1.0x spring + 14dp -> 0dp icon focus)
+    val recentsFocusProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(recentsReturnTrigger) {
+        if (recentsReturnTrigger > 0) {
+            val animScale = try {
+                android.provider.Settings.Global.getFloat(
+                    context.contentResolver,
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f
+                )
+            } catch (_: Throwable) { 1f }
+            if (animScale > 0f) {
+                recentsFocusProgress.snapTo(1f)
+                recentsFocusProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = com.freelauncher.app.ui.util.AetherMotion.spatialSpring(
+                        dampingRatio = 0.88f,
+                        stiffness = 420f
+                    )
+                )
+            } else {
+                recentsFocusProgress.snapTo(0f)
+            }
+        }
+    }
+    val recentsFocusT = recentsFocusProgress.value
+    val recentsFocusBlurDp = (14f * recentsFocusT).dp
+
     Box(modifier = modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .then(if (homeMenuBlurDp > 0.5.dp) Modifier.blur(homeMenuBlurDp) else Modifier)
+            .then(
+                if (recentsFocusBlurDp > 0.5.dp) {
+                    Modifier.blur(
+                        radius = recentsFocusBlurDp,
+                        edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded
+                    )
+                } else Modifier
+            )
+            .graphicsLayer {
+                if (recentsFocusT > 0.002f) {
+                    val s = 1f - 0.08f * recentsFocusT
+                    scaleX = s
+                    scaleY = s
+                    alpha = (1f - 0.30f * recentsFocusT).coerceIn(0f, 1f)
+                }
+            }
             .displayCutoutPadding()
             .navigationBarsPadding()
             .pointerInput(isEditMode, scribbleState.isActive, state.enableRootDoubleTapSleep) {
@@ -1574,17 +1615,13 @@ fun HomeScreen(
             }
         }
 
-        // Home Screen 4x4 Resizable Grid Widgets + Liquid Glass AI Widgets
+        // Home Screen 4x4 Resizable Grid Widgets
         var activeWidgetOptionsId by remember { mutableStateOf<Int?>(null) }
-        var activeAiWidgetOptionsId by remember { mutableStateOf<String?>(null) }
 
         val homeWidgets = remember(state.boundWidgets, state.homeWidgetIds) {
             state.boundWidgets.filter { it.appWidgetId in state.homeWidgetIds }
         }
-        val homeAiWidgets = remember(state.aiWidgets) {
-            state.aiWidgets.filter { it.pinnedToHome }
-        }
-        if ((homeWidgets.isNotEmpty() || homeAiWidgets.isNotEmpty()) && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
+        if (homeWidgets.isNotEmpty() && !scribbleState.isActive && (!state.hideEverythingOnHome || isEditMode)) {
             val glassFillBrush = androidx.compose.ui.graphics.Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = (0.14f + 0.08f * state.frostIntensity).coerceAtMost(0.24f)),
@@ -1607,23 +1644,6 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                homeAiWidgets.take(2).forEach { aiWidget ->
-                    com.freelauncher.app.ui.components.LiquidGlassAiWidgetCard(
-                        spec = aiWidget,
-                        frostIntensity = state.frostIntensity,
-                        isEditMode = isEditMode,
-                        onRemove = { onRemoveAiWidget(aiWidget.id) },
-                        onToggleLocation = { onToggleAiWidgetLocation(aiWidget.id) },
-                        onRefresh = { onRefreshAiWidget(aiWidget.id) },
-                        modifier = Modifier.combinedClickable(
-                            onClick = {},
-                            onLongClick = {
-                                LauncherHaptics.playLongPress(context)
-                                activeAiWidgetOptionsId = aiWidget.id
-                            }
-                        )
-                    )
-                }
                 homeWidgets.take(3).forEach { widgetItem ->
                     val (colSpan, rowSpan) = state.homeWidgetGridSizes[widgetItem.appWidgetId] ?: (4 to 2)
                     val widthFraction = (colSpan / 4f).coerceIn(0.25f, 1f)
@@ -1838,31 +1858,6 @@ fun HomeScreen(
             )
         }
 
-        val aiOptId = activeAiWidgetOptionsId
-        if (aiOptId != null) {
-            AlertDialog(
-                onDismissRequest = { activeAiWidgetOptionsId = null },
-                title = { Text("AI Glass Widget") },
-                text = { Text("Remove this AI widget from your Home Screen?") },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            onRemoveAiWidget(aiOptId)
-                            activeAiWidgetOptionsId = null
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
-                    ) {
-                        Text("Remove", color = Color.White)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { activeAiWidgetOptionsId = null }) {
-                        Text("Cancel")
-                    }
-                }
-            )
-        }
-
         // OneUI native shade handles pulldown blur cleanly without competing overlays
 
         // iOS-style Finder Pill Button (Home screen only, placement & size configurable)
@@ -1874,6 +1869,7 @@ fun HomeScreen(
                 "bottom_center" -> Alignment.BottomCenter
                 else -> Alignment.BottomEnd
             }
+            val hidePillBg = state.homeElementsConfig.finderPillHideBackground
             Box(
                 modifier = Modifier
                     .align(finderAlignment)
@@ -1884,15 +1880,19 @@ fun HomeScreen(
                     )
                     .heightIn(min = (48f * pillScale).dp)
                     .clip(CircleShape)
-                    .border(
-                        width = 0.85.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.28f),
-                                Color.White.copy(alpha = 0.08f)
+                    .then(
+                        if (!hidePillBg) {
+                            Modifier.border(
+                                width = 0.85.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.28f),
+                                        Color.White.copy(alpha = 0.08f)
+                                    )
+                                ),
+                                shape = CircleShape
                             )
-                        ),
-                        shape = CircleShape
+                        } else Modifier
                     )
                     .combinedClickable(
                         onClick = {
@@ -1906,28 +1906,41 @@ fun HomeScreen(
                     )
                     .testTag("home_finder_pill")
             ) {
-                com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
-                    config = finderBlurConfig,
-                    cornerRadius = (28f * pillScale).dp,
-                    modifier = Modifier.matchParentSize()
-                )
+                if (!hidePillBg) {
+                    com.freelauncher.app.ui.util.SearchBarGlassBackdrop(
+                        config = finderBlurConfig,
+                        cornerRadius = (28f * pillScale).dp,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
                 Row(
-                    modifier = Modifier.padding(horizontal = (24f * pillScale).dp, vertical = (14f * pillScale).dp),
+                    modifier = Modifier.padding(
+                        horizontal = (if (hidePillBg) 14f else 24f * pillScale).dp,
+                        vertical = (14f * pillScale).dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((8f * pillScale).dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Finder Search",
-                        tint = Color.White.copy(alpha = 0.94f),
-                        modifier = Modifier.size((20f * pillScale).dp)
-                    )
+                    if (!hidePillBg) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Finder Search",
+                            tint = Color.White.copy(alpha = 0.94f),
+                            modifier = Modifier.size((20f * pillScale).dp)
+                        )
+                    }
                     Text(
                         text = "Search",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = (15f * pillScale).sp,
-                            letterSpacing = 0.25.sp
+                            letterSpacing = 0.25.sp,
+                            shadow = if (hidePillBg) {
+                                androidx.compose.ui.graphics.Shadow(
+                                    color = Color.Black.copy(alpha = 0.45f),
+                                    blurRadius = 6f
+                                )
+                            } else null
                         ),
                         color = Color.White.copy(alpha = 0.94f)
                     )

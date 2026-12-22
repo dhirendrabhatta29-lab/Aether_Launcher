@@ -133,7 +133,8 @@ class MainActivity : FragmentActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 try {
-                    val destFile = File(filesDir, "sticky_note_font.ttf")
+                    filesDir.listFiles { _, name -> name.startsWith("sticky_custom_font_") }?.forEach { it.delete() }
+                    val destFile = File(filesDir, "sticky_custom_font_${System.currentTimeMillis()}.ttf")
                     contentResolver.openInputStream(uri)?.use { input ->
                         destFile.outputStream().use { output -> input.copyTo(output) }
                     }
@@ -525,6 +526,27 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            // iOS-style Recents -> Home focus-in trigger (fires ONLY on ON_RESUME after an interactive ON_PAUSE on Home)
+            var recentsReturnTrigger by remember { mutableIntStateOf(0) }
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                var armedForReturn = false
+                val pm = getSystemService(android.os.PowerManager::class.java)
+                val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+                        val screenOn = pm?.isInteractive ?: true
+                        armedForReturn = screenOn && viewModel.uiState.value.currentScreen == LauncherScreen.HOME
+                    } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && armedForReturn) {
+                        armedForReturn = false
+                        if (viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
+                            recentsReturnTrigger++
+                        }
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+            }
+
             // Always keep status bar clock visible (hide-clock toggle removed)
 
             // Refresh daily Gemini AI literary greeting if enabled
@@ -794,10 +816,6 @@ class MainActivity : FragmentActivity() {
                                     onRemoveHomeWidget = { viewModel.removeWidgetFromHome(it) },
                                     onResizeHomeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
                                     onOpenTheming = { viewModel.setWallpaperPickerVisible(true) },
-                                    onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
-                                    onRemoveAiWidget = { viewModel.removeAiWidget(it) },
-                                    onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
-                                    onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
                                     onUpdateStickyNote = { viewModel.setHomeStickyNoteText(it) },
                                     onHomeMenuBlurChanged = { isHomeMenuBlurActive = it },
                                     onRequestBindSystemWidget = { info -> requestBindSystemWidget(info) },
@@ -818,7 +836,8 @@ class MainActivity : FragmentActivity() {
                                     onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
                                     onScribbleTouchDown = { viewModel.onScribbleTouchDown() },
                                     onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) },
-                                    onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) }
+                                    onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
+                                    recentsReturnTrigger = recentsReturnTrigger
                                 )
                             }
 
@@ -934,9 +953,6 @@ class MainActivity : FragmentActivity() {
                                         onToggleWidgetsLock = { viewModel.setWidgetsLayoutLocked(it) },
                                         onMoveWidget = { id, delta -> viewModel.moveBoundWidget(id, delta) },
                                         onResizeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
-                                        onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
-                                        onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
-                                        onRemoveAiWidget = { viewModel.removeAiWidget(it) },
                                         onLaunchApp = onLaunchApp,
                                         onUpdateStickyNote = { viewModel.setHomeStickyNoteText(it) },
                                         onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
@@ -1143,10 +1159,6 @@ class MainActivity : FragmentActivity() {
                                     onRemoveHomeWidget = { viewModel.removeWidgetFromHome(it) },
                                     onResizeHomeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
                                     onOpenTheming = { viewModel.setWallpaperPickerVisible(true) },
-                                    onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
-                                    onRemoveAiWidget = { viewModel.removeAiWidget(it) },
-                                    onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
-                                    onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
                                     onUpdateStickyNote = { viewModel.setHomeStickyNoteText(it) },
                                     onHomeMenuBlurChanged = { isHomeMenuBlurActive = it },
                                     iconPackManager = viewModel.iconPackManager,
@@ -1154,7 +1166,8 @@ class MainActivity : FragmentActivity() {
                                     onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
                                     onScribbleTouchDown = { viewModel.onScribbleTouchDown() },
                                     onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) },
-                                    onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) }
+                                    onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
+                                    recentsReturnTrigger = recentsReturnTrigger
                                 )
                             }
                             LauncherScreen.SIX_APPS -> {
@@ -1257,9 +1270,6 @@ class MainActivity : FragmentActivity() {
                                     onToggleWidgetsLock = { viewModel.setWidgetsLayoutLocked(it) },
                                     onMoveWidget = { id, delta -> viewModel.moveBoundWidget(id, delta) },
                                     onResizeWidgetGrid = { id, c, r -> viewModel.updateHomeWidgetGridSize(id, c, r) },
-                                    onToggleAiWidgetLocation = { viewModel.toggleAiWidgetLocation(it) },
-                                    onRefreshAiWidget = { viewModel.refreshAiWidget(it) },
-                                    onRemoveAiWidget = { viewModel.removeAiWidget(it) },
                                     onLaunchApp = onLaunchApp,
                                     onUpdateStickyNote = { viewModel.setHomeStickyNoteText(it) },
                                     onLiquidGlassPresetChanged = { viewModel.setLiquidGlassPreset(it) },
@@ -1322,7 +1332,6 @@ class MainActivity : FragmentActivity() {
             viewModel.setWallpaperPickerVisible(false)
             viewModel.setPageManagerSheetVisible(false)
             viewModel.setScribbleTunerSheetVisible(false)
-            viewModel.setShowAiWidgetCreator(false)
             viewModel.setAtmosphericCreatorVisible(false)
             viewModel.navigateTo(LauncherScreen.HOME)
             if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {
@@ -1687,7 +1696,6 @@ class MainActivity : FragmentActivity() {
                 geminiKeyStatus = state.geminiKeyStatus,
                 onGeminiApiKeyChanged = { viewModel.setGeminiApiKey(it) },
                 onVerifyGeminiKey = { viewModel.verifyCurrentGeminiKey() },
-                onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
                 enableNiagaraAlphabetSlider = state.enableNiagaraAlphabetSlider,
                 onEnableNiagaraAlphabetSliderToggled = { viewModel.setEnableNiagaraAlphabetSlider(it) },
                 enableRootDoubleTapSleep = state.enableRootDoubleTapSleep,
@@ -1809,19 +1817,6 @@ class MainActivity : FragmentActivity() {
         onOpenCreator: () -> Unit,
         onDeleteTheme: (String) -> Unit
     ) {
-        // Gemini AI Widget Creator Dialog
-        if (state.showAiWidgetCreator) {
-            com.freelauncher.app.ui.components.AiWidgetCreatorDialog(
-                hasApiKey = state.geminiApiKey.isNotBlank(),
-                isGenerating = state.isGeneratingAiWidget,
-                onGenerate = { prompt -> viewModel.createAiWidget(prompt) },
-                onGenerateAdvanced = { prompt, type, pinToHome ->
-                    viewModel.createAiWidgetAdvanced(prompt, type, pinToHome)
-                },
-                onDismiss = { viewModel.setShowAiWidgetCreator(false) }
-            )
-        }
-
         // Apple Pencil Scribble Animation Tuner Sheet
         if (state.showScribbleTunerSheet) {
             ScribbleTunerSheet(

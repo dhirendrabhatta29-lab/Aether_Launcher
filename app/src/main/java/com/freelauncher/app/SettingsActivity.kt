@@ -26,6 +26,23 @@ class SettingsActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
 
+    private val stickyFontPickerLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                try {
+                    filesDir.listFiles { _, name -> name.startsWith("sticky_custom_font_") }?.forEach { it.delete() }
+                    val destFile = java.io.File(filesDir, "sticky_custom_font_${System.currentTimeMillis()}.ttf")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        destFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    viewModel.setStickyNoteFontPath(destFile.absolutePath)
+                    android.widget.Toast.makeText(this, "Custom sticky note font applied!", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(this, "Could not load font file", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -163,7 +180,6 @@ class SettingsActivity : ComponentActivity() {
                         geminiKeyStatus = state.geminiKeyStatus,
                         onGeminiApiKeyChanged = { viewModel.setGeminiApiKey(it) },
                         onVerifyGeminiKey = { viewModel.verifyCurrentGeminiKey() },
-                        onOpenAiWidgetCreator = { viewModel.setShowAiWidgetCreator(true) },
                         enableNiagaraAlphabetSlider = state.enableNiagaraAlphabetSlider,
                         onEnableNiagaraAlphabetSliderToggled = { viewModel.setEnableNiagaraAlphabetSlider(it) },
                         enableRootDoubleTapSleep = state.enableRootDoubleTapSleep,
@@ -186,7 +202,11 @@ class SettingsActivity : ComponentActivity() {
                         stickyNoteStyle = state.stickyNoteStyle,
                         onStickyNoteStyleChanged = { viewModel.setStickyNoteStyle(it) },
                         stickyNoteFontPath = state.stickyNoteFontPath,
-                        onPickStickyNoteFont = {},
+                        onPickStickyNoteFont = {
+                            stickyFontPickerLauncher.launch(
+                                arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*")
+                            )
+                        },
                         onResetStickyNoteFont = { viewModel.setStickyNoteFontPath("") },
                         enableLoopingHomeSwipes = state.enableLoopingHomeSwipes,
                         onEnableLoopingHomeSwipesToggled = { viewModel.setEnableLoopingHomeSwipes(it) },
