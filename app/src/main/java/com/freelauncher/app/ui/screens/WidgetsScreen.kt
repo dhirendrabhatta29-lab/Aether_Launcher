@@ -723,15 +723,8 @@ fun WidgetsScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (stackPages.size > 1) {
                                     val stackPagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { stackPages.size })
-                                    var showStackDots by remember(token) { mutableStateOf(false) }
-                                    LaunchedEffect(stackPagerState.isScrollInProgress, stackPagerState.currentPage) {
-                                        if (stackPagerState.isScrollInProgress) {
-                                            showStackDots = true
-                                        } else {
-                                            showStackDots = true
-                                            kotlinx.coroutines.delay(1400L)
-                                            showStackDots = false
-                                        }
+                                    val showStackIndicatorDev = remember(prefs) {
+                                        prefs.getBoolean("dev_show_stack_indicator", false)
                                     }
                                     val exclusionRegistry = com.freelauncher.app.ui.components.LocalHorizontalExclusionRegistry.current
                                     var stackBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
@@ -787,11 +780,7 @@ fun WidgetsScreen(
                                             onResizingChanged = { isResizingWidget = it }
                                         )
                                     }
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = showStackDots || !state.isWidgetsLayoutLocked,
-                                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
-                                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(350))
-                                    ) {
+                                    if (showStackIndicatorDev) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.Center,

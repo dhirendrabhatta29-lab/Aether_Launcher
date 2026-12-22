@@ -59,6 +59,8 @@ class SettingsActivity : ComponentActivity() {
             FreeLauncherTheme(
                 themeMode = state.themeMode,
                 launcherFont = state.fontFamily,
+                designElementStyle = state.designElementStyle,
+                liquidGlassPreset = state.liquidGlassPreset,
                 accentPreset = state.themeAccentPreset,
                 contrastMode = state.themeContrastMode
             ) {

@@ -3998,6 +3998,42 @@ fun SettingsSheet(
                                     Switch(checked = pixelDrawerForceLabels, onCheckedChange = onPixelDrawerForceLabelsChanged)
                                 }
                             }
+
+                            MetroSectionHeader(title = "WIDGET DECK OVERRIDES")
+                            MaterialYouCard {
+                                val widgetPrefs = remember(context) {
+                                    context.getSharedPreferences("aether_widgets_prefs", android.content.Context.MODE_PRIVATE)
+                                }
+                                var showStackIndicator by remember {
+                                    mutableStateOf(widgetPrefs.getBoolean("dev_show_stack_indicator", false))
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            val next = !showStackIndicator
+                                            showStackIndicator = next
+                                            widgetPrefs.edit().putBoolean("dev_show_stack_indicator", next).apply()
+                                            LauncherHaptics.playClick(context)
+                                        }
+                                        .padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Show Stacked Widget Indicator Dots", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                        Text("Display page dots below stacked widgets (hidden by default)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                    Switch(
+                                        checked = showStackIndicator,
+                                        onCheckedChange = { next ->
+                                            showStackIndicator = next
+                                            widgetPrefs.edit().putBoolean("dev_show_stack_indicator", next).apply()
+                                            LauncherHaptics.playClick(context)
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
