@@ -723,6 +723,16 @@ fun WidgetsScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (stackPages.size > 1) {
                                     val stackPagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { stackPages.size })
+                                    var showStackDots by remember(token) { mutableStateOf(false) }
+                                    LaunchedEffect(stackPagerState.isScrollInProgress, stackPagerState.currentPage) {
+                                        if (stackPagerState.isScrollInProgress) {
+                                            showStackDots = true
+                                        } else {
+                                            showStackDots = true
+                                            kotlinx.coroutines.delay(1400L)
+                                            showStackDots = false
+                                        }
+                                    }
                                     val exclusionRegistry = com.freelauncher.app.ui.components.LocalHorizontalExclusionRegistry.current
                                     var stackBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
                                     val canScrollNext = stackPagerState.currentPage < stackPages.lastIndex
@@ -777,20 +787,26 @@ fun WidgetsScreen(
                                             onResizingChanged = { isResizingWidget = it }
                                         )
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = showStackDots || !state.isWidgetsLayoutLocked,
+                                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
+                                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(350))
                                     ) {
-                                        repeat(stackPages.size) { dotIdx ->
-                                            val active = stackPagerState.currentPage == dotIdx
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(horizontal = 3.dp)
-                                                    .size(if (active) 6.dp else 4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.32f))
-                                            )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            repeat(stackPages.size) { dotIdx ->
+                                                val active = stackPagerState.currentPage == dotIdx
+                                                Box(
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 3.dp)
+                                                        .size(if (active) 6.dp else 4.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.32f))
+                                                )
+                                            }
                                         }
                                     }
                                 } else {
@@ -1502,27 +1518,125 @@ private fun SnapGridWidgetContainer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    onClick = {
-                        LauncherHaptics.playTick(context)
-                        val nextCol = when {
-                            colSpan >= 95 -> 50
-                            colSpan >= 48 -> 33
-                            colSpan >= 30 -> 66
-                            else -> 100
+                var showQuickSizeMenu by remember { mutableStateOf(false) }
+                Box {
+                    Surface(
+                        onClick = {
+                            LauncherHaptics.playTick(context)
+                            showQuickSizeMenu = true
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    ) {
+                        Text(
+                            text = "${colSpan}×${rowSpan}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showQuickSizeMenu,
+                        onDismissRequest = { showQuickSizeMenu = false }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "WIDTH (${colSpan}%)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(33, 50, 67, 100).forEach { wPreset ->
+                                    val selected = kotlin.math.abs(colSpan - wPreset) <= 2
+                                    Surface(
+                                        onClick = {
+                                            LauncherHaptics.playTick(context)
+                                            onColSpanChanged(wPreset)
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            text = "$wPreset%",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "HEIGHT (${rowSpan})",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("S" to 22, "M" to 38, "L" to 56, "XL" to 76).forEach { (label, hPreset) ->
+                                    val selected = kotlin.math.abs(rowSpan - hPreset) <= 4
+                                    Surface(
+                                        onClick = {
+                                            LauncherHaptics.playTick(context)
+                                            onRowSpanChanged(hPreset)
+                                            onHeightCommitted(snappedGridHeightDp(hPreset))
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        onColSpanChanged((colSpan - 5).coerceAtLeast(MIN_COL_SPAN))
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) { Text("W -5", fontSize = 10.5.sp) }
+                                OutlinedButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        onColSpanChanged((colSpan + 5).coerceAtMost(GRID_COLUMNS))
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) { Text("W +5", fontSize = 10.5.sp) }
+                                OutlinedButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        val nextR = (rowSpan - 5).coerceAtLeast(MIN_ROW_SPAN)
+                                        onRowSpanChanged(nextR)
+                                        onHeightCommitted(snappedGridHeightDp(nextR))
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) { Text("H -5", fontSize = 10.5.sp) }
+                                OutlinedButton(
+                                    onClick = {
+                                        LauncherHaptics.playTick(context)
+                                        val nextR = (rowSpan + 5).coerceAtMost(MAX_ROW_SPAN)
+                                        onRowSpanChanged(nextR)
+                                        onHeightCommitted(snappedGridHeightDp(nextR))
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) { Text("H +5", fontSize = 10.5.sp) }
+                            }
                         }
-                        onColSpanChanged(nextCol)
-                    },
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                ) {
-                    Text(
-                        text = "${colSpan}×${rowSpan}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
+                    }
                 }
 
                 if (colSpan <= 36) {

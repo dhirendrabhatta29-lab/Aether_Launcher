@@ -584,6 +584,10 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            val wallpaperBackdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.freelauncher.app.ui.components.LocalAetherBackdropLayer provides if (!isSystemWallpaper) wallpaperBackdropLayer else null
+            ) {
             FreeLauncherTheme(
                 themeMode = state.themeMode,
                 launcherFont = state.fontFamily,
@@ -622,11 +626,16 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
-                    // Wallpaper Layer (with RenderEffect live blur for custom/built-in wallpapers)
-                    val wallpaperBlurModifier = if (!isSystemWallpaper && composeWallpaperBlurDp >= 1.dp) {
+                    // Wallpaper Layer (with RenderEffect live blur + Liquid Glass backdrop capture for custom/built-in wallpapers)
+                    val wallpaperBaseMod = if (!isSystemWallpaper && composeWallpaperBlurDp >= 1.dp) {
                         Modifier.fillMaxSize().blur(composeWallpaperBlurDp)
                     } else {
                         Modifier.fillMaxSize()
+                    }
+                    val wallpaperBlurModifier = if (!isSystemWallpaper) {
+                        wallpaperBaseMod.recordAetherBackdrop(wallpaperBackdropLayer)
+                    } else {
+                        wallpaperBaseMod
                     }
                     if (isSystemWallpaper) {
                         // Native live & static system wallpaper shines directly through on Home.
@@ -1314,6 +1323,7 @@ class MainActivity : FragmentActivity() {
                         onDeleteTheme = onDeleteTheme
                     )
                 }
+            }
             }
         }
     }

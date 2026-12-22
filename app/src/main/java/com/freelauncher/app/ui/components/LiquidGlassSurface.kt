@@ -103,12 +103,42 @@ fun LiquidGlassCard(
                 )
             }
 
+            // Real AGSL Liquid Glass for LIQUID & CRYSTAL presets (Kyant0 / Glassboard optical shaders),
+            // while keeping PLAIN ("Plain Minimal") and other presets cleanly on their original surface path.
+            val useOpticalLiquidShader = (preset == LiquidGlassPreset.LIQUID || preset == LiquidGlassPreset.CRYSTAL) &&
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+
+            if (useOpticalLiquidShader) {
+                val opticalTint = if (preset == LiquidGlassPreset.CRYSTAL) {
+                    Color.White.copy(alpha = 0.14f)
+                } else {
+                    baseSurface.copy(alpha = 0.24f)
+                }
+                Box(
+                    modifier = modifier
+                        .liquidGlassOpticalModifier(
+                            shape = shape,
+                            cornerRadius = cornerRadius,
+                            tintColor = opticalTint,
+                            dispersionStrength = if (preset == LiquidGlassPreset.CRYSTAL) 0.90f else 0.65f,
+                            highlightAlpha = if (preset == LiquidGlassPreset.CRYSTAL) 0.62f else 0.50f,
+                            blurDp = if (preset == LiquidGlassPreset.CRYSTAL) 3.dp else 4.dp,
+                            refractionDp = 16.dp
+                        )
+                        .border(
+                            width = 0.75.dp,
+                            brush = rimBrush,
+                            shape = shape
+                        ),
+                    content = content
+                )
+            } else {
             Box(
                 modifier = modifier
                     .clip(shape)
                     .background(brush = fillBrush, shape = shape)
                     .border(
-                        width = if (preset == LiquidGlassPreset.CRYSTAL || preset == LiquidGlassPreset.LIQUID) 1.15.dp else 0.9.dp,
+                        width = 0.9.dp,
                         brush = rimBrush,
                         shape = shape
                     )
@@ -158,6 +188,7 @@ fun LiquidGlassCard(
                     },
                 content = content
             )
+            }
         }
 
         DesignElementStyle.MATERIAL_3 -> {
