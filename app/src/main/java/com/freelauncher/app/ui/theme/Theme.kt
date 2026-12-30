@@ -67,6 +67,7 @@ enum class LiquidGlassPreset(
     CRYSTAL("crystal", "Crystal Prism", 0.16f, 0.68f, 0.60f, 0.14f, 0.42f, "Ultra-clear pane with bright diamond rim highlights"),
     SMOKE("smoke", "Obsidian Smoke", 0.62f, 0.34f, 0.22f, 0.44f, 0.18f, "Dark smoked tint for vivid legibility over bright wallpapers"),
     OPAQUE("opaque", "Opaque Tonal", 0.88f, 0.28f, 0.12f, 0.18f, 0.24f, "Solid elevated card surface tinted cleanly by theme"),
+    M3_EXPRESSIVE("m3_expressive", "M3 Expressive", 0.94f, 0.24f, 0.0f, 0.0f, 0.22f, "Bold Orion-style Material 3 Expressive tonal cards with 28dp contours"),
     PLAIN("plain", "Plain Minimal", 0.14f, 0.16f, 0.0f, 0.0f, 0.08f, "Whisper-light contour with zero glare");
 
     companion object {

@@ -156,28 +156,66 @@ fun ThemesStudioPanel(
             }
         }
 
-        // Category Filter Pills & 2-Column Theme Swatch Grid
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-            Text(
-                text = "COLOR PALETTES (${filteredThemes.size})",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp),
-                color = MaterialTheme.colorScheme.primary
-            )
+        // Orion-Store Visual Theme Mockup Strip + Accent Palette Wheels
+        OrionSection(title = "Theme") {
+            OrionRowSurface {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    filteredThemes.take(8).forEach { mode ->
+                        val dots = remember(mode) { AetherThemeEngine.paletteDots(mode) }
+                        OrionThemeMockupCard(
+                            label = mode.displayName,
+                            bgColor = dots.getOrElse(0) { Color(0xFF0A0C10) },
+                            cardColor = dots.getOrElse(1) { Color(0xFF1C1F26) },
+                            accentColor = dots.getOrElse(2) { MaterialTheme.colorScheme.primary },
+                            selected = mode == currentTheme,
+                            onClick = { onThemeChanged(mode) }
+                        )
+                    }
+                }
+            }
         }
+
+        OrionSection(title = "Palette") {
+            OrionRowSurface {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ThemeAccentPreset.entries.forEach { preset ->
+                        OrionPaletteWheel(
+                            label = preset.label,
+                            topColor = preset.primary,
+                            bottomLeftColor = preset.secondary,
+                            bottomRightColor = preset.tertiary,
+                            selected = preset == accentPreset,
+                            onClick = { onAccentPresetChanged(preset) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Category Filter Pills & 2-Column Theme Swatch Grid
+        MetroSectionHeader(title = "All Palettes (${filteredThemes.size})")
 
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             categories.forEach { cat ->
-                FilterChip(
+                OrionChoicePill(
                     selected = selectedCategory == cat,
-                    onClick = {
-                        LauncherHaptics.playClick(context)
-                        selectedCategory = cat
-                    },
-                    label = { Text(cat, fontSize = 12.sp) }
+                    label = cat,
+                    onClick = { selectedCategory = cat }
                 )
             }
         }

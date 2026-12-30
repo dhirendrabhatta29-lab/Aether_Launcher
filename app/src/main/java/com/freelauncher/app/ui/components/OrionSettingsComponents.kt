@@ -194,8 +194,16 @@ fun orionCategoryStyleFor(categoryId: String): OrionCategoryStyle = when (catego
 }
 
 fun orionTonalPair(accent: Color, cs: ColorScheme, isDark: Boolean): Pair<Color, Color> {
-    val bg = lerp(cs.surfaceContainerHigh, accent, if (isDark) 0.22f else 0.18f).copy(alpha = 0.92f)
-    val fg = if (isDark) lerp(cs.onSurface, accent, 0.36f) else lerp(Color(0xFF101418), accent, 0.55f)
+    val bg = if (isDark) {
+        lerp(Color(0xFF0B0D12), accent, 0.34f)
+    } else {
+        lerp(cs.surfaceContainerHigh, accent, 0.18f)
+    }
+    val fg = if (isDark) {
+        lerp(Color.White, accent, 0.32f)
+    } else {
+        lerp(Color(0xFF101418), accent, 0.55f)
+    }
     return bg to fg
 }
 
@@ -279,32 +287,33 @@ fun OrionPageHero(
     val (tonalBg, tonalFg) = remember(style.color, cs, isDark) {
         orionTonalPair(style.color, cs, isDark)
     }
+    val fadeBottom = if (isDark) Color(0xFF050608) else cs.surface
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
             .clipToBounds()
             .background(
                 Brush.verticalGradient(
-                    listOf(tonalBg, cs.surfaceContainerLow.copy(alpha = 0.65f))
+                    listOf(tonalBg, fadeBottom)
                 )
             )
     ) {
         OrionSpinner(
             lobes = style.lobes,
             color = tonalFg.copy(alpha = 0.09f),
-            size = 210.dp,
+            size = 240.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 56.dp, y = (-26).dp),
+                .offset(x = 64.dp, y = (-20).dp),
             periodMs = 38_000
         )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -337,7 +346,7 @@ fun OrionPageHero(
                     if (!parentBreadcrumb.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = tonalFg.copy(alpha = 0.12f)
+                            color = tonalFg.copy(alpha = 0.14f)
                         ) {
                             Text(
                                 text = parentBreadcrumb,
@@ -372,20 +381,22 @@ fun OrionPageHero(
             }
 
             Box(
-                modifier = Modifier.size(62.dp),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .size(66.dp),
                 contentAlignment = Alignment.Center
             ) {
                 OrionSpinner(
                     lobes = style.lobes,
                     color = tonalFg.copy(alpha = 0.18f),
-                    size = 62.dp,
+                    size = 66.dp,
                     periodMs = 20_000
                 )
                 Icon(
                     imageVector = style.icon,
                     contentDescription = null,
                     tint = tonalFg,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(30.dp)
                 )
             }
 
@@ -393,10 +404,10 @@ fun OrionPageHero(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 30.sp,
                         letterSpacing = (-0.5).sp,
-                        lineHeight = 32.sp
+                        lineHeight = 34.sp
                     ),
                     color = cs.onSurface,
                     maxLines = 2,
@@ -404,7 +415,7 @@ fun OrionPageHero(
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                     color = cs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -524,8 +535,9 @@ fun OrionQuickTile(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "orion_tile_radius"
     )
+    val isDark = cs.background.luminance() < 0.5f
     val bg by animateColorAsState(
-        targetValue = if (checked) cs.primary else cs.surfaceContainerHigh.copy(alpha = 0.84f),
+        targetValue = if (checked) cs.primary else if (isDark) Color(0xFF1A1C22) else cs.surfaceContainerHigh,
         animationSpec = tween(220),
         label = "orion_tile_bg"
     )
@@ -772,13 +784,15 @@ fun OrionRowSurface(
     content: @Composable () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val rowBg = if (isDark) Color(0xFF12141A) else cs.surfaceContainerHigh
     val baseMod = modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(4.dp))
     Surface(
         modifier = if (onClick != null) baseMod.clickable(onClick = onClick) else baseMod,
         shape = RoundedCornerShape(4.dp),
-        color = cs.surfaceContainerHigh.copy(alpha = 0.86f),
+        color = rowBg,
         contentColor = cs.onSurface
     ) {
         content()
@@ -790,16 +804,19 @@ fun OrionTonalIcon(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     tint: Color = LocalOrionAccent.current,
-    lobes: Int = 6,
+    @Suppress("UNUSED_PARAMETER") lobes: Int = 6,
     size: Dp = 40.dp
 ) {
     val cs = MaterialTheme.colorScheme
     val isDark = cs.background.luminance() < 0.5f
-    val (bg, fg) = remember(tint, cs, isDark) { orionTonalPair(tint, cs, isDark) }
+    val bg = remember(tint, isDark) { tint.copy(alpha = if (isDark) 0.22f else 0.16f) }
+    val fg = remember(tint, cs, isDark) {
+        if (isDark) lerp(Color.White, tint, 0.35f) else lerp(Color(0xFF101418), tint, 0.55f)
+    }
     Box(
         modifier = modifier
             .size(size)
-            .background(bg, OrionScallopShape(lobes = lobes)),
+            .background(bg, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -1249,4 +1266,191 @@ fun OrionDivider(modifier: Modifier = Modifier) {
             .height(2.dp)
             .background(MaterialTheme.colorScheme.background.copy(alpha = 0.25f))
     )
+}
+
+@Composable
+fun OrionThemeMockupCard(
+    label: String,
+    bgColor: Color,
+    cardColor: Color,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .width(78.dp)
+            .clickable {
+                LauncherHaptics.playClick(context)
+                onClick()
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .width(74.dp)
+                .height(114.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(bgColor)
+                .then(
+                    if (selected) {
+                        Modifier.background(Color.Transparent)
+                    } else Modifier
+                )
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = bgColor,
+                border = androidx.compose.foundation.BorderStroke(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = if (selected) cs.onSurface else cs.outline.copy(alpha = 0.24f)
+                ),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(accentColor.copy(alpha = 0.85f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(cardColor)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.75f)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(cardColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.5f)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(cardColor.copy(alpha = 0.7f))
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                }
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(cs.onSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = cs.surface,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 11.sp
+            ),
+            color = if (selected) cs.onSurface else cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun OrionPaletteWheel(
+    label: String,
+    topColor: Color,
+    bottomLeftColor: Color,
+    bottomRightColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .width(66.dp)
+            .clickable {
+                LauncherHaptics.playClick(context)
+                onClick()
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .clip(CircleShape)
+                .background(if (selected) cs.onSurface else Color.Transparent)
+                .padding(if (selected) 3.dp else 0.dp)
+                .clip(CircleShape)
+        ) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                drawArc(
+                    color = topColor,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = true
+                )
+                drawArc(
+                    color = bottomLeftColor,
+                    startAngle = 90f,
+                    sweepAngle = 90f,
+                    useCenter = true
+                )
+                drawArc(
+                    color = bottomRightColor,
+                    startAngle = 0f,
+                    sweepAngle = 90f,
+                    useCenter = true
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 11.sp
+            ),
+            color = if (selected) cs.onSurface else cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }

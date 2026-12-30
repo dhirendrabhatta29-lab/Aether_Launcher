@@ -78,8 +78,8 @@ class SettingsActivity : ComponentActivity() {
                             .then(if (guideBlurDp > 0.5.dp) Modifier.blur(guideBlurDp) else Modifier)
                     ) {
                         SettingsPrimaryContent(state)
-                        SettingsSubOverlays(state)
                     }
+                    SettingsSubOverlays(state)
                 }
             }
         }

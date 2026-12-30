@@ -3,8 +3,14 @@ package com.freelauncher.app.ui.components
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -453,6 +459,8 @@ fun SettingsSheet(
         val activeEdge = if (selectedCategory == "index") rootBackEdge else subBackEdge
         val activeOrionStyle = remember(selectedCategory) { orionCategoryStyleFor(selectedCategory) }
         CompositionLocalProvider(LocalOrionAccent provides activeOrionStyle.color) {
+        val cs = MaterialTheme.colorScheme
+        val isDarkSurface = cs.background.luminance() < 0.5f
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -468,27 +476,39 @@ fun SettingsSheet(
                         clip = true
                     }
                 },
-            color = Color(0x6E080A0F),
-            contentColor = MaterialTheme.colorScheme.onBackground
+            color = if (isDarkSurface) Color(0xF5050608) else cs.surface.copy(alpha = 0.96f),
+            contentColor = cs.onBackground
         ) {
+            AnimatedContent(
+                targetState = selectedCategory to selectedSubMenu,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(
+                        initialScale = 0.95f,
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f)
+                    )) togetherWith fadeOut(tween(150))
+                },
+                label = "orion_settings_page_transition"
+            ) { (activeCat, activeSub) ->
             LazyColumn(
                 state = lazyListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
                     .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(top = 14.dp, bottom = 52.dp),
+                    .imePadding(),
+                contentPadding = PaddingValues(
+                    top = if (activeCat == "index") 14.dp else 0.dp,
+                    bottom = 52.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Orion-Store Adaptive Header (Hub title vs Subpage Tinted Hero)
+                // Orion-Store Adaptive Header (Hub title vs Edge-to-Edge Subpage Tinted Hero)
                 item(key = "metro_header") {
-                    if (selectedCategory == "index") {
+                    if (activeCat == "index") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 4.dp, end = 2.dp, top = 4.dp, bottom = 2.dp),
+                                .statusBarsPadding()
+                                .padding(start = 20.dp, end = 18.dp, top = 4.dp, bottom = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -588,13 +608,16 @@ fun SettingsSheet(
                     // Search Bar (searches both categories and individual settings!)
                     item(key = "search_settings_bar") {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
+                            shape = RoundedCornerShape(24.dp),
+                            color = if (isDarkSurface) Color(0xFF12141A) else cs.surfaceContainerHigh,
                             border = androidx.compose.foundation.BorderStroke(
                                 1.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
                             ),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(48.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -650,7 +673,10 @@ fun SettingsSheet(
                     // Orion-Store Quick Toggles (2-column morphing pills)
                     if (searchQuery.isBlank()) {
                         item(key = "orion_quick_toggles") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 OrionSectionLabel(title = "Quick toggles")
                                 val quickRows = listOf(
                                     listOf(
@@ -783,7 +809,10 @@ fun SettingsSheet(
                             }
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                        ) {
                             if (searchQuery.isNotBlank()) {
                                 val matchingDeep = deepShortcuts.filter {
                                     it.title.contains(searchQuery, ignoreCase = true) ||
@@ -1214,7 +1243,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "personalization") {
                     item(key = "page_personalization") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             ThemesStudioPanel(
                                 currentTheme = currentTheme,
                                 accentPreset = themeAccentPreset,
@@ -1372,7 +1404,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "layout") {
                     item(key = "page_home_screen_${selectedSubMenu ?: "root"}") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             if (selectedSubMenu == null) {
                                 OrionSection(title = "Home Screen Studio") {
                                     OrionActionRow(
@@ -2147,6 +2182,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "widgets") {
                     item(key = "page_widgets_glass") {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         SettingsWidgetsSubPage(
                             forceLiquidGlassWidgets = forceLiquidGlassWidgets,
                             onForceLiquidGlassWidgetsToggled = onForceLiquidGlassWidgetsToggled,
@@ -2180,6 +2216,7 @@ fun SettingsSheet(
                             onRunGeminiSmartCategorization = onRunGeminiSmartCategorization,
                             onDismiss = onDismiss
                         )
+                        }
                     }
                 }
 
@@ -2188,7 +2225,9 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "html_widgets") {
                     item(key = "page_html_widgets") {
-                        HtmlWidgetsSettingsContent(installedApps = installedApps)
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            HtmlWidgetsSettingsContent(installedApps = installedApps)
+                        }
                     }
                 }
 
@@ -2198,7 +2237,10 @@ fun SettingsSheet(
                 if (selectedCategory == "animations") {
                     item(key = "page_animations_transitions_${selectedSubMenu ?: "root"}") {
                         var animReplayKey by remember { mutableIntStateOf(0) }
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             TransitionMasterPreviewCard(
                                 enableSamsungPagerCanvas = enableSamsungPagerCanvas,
                                 preset = pageTransitionPreset,
@@ -2630,7 +2672,10 @@ fun SettingsSheet(
                         var hapticPulseKey by remember { mutableIntStateOf(0) }
                         var activeHapticLabel by remember { mutableStateOf("Tap any control below to preview wave") }
                         var activeHapticStyle by remember { mutableStateOf(hapticsConfig.configFor("click").style) }
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             HapticsLiveWaveformCard(
                                 pulseKey = hapticPulseKey,
                                 activeActionLabel = activeHapticLabel,
@@ -2844,7 +2889,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "app_screen_styles") {
                     item(key = "page_app_screen_styles") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             MetroSectionHeader(title = "CHOOSE APP SCREEN LAYOUT STYLE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3115,7 +3163,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "apps") {
                     item(key = "page_apps_icons_${selectedSubMenu ?: "root"}") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             if (selectedSubMenu == null) {
                                 OrionSection(title = "Apps, Icons & Finder") {
                                     OrionActionRow(
@@ -3437,9 +3488,11 @@ fun SettingsSheet(
 
                 if (selectedCategory == "power_suite") {
                     item(key = "page_power_suite") {
-                        SettingsPowerSuiteCard(
-                            installedPackageNames = installedApps.map { it.packageName }
-                        )
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            SettingsPowerSuiteCard(
+                                installedPackageNames = installedApps.map { it.packageName }
+                            )
+                        }
                     }
                 }
 
@@ -3448,7 +3501,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "gestures") {
                     item(key = "page_gestures") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             MetroSectionHeader(title = "SYSTEM & SCREEN GESTURES")
                             MaterialYouCard {
                                 Column {
@@ -3738,7 +3794,10 @@ fun SettingsSheet(
                     item(key = "page_focus_privacy") {
                         var showLockedAppsPicker by remember { mutableStateOf(false) }
                         var lockedSearchQuery by remember { mutableStateOf("") }
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             MetroSectionHeader(title = "INDIVIDUAL APP LOCK & SECURITY")
                             MaterialYouCard {
                                 Column {
@@ -3931,7 +3990,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "feeds") {
                     item(key = "page_feeds_content") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             MetroSectionHeader(title = "NEWS FEEDS & RSS INTEGRATION")
                             MaterialYouCard {
                                 Column {
@@ -4114,7 +4176,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "backup") {
                     item(key = "page_backup_restore") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             MetroSectionHeader(title = "EXPORT & IMPORT PREFERENCES")
                             MaterialYouCard {
                                 Column {
@@ -4174,7 +4239,10 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 if (selectedCategory == "developer") {
                     item(key = "page_developer_options") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             MetroSectionHeader(title = "MOTION & TACTILE ENGINE")
                             MaterialYouCard {
                                 Column {
@@ -4333,7 +4401,10 @@ fun SettingsSheet(
 
                 if (selectedCategory == "about") {
                     item(key = "page_about_noma") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                             MaterialYouCard {
                                 Column(
                                     modifier = Modifier.padding(18.dp),
@@ -4451,6 +4522,7 @@ fun SettingsSheet(
                         OrionPageFooter(style = activeOrionStyle)
                     }
                 }
+            }
             }
         }
         }

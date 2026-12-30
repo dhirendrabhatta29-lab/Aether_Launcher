@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,10 +49,30 @@ fun LiquidGlassCard(
     val style = if (forceGlass) DesignElementStyle.GLASSMORPHISM else LocalDesignElementStyle.current
     val preset = presetOverride ?: LocalLiquidGlassPreset.current
     val tokens = LocalAetherSurfaceTokens.current
-    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val effectiveRadius = if (preset == LiquidGlassPreset.M3_EXPRESSIVE && cornerRadius >= 20.dp) 28.dp else cornerRadius
+    val shape = remember(effectiveRadius) { RoundedCornerShape(effectiveRadius) }
 
     when (style) {
         DesignElementStyle.GLASSMORPHISM -> {
+            if (preset == LiquidGlassPreset.M3_EXPRESSIVE) {
+                val cs = MaterialTheme.colorScheme
+                val isDark = cs.background.luminance() < 0.5f
+                val m3Bg = remember(cs, accentColor, isDark) {
+                    if (isDark) androidx.compose.ui.graphics.lerp(Color(0xFF10131A), accentColor, 0.16f)
+                    else androidx.compose.ui.graphics.lerp(cs.surfaceContainerHigh, accentColor, 0.12f)
+                }
+                val m3Border = remember(accentColor, isDark) {
+                    accentColor.copy(alpha = if (isDark) 0.24f else 0.18f)
+                }
+                Box(
+                    modifier = modifier
+                        .clip(shape)
+                        .background(color = m3Bg, shape = shape)
+                        .border(width = 1.dp, color = m3Border, shape = shape),
+                    content = content
+                )
+                return
+            }
             val baseSurface = MaterialTheme.colorScheme.surfaceVariant
             val fillBrush = remember(preset, baseSurface, accentColor, tokens) {
                 when (preset) {
