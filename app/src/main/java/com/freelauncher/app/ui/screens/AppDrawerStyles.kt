@@ -1321,10 +1321,10 @@ fun PixelAppDrawer(
                     contentPadding = PaddingValues(
                         start = 18.dp,
                         end = if (state.enableNiagaraAlphabetSlider && state.searchQuery.isBlank()) 32.dp else 18.dp,
-                        top = 6.dp,
+                        top = 12.dp,
                         bottom = 96.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom)
                 ) {
                     if (state.searchQuery.isBlank() && activeLetterFilter == null && suggestedApps.isNotEmpty()) {
                         item(key = "pixel_suggestions_card") {
@@ -1417,14 +1417,9 @@ fun PixelAppDrawer(
                         activeBubble = activeAlphaBubble,
                         selectedFilterLetter = activeLetterFilter,
                         onScrubLetter = { ch ->
-                            activeLetterFilter = null
-                            val headerCount = if (suggestedApps.isNotEmpty()) 1 else 0
-                            val fullRows = sortedApps.chunked(colCount)
-                            val rowIdx = fullRows.indexOfFirst { row ->
-                                row.any { (it.label.trim().firstOrNull()?.uppercaseChar() ?: '#') == ch }
-                            }
-                            if (rowIdx >= 0) {
-                                sliderScope.launch { listState.scrollToItem(rowIdx + headerCount) }
+                            if (activeLetterFilter != ch) {
+                                activeLetterFilter = ch
+                                sliderScope.launch { listState.scrollToItem(0) }
                             }
                         },
                         onTapLetter = { ch ->

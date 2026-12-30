@@ -1,11 +1,14 @@
 package com.freelauncher.app.data.service
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 data class HtmlWidgetItem(
@@ -23,9 +26,17 @@ object HtmlWidgetStore {
     private const val PREFS_NAME = "aether_html_widgets_v1"
     private const val KEY_WIDGETS_JSON = "widgets_json"
     private const val KEY_SEEDED = "seeded_v1"
+    private const val KEY_CUSTOM_FONT_PATH = "custom_font_path"
+    private const val KEY_CUSTOM_FONT_NAME = "custom_font_name"
 
     private val _widgets = MutableStateFlow<List<HtmlWidgetItem>>(emptyList())
     val widgets: StateFlow<List<HtmlWidgetItem>> = _widgets.asStateFlow()
+
+    private val _customFontPath = MutableStateFlow("")
+    val customFontPath: StateFlow<String> = _customFontPath.asStateFlow()
+
+    private val _customFontName = MutableStateFlow("")
+    val customFontName: StateFlow<String> = _customFontName.asStateFlow()
 
     @Volatile
     private var loaded = false
@@ -49,7 +60,59 @@ object HtmlWidgetStore {
             emptyList()
         }
         _widgets.value = list
+        val savedFont = prefs.getString(KEY_CUSTOM_FONT_PATH, "").orEmpty()
+        if (savedFont.isNotBlank() && File(savedFont).exists()) {
+            _customFontPath.value = savedFont
+            _customFontName.value = prefs.getString(KEY_CUSTOM_FONT_NAME, File(savedFont).name).orEmpty()
+        } else {
+            _customFontPath.value = ""
+            _customFontName.value = ""
+        }
         loaded = true
+    }
+
+    fun setCustomFont(context: Context, uri: Uri): Boolean {
+        ensureLoaded(context)
+        return try {
+            var displayName = "Custom Font"
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) displayName = cursor.getString(idx) ?: displayName
+                }
+            }
+            val ext = displayName.substringAfterLast('.', "ttf").lowercase().takeIf { it in setOf("ttf", "otf", "woff2", "woff") } ?: "ttf"
+            val dir = File(context.filesDir, "html_widget_fonts").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val dest = File(dir, "custom_font.$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { output -> input.copyTo(output) }
+            } ?: return false
+            if (dest.length() == 0L) return false
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit()
+                .putString(KEY_CUSTOM_FONT_PATH, dest.absolutePath)
+                .putString(KEY_CUSTOM_FONT_NAME, displayName)
+                .apply()
+            _customFontPath.value = dest.absolutePath
+            _customFontName.value = displayName
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun clearCustomFont(context: Context) {
+        ensureLoaded(context)
+        val dir = File(context.filesDir, "html_widget_fonts")
+        dir.listFiles()?.forEach { it.delete() }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_CUSTOM_FONT_PATH)
+            .remove(KEY_CUSTOM_FONT_NAME)
+            .apply()
+        _customFontPath.value = ""
+        _customFontName.value = ""
     }
 
     fun upsert(context: Context, item: HtmlWidgetItem) {
@@ -148,16 +211,42 @@ object HtmlWidgetStore {
         }
     }
 
+    fun stripMarkdownFences(raw: String): String {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("```")) return trimmed
+        val firstNewline = trimmed.indexOf('\n')
+        if (firstNewline < 0) return trimmed
+        val body = trimmed.substring(firstNewline + 1)
+        val lastFence = body.lastIndexOf("```")
+        return if (lastFence >= 0) body.substring(0, lastFence).trim() else body.trim()
+    }
+
     fun buildRenderedDocument(
         htmlCode: String,
         cssVars: Map<String, String>,
         widgetJson: String,
-        isDark: Boolean
+        isDark: Boolean,
+        hasCustomFont: Boolean = false
     ): String {
         val varsCss = cssVars.entries.joinToString("\n") { (k, v) -> "  $k: $v;" }
         val colorScheme = if (isDark) "dark" else "light"
-        val trimmed = htmlCode.trim()
+        val trimmed = stripMarkdownFences(htmlCode)
         val isFullDoc = trimmed.contains("<html", ignoreCase = true) || trimmed.contains("<!doctype", ignoreCase = true)
+        val customFontCss = if (hasCustomFont) {
+            """
+              @font-face {
+                font-family: "AetherCustomFont";
+                src: url("https://localhost/fonts/custom-font");
+                font-weight: 100 900;
+                font-display: swap;
+              }
+            """.trimIndent()
+        } else ""
+        val defaultFontFamily = if (hasCustomFont) {
+            "\"AetherCustomFont\", \"Google Sans Flex\", \"Google Sans Rounded\", -apple-system, BlinkMacSystemFont, \"Roboto\", sans-serif"
+        } else {
+            "\"Google Sans Flex\", \"Google Sans Rounded\", -apple-system, BlinkMacSystemFont, \"Roboto\", sans-serif"
+        }
         val baseBodyCss = if (isFullDoc) {
             """
               html, body {
@@ -165,6 +254,7 @@ object HtmlWidgetStore {
                 padding: 0;
                 width: 100%;
                 min-height: 100%;
+                font-family: $defaultFontFamily;
                 -webkit-tap-highlight-color: transparent;
               }
             """.trimIndent()
@@ -178,7 +268,7 @@ object HtmlWidgetStore {
                 background: transparent !important;
                 overflow: hidden;
                 box-sizing: border-box;
-                font-family: -apple-system, BlinkMacSystemFont, "Roboto", "Segoe UI", sans-serif;
+                font-family: $defaultFontFamily;
                 -webkit-tap-highlight-color: transparent;
                 user-select: none;
               }
@@ -188,18 +278,39 @@ object HtmlWidgetStore {
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
             <meta name="color-scheme" content="$colorScheme">
             <style id="aether-ginko-vars">
+              @font-face {
+                font-family: "Google Sans Flex";
+                src: url("https://localhost/fonts/google-sans-flex.woff2") format("woff2");
+                font-weight: 100 900;
+                font-display: swap;
+              }
+              @font-face {
+                font-family: "Google Sans Rounded";
+                src: url("https://localhost/fonts/google-sans-flex.woff2") format("woff2");
+                font-weight: 100 900;
+                font-display: swap;
+              }
+              @font-face {
+                font-family: "Google Sans";
+                src: url("https://localhost/fonts/google-sans-flex.woff2") format("woff2");
+                font-weight: 100 900;
+                font-display: swap;
+              }
+              $customFontCss
               :root {
             $varsCss
                 color-scheme: $colorScheme;
               }
               $baseBodyCss
+              ${if (hasCustomFont) "body, body * { font-family: \"AetherCustomFont\", inherit !important; }" else ""}
               *, *::before, *::after {
                 box-sizing: border-box;
               }
             </style>
             <script>
               window.widget = $widgetJson;
-              document.addEventListener('DOMContentLoaded', function() {
+              window.AetherUpdate = function(next) {
+                if (next) window.widget = next;
                 var w = window.widget || {};
                 document.querySelectorAll('[data-widget-value]').forEach(function(el) {
                   var key = el.getAttribute('data-widget-value');
@@ -215,6 +326,9 @@ object HtmlWidgetStore {
                     el.textContent = w.weather.text || '';
                   }
                 });
+              };
+              document.addEventListener('DOMContentLoaded', function() {
+                window.AetherUpdate(window.widget);
                 document.querySelectorAll('[data-action]').forEach(function(el) {
                   el.style.cursor = 'pointer';
                   el.addEventListener('click', function(ev) {

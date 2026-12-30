@@ -85,5 +85,23 @@ class HtmlWidgetStoreTest {
         assertTrue(doc.contains("--sys-primary: #0ea5e9;"))
         assertTrue(doc.contains("color-scheme: light;"))
         assertTrue(doc.contains("<h1>Card</h1>"))
+        assertTrue(doc.contains("Google Sans Flex"))
+    }
+
+    @Test
+    fun buildRenderedDocumentStripsMarkdownFencesAndInjectsCustomFont() {
+        val fenced = "```html\n<div>Custom Font Card</div>\n```"
+        val doc = HtmlWidgetStore.buildRenderedDocument(
+            htmlCode = fenced,
+            cssVars = mapOf("--sys-primary" to "#3b82f6"),
+            widgetJson = "{}",
+            isDark = true,
+            hasCustomFont = true
+        )
+
+        assertFalse(doc.contains("```"))
+        assertTrue(doc.contains("<div>Custom Font Card</div>"))
+        assertTrue(doc.contains("AetherCustomFont"))
+        assertTrue(doc.contains("https://localhost/fonts/custom-font"))
     }
 }

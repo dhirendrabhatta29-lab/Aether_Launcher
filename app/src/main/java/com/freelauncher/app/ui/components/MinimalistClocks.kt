@@ -71,7 +71,17 @@ enum class ClockStyle(val id: String, val displayName: String) {
     DOT_MATRIX_CLOCK("dot_matrix_clock", "Dot Matrix LED"),
     GRADIENT_AURORA("gradient_aurora", "Aurora Glass"),
     VERTICAL_CAPSULE("vertical_capsule", "Vertical Capsule"),
-    BINARY_MATRIX("binary_matrix", "Binary Matrix")
+    BINARY_MATRIX("binary_matrix", "Binary Matrix");
+
+    companion object {
+        val CURATED_STYLES = listOf(
+            XOS_BUBBLE,
+            ANALOG_MINIMAL,
+            ROTATING_WHEELS,
+            WORD_BASED,
+            MONOSPACED
+        )
+    }
 }
 
 enum class TimeCardVerticalAlign(val id: String, val displayName: String) {

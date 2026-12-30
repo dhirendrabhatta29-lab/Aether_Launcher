@@ -49,9 +49,24 @@ fun HtmlWidgetsSettingsContent(
         HtmlWidgetStore.ensureLoaded(context)
     }
     val htmlWidgets by HtmlWidgetStore.widgets.collectAsState()
+    val customFontPath by HtmlWidgetStore.customFontPath.collectAsState()
+    val customFontName by HtmlWidgetStore.customFontName.collectAsState()
 
     var editingItem by remember { mutableStateOf<HtmlWidgetItem?>(null) }
     var appPickerTargetId by remember { mutableStateOf<String?>(null) }
+
+    val importFontLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val ok = HtmlWidgetStore.setCustomFont(context, uri)
+            android.widget.Toast.makeText(
+                context,
+                if (ok) "Custom HTML widget font applied" else "Could not load font file",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val importHtmlLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -141,6 +156,28 @@ fun HtmlWidgetsSettingsContent(
                         }
                     }
                 }
+            }
+        }
+
+        OrionSection(title = "Widget Typography") {
+            OrionActionRow(
+                icon = Icons.Outlined.FontDownload,
+                title = "HTML Widget Font",
+                subtitle = if (customFontPath.isNotBlank()) customFontName.ifBlank { "Custom Font" } else "Google Sans Flex (Built-in)",
+                meta = "Choose",
+                onClick = {
+                    importFontLauncher.launch(arrayOf("font/*", "application/x-font-ttf", "application/octet-stream", "*/*"))
+                }
+            )
+            if (customFontPath.isNotBlank()) {
+                OrionActionRow(
+                    icon = Icons.Outlined.RestartAlt,
+                    title = "Reset to Google Sans Flex",
+                    subtitle = "Remove custom font override for HTML widgets",
+                    onClick = {
+                        HtmlWidgetStore.clearCustomFont(context)
+                    }
+                )
             }
         }
 

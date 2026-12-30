@@ -12,9 +12,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +27,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -37,6 +42,79 @@ import com.freelauncher.app.ui.theme.LocalLiquidGlassPreset
  * Optical Liquid Glass / Frosted / Crystal / Smoke / Opaque / M3 / Minimal Flat card surface
  * backed by [LocalAetherSurfaceTokens] and cached gradient brushes for high-FPS scrolling.
  */
+data class WidgetM3Palette(
+    val container: Color,
+    val onContainer: Color,
+    val onContainerVariant: Color,
+    val accent: Color
+)
+
+val LocalWidgetAccentOverride = compositionLocalOf<Color?> { null }
+val LocalWidgetM3Palette = compositionLocalOf<WidgetM3Palette?> { null }
+
+fun resolveWidgetM3Palette(key: String, cs: ColorScheme, isDark: Boolean): WidgetM3Palette = when (key) {
+    "primary" -> WidgetM3Palette(
+        container = cs.primaryContainer,
+        onContainer = cs.onPrimaryContainer,
+        onContainerVariant = cs.onPrimaryContainer.copy(alpha = 0.76f),
+        accent = cs.primary
+    )
+    "secondary" -> WidgetM3Palette(
+        container = cs.secondaryContainer,
+        onContainer = cs.onSecondaryContainer,
+        onContainerVariant = cs.onSecondaryContainer.copy(alpha = 0.76f),
+        accent = cs.secondary
+    )
+    "tertiary" -> WidgetM3Palette(
+        container = cs.tertiaryContainer,
+        onContainer = cs.onTertiaryContainer,
+        onContainerVariant = cs.onTertiaryContainer.copy(alpha = 0.76f),
+        accent = cs.tertiary
+    )
+    "sage" -> {
+        val seed = Color(0xFF4ADE80)
+        WidgetM3Palette(
+            container = if (isDark) lerp(cs.surfaceContainerHigh, seed, 0.14f) else lerp(cs.surfaceContainerHigh, seed, 0.16f),
+            onContainer = if (isDark) Color(0xFFE6F4EA) else Color(0xFF0F2918),
+            onContainerVariant = if (isDark) Color(0xFFB7D6C1) else Color(0xFF2D5239),
+            accent = if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
+        )
+    }
+    "ocean" -> {
+        val seed = Color(0xFF38BDF8)
+        WidgetM3Palette(
+            container = if (isDark) lerp(cs.surfaceContainerHigh, seed, 0.14f) else lerp(cs.surfaceContainerHigh, seed, 0.16f),
+            onContainer = if (isDark) Color(0xFFE0F2FE) else Color(0xFF0B2538),
+            onContainerVariant = if (isDark) Color(0xFFB0D4EA) else Color(0xFF294E66),
+            accent = if (isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
+        )
+    }
+    "amber" -> {
+        val seed = Color(0xFFFBBF24)
+        WidgetM3Palette(
+            container = if (isDark) lerp(cs.surfaceContainerHigh, seed, 0.13f) else lerp(cs.surfaceContainerHigh, seed, 0.16f),
+            onContainer = if (isDark) Color(0xFFFEF3C7) else Color(0xFF2D1E03),
+            onContainerVariant = if (isDark) Color(0xFFE5D29A) else Color(0xFF5C4312),
+            accent = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309)
+        )
+    }
+    "rose" -> {
+        val seed = Color(0xFFFB7185)
+        WidgetM3Palette(
+            container = if (isDark) lerp(cs.surfaceContainerHigh, seed, 0.14f) else lerp(cs.surfaceContainerHigh, seed, 0.15f),
+            onContainer = if (isDark) Color(0xFFFFE4E6) else Color(0xFF360B14),
+            onContainerVariant = if (isDark) Color(0xFFEBC0C5) else Color(0xFF662934),
+            accent = if (isDark) Color(0xFFFDA4AF) else Color(0xFFBE123C)
+        )
+    }
+    else -> WidgetM3Palette(
+        container = cs.surfaceContainerHigh,
+        onContainer = cs.onSurface,
+        onContainerVariant = cs.onSurfaceVariant,
+        accent = cs.primary
+    )
+}
+
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
@@ -46,6 +124,7 @@ fun LiquidGlassCard(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val resolvedAccent = LocalWidgetAccentOverride.current ?: accentColor
     val style = if (forceGlass) DesignElementStyle.GLASSMORPHISM else LocalDesignElementStyle.current
     val preset = presetOverride ?: LocalLiquidGlassPreset.current
     val tokens = LocalAetherSurfaceTokens.current
@@ -57,20 +136,22 @@ fun LiquidGlassCard(
             if (preset == LiquidGlassPreset.M3_EXPRESSIVE) {
                 val cs = MaterialTheme.colorScheme
                 val isDark = cs.background.luminance() < 0.5f
-                val m3Bg = remember(cs, accentColor, isDark) {
-                    if (isDark) androidx.compose.ui.graphics.lerp(Color(0xFF10131A), accentColor, 0.16f)
-                    else androidx.compose.ui.graphics.lerp(cs.surfaceContainerHigh, accentColor, 0.12f)
+                val m3 = LocalWidgetM3Palette.current ?: remember(cs, isDark) {
+                    resolveWidgetM3Palette("", cs, isDark)
                 }
-                val m3Border = remember(accentColor, isDark) {
-                    accentColor.copy(alpha = if (isDark) 0.24f else 0.18f)
+                val m3Border = remember(cs, isDark) {
+                    cs.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.35f)
                 }
                 Box(
                     modifier = modifier
                         .clip(shape)
-                        .background(color = m3Bg, shape = shape)
-                        .border(width = 1.dp, color = m3Border, shape = shape),
-                    content = content
-                )
+                        .background(color = m3.container, shape = shape)
+                        .border(width = 0.75.dp, color = m3Border, shape = shape)
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides m3.onContainer) {
+                        content()
+                    }
+                }
                 return
             }
             val baseSurface = MaterialTheme.colorScheme.surfaceVariant

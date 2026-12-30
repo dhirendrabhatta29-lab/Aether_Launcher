@@ -2,50 +2,47 @@ package com.freelauncher.app.ui.components
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
-import android.util.LruCache
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.freelauncher.app.data.service.HtmlWidgetItem
 import com.freelauncher.app.data.service.HtmlWidgetStore
 import com.freelauncher.app.ui.theme.LiquidGlassPreset
@@ -55,24 +52,11 @@ import com.freelauncher.app.ui.util.LauncherHaptics
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-
-private object HtmlWidgetSnapshotCache {
-    private val cache = LruCache<String, ImageBitmap>(24)
-    private val latestById = ConcurrentHashMap<String, ImageBitmap>()
-
-    fun get(key: String): ImageBitmap? = cache.get(key)
-
-    fun getLatest(id: String): ImageBitmap? = latestById[id]
-
-    fun put(id: String, key: String, bitmap: ImageBitmap) {
-        cache.put(key, bitmap)
-        latestById[id] = bitmap
-    }
-}
 
 private fun Color.toCssHexOrRgba(): String {
     val argb = this.toArgb()
@@ -87,7 +71,33 @@ private fun Color.toCssHexOrRgba(): String {
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+private fun buildLiveWidgetJson(
+    isDark: Boolean,
+    state: LauncherUiState
+): String {
+    val now = Date()
+    val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+    val dateStr = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now)
+    val bs = BikramSambatCalendar.todayBs()
+    val bsStr = "${bs.day} ${bs.monthName}, ${bs.year}"
+    return JSONObject().apply {
+        put("dark", isDark)
+        put("now", now.time)
+        put("time", timeStr)
+        put("date", dateStr)
+        put("bsDate", bsStr)
+        put("battery", JSONObject().apply {
+            put("level", state.batteryLevel)
+            put("charging", state.isBatteryCharging)
+        })
+        put("weather", JSONObject().apply {
+            put("text", state.weatherText ?: if (state.temperatureUnit == "C") "22°C Clear" else "72°F Clear")
+            put("unit", state.temperatureUnit)
+        })
+    }.toString()
+}
+
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun HtmlWidgetCard(
     item: HtmlWidgetItem,
@@ -97,10 +107,16 @@ fun HtmlWidgetCard(
     isPreview: Boolean = false
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val cs = MaterialTheme.colorScheme
     val isDark = cs.background.luminance() < 0.5f
     val glassPreset = LocalLiquidGlassPreset.current
     val isM3Expressive = glassPreset == LiquidGlassPreset.M3_EXPRESSIVE
+    val m3Palette = LocalWidgetM3Palette.current ?: remember(cs, isDark) {
+        resolveWidgetM3Palette("", cs, isDark)
+    }
+    val resolvedPrimary = LocalWidgetAccentOverride.current ?: m3Palette.accent
+    val customFontPath by HtmlWidgetStore.customFontPath.collectAsState()
 
     var minuteTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(item.id, isPreview) {
@@ -112,20 +128,17 @@ fun HtmlWidgetCard(
         }
     }
 
-    val cssVars = remember(cs, isDark, isM3Expressive) {
-        val containerHigh = if (isM3Expressive) {
-            if (isDark) lerp(Color(0xFF10131A), cs.primary, 0.16f)
-            else lerp(cs.surfaceContainerHigh, cs.primary, 0.12f)
-        } else {
-            cs.surfaceContainerHigh.copy(alpha = 0.88f)
-        }
+    val cssVars = remember(cs, isDark, isM3Expressive, m3Palette, resolvedPrimary) {
+        val containerHigh = if (isM3Expressive) m3Palette.container else cs.surfaceContainerHigh.copy(alpha = 0.88f)
+        val onSurf = if (isM3Expressive) m3Palette.onContainer else cs.onSurface
+        val onSurfVar = if (isM3Expressive) m3Palette.onContainerVariant else cs.onSurfaceVariant
         val outlineVar = if (isM3Expressive) {
-            cs.primary.copy(alpha = if (isDark) 0.24f else 0.18f)
+            cs.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.35f)
         } else {
             cs.outlineVariant.copy(alpha = 0.45f)
         }
         mapOf(
-            "--sys-primary" to cs.primary.toCssHexOrRgba(),
+            "--sys-primary" to resolvedPrimary.toCssHexOrRgba(),
             "--sys-on-primary" to cs.onPrimary.toCssHexOrRgba(),
             "--sys-primary-container" to cs.primaryContainer.toCssHexOrRgba(),
             "--sys-on-primary-container" to cs.onPrimaryContainer.toCssHexOrRgba(),
@@ -136,9 +149,9 @@ fun HtmlWidgetCard(
             "--sys-tertiary" to cs.tertiary.toCssHexOrRgba(),
             "--sys-on-tertiary" to cs.onTertiary.toCssHexOrRgba(),
             "--sys-surface" to cs.surface.toCssHexOrRgba(),
-            "--sys-on-surface" to cs.onSurface.toCssHexOrRgba(),
+            "--sys-on-surface" to onSurf.toCssHexOrRgba(),
             "--sys-surface-variant" to cs.surfaceVariant.toCssHexOrRgba(),
-            "--sys-on-surface-variant" to cs.onSurfaceVariant.toCssHexOrRgba(),
+            "--sys-on-surface-variant" to onSurfVar.toCssHexOrRgba(),
             "--sys-surface-container-lowest" to cs.surfaceContainerLowest.toCssHexOrRgba(),
             "--sys-surface-container-low" to cs.surfaceContainerLow.toCssHexOrRgba(),
             "--sys-surface-container" to cs.surfaceContainer.toCssHexOrRgba(),
@@ -154,45 +167,53 @@ fun HtmlWidgetCard(
         )
     }
 
-    val now = remember(item.updatedAtMs, state.batteryLevel, state.weatherText, minuteTick) { Date() }
-    val timeStr = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) }
-    val dateStr = remember(now) { SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now) }
-    val bsStr = remember(now) {
-        val bs = BikramSambatCalendar.todayBs()
-        "${bs.day} ${bs.monthName}, ${bs.year}"
+    val liveJson = remember(isDark, state.batteryLevel, state.isBatteryCharging, state.weatherText, state.temperatureUnit, minuteTick) {
+        buildLiveWidgetJson(isDark, state)
     }
 
-    val widgetJson = remember(isDark, timeStr, dateStr, bsStr, state.batteryLevel, state.isBatteryCharging, state.weatherText, state.temperatureUnit) {
-        JSONObject().apply {
-            put("dark", isDark)
-            put("now", System.currentTimeMillis())
-            put("time", timeStr)
-            put("date", dateStr)
-            put("bsDate", bsStr)
-            put("battery", JSONObject().apply {
-                put("level", state.batteryLevel)
-                put("charging", state.isBatteryCharging)
-            })
-            put("weather", JSONObject().apply {
-                put("text", state.weatherText ?: if (state.temperatureUnit == "C") "22°C Clear" else "72°F Clear")
-                put("unit", state.temperatureUnit)
-            })
-        }.toString()
+    val docTemplateKey = remember(item.htmlCode, cssVars, isDark, customFontPath) {
+        listOf(item.htmlCode, cssVars, isDark, customFontPath)
     }
-
-    val renderedDoc = remember(item.htmlCode, cssVars, widgetJson, isDark) {
+    val renderedDoc = remember(docTemplateKey) {
         HtmlWidgetStore.buildRenderedDocument(
             htmlCode = item.htmlCode,
             cssVars = cssVars,
-            widgetJson = widgetJson,
-            isDark = isDark
+            widgetJson = liveJson,
+            isDark = isDark,
+            hasCustomFont = customFontPath.isNotBlank()
         )
+    }
+
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(lifecycleOwner, webViewRef) {
+        val wv = webViewRef
+        if (wv == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    wv.onResume()
+                    wv.resumeTimers()
+                    wv.invalidate()
+                    wv.evaluateJavascript("window.AetherUpdate && window.AetherUpdate(${buildLiveWidgetJson(isDark, state)});", null)
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+    }
+
+    LaunchedEffect(liveJson, webViewRef) {
+        webViewRef?.evaluateJavascript("window.AetherUpdate && window.AetherUpdate($liveJson);", null)
     }
 
     val cornerDp = if (isM3Expressive) 28.dp else 26.dp
     val shape = remember(cornerDp) { RoundedCornerShape(cornerDp) }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(heightDp.dp)
@@ -200,140 +221,153 @@ fun HtmlWidgetCard(
             .then(
                 if (isM3Expressive) {
                     Modifier
-                        .background(
-                            if (isDark) lerp(Color(0xFF10131A), cs.primary, 0.16f)
-                            else lerp(cs.surfaceContainerHigh, cs.primary, 0.12f),
-                            shape
-                        )
-                        .border(1.dp, cs.primary.copy(alpha = if (isDark) 0.24f else 0.18f), shape)
+                        .background(m3Palette.container, shape)
+                        .border(0.75.dp, cs.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.35f), shape)
                 } else Modifier
             )
     ) {
-        val density = LocalDensity.current
-        val widthPx = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
-        val heightPx = with(density) { heightDp.dp.roundToPx().coerceAtLeast(1) }
-        val cacheKey = remember(item.id, widthPx, heightPx, renderedDoc) {
-            "${item.id}:${widthPx}x${heightPx}:${renderedDoc.hashCode()}"
-        }
-
-        var snapshot by remember(item.id) { mutableStateOf(HtmlWidgetSnapshotCache.getLatest(item.id)) }
-        var needsRender by remember(cacheKey) {
-            val cached = HtmlWidgetSnapshotCache.get(cacheKey)
-            if (cached != null) {
-                snapshot = cached
-                mutableStateOf(false)
-            } else {
-                mutableStateOf(true)
-            }
-        }
-
-        snapshot?.let { bmp ->
-            Image(
-                bitmap = bmp,
-                contentDescription = item.name,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        if (needsRender) {
-            AndroidView(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(if (snapshot == null) 1f else 0f),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-                        isVerticalScrollBarEnabled = false
-                        isHorizontalScrollBarEnabled = false
-                        overScrollMode = View.OVER_SCROLL_NEVER
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.loadsImagesAutomatically = true
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
-                        webChromeClient = WebChromeClient()
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                val wv = view ?: return
-                                fun capture(attempt: Int) {
-                                    if (!needsRender) return
-                                    val w = wv.width.takeIf { it > 0 } ?: widthPx
-                                    val h = wv.height.takeIf { it > 0 } ?: heightPx
-                                    if ((wv.width <= 0 || wv.height <= 0) && attempt < 2) {
-                                        wv.postDelayed({ capture(attempt + 1) }, 450L)
-                                        return
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                var downX = 0f
+                var downY = 0f
+                WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    setLayerType(View.LAYER_TYPE_NONE, null)
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): WebResourceResponse? {
+                            val url = request?.url?.toString().orEmpty()
+                            val corsHeaders = mapOf("Access-Control-Allow-Origin" to "*")
+                            if (url == "https://localhost/fonts/google-sans-flex.woff2") {
+                                return try {
+                                    WebResourceResponse(
+                                        "font/woff2",
+                                        null,
+                                        200,
+                                        "OK",
+                                        corsHeaders,
+                                        ctx.assets.open("fonts/google-sans-flex.woff2")
+                                    )
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                            if (url == "https://localhost/fonts/custom-font") {
+                                val path = HtmlWidgetStore.customFontPath.value
+                                val file = if (path.isNotBlank()) File(path) else null
+                                if (file != null && file.exists()) {
+                                    val mime = when (file.extension.lowercase()) {
+                                        "woff2" -> "font/woff2"
+                                        "woff" -> "font/woff"
+                                        "otf" -> "font/otf"
+                                        else -> "font/ttf"
                                     }
-                                    try {
-                                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                                        val canvas = Canvas(bmp)
-                                        wv.draw(canvas)
-                                        val img = bmp.asImageBitmap()
-                                        HtmlWidgetSnapshotCache.put(item.id, cacheKey, img)
-                                        snapshot = img
-                                        needsRender = false
-                                    } catch (_: Throwable) {
-                                        needsRender = false
+                                    return try {
+                                        WebResourceResponse(
+                                            mime,
+                                            null,
+                                            200,
+                                            "OK",
+                                            corsHeaders,
+                                            FileInputStream(file)
+                                        )
+                                    } catch (_: Exception) {
+                                        null
                                     }
                                 }
-                                wv.postDelayed({ capture(0) }, 350L)
+                            }
+                            return super.shouldInterceptRequest(view, request)
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            view?.evaluateJavascript("window.AetherUpdate && window.AetherUpdate(${buildLiveWidgetJson(isDark, state)});", null)
+                        }
+                    }
+                    setOnTouchListener { v, ev ->
+                        when (ev.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                downX = ev.x
+                                downY = ev.y
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                val dx = kotlin.math.abs(ev.x - downX)
+                                val dy = kotlin.math.abs(ev.y - downY)
+                                if (dy > 14f || dx > 14f) {
+                                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                                }
                             }
                         }
-                        addJavascriptInterface(object {
-                            @JavascriptInterface
-                            fun onAction(action: String?) {
-                                val act = action?.trim().orEmpty()
-                                if (act.isBlank() || isPreview) return
-                                post {
-                                    try {
-                                        when {
-                                            act.startsWith("app:") -> {
-                                                val pkg = act.removePrefix("app:").trim()
-                                                val launch = ctx.packageManager.getLaunchIntentForPackage(pkg)
-                                                if (launch != null) {
-                                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    ctx.startActivity(launch)
-                                                }
-                                            }
-                                            act.startsWith("url:") -> {
-                                                val url = act.removePrefix("url:").trim()
-                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                }
-                                                ctx.startActivity(intent)
+                        false
+                    }
+                    addJavascriptInterface(object {
+                        @JavascriptInterface
+                        fun onAction(action: String?) {
+                            val act = action?.trim().orEmpty()
+                            if (act.isBlank() || isPreview) return
+                            post {
+                                try {
+                                    when {
+                                        act.startsWith("app:") -> {
+                                            val pkg = act.removePrefix("app:").trim()
+                                            val launch = ctx.packageManager.getLaunchIntentForPackage(pkg)
+                                            if (launch != null) {
+                                                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                ctx.startActivity(launch)
                                             }
                                         }
-                                    } catch (_: Exception) {}
-                                }
+                                        act.startsWith("url:") -> {
+                                            val url = act.removePrefix("url:").trim()
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            ctx.startActivity(intent)
+                                        }
+                                    }
+                                } catch (_: Exception) {}
                             }
-                        }, "AetherBridge")
-                        onResume()
-                    }
-                },
-                update = { webView ->
-                    val previous = webView.tag as? String
-                    if (previous != renderedDoc) {
-                        webView.tag = renderedDoc
-                        webView.loadDataWithBaseURL("https://localhost/", renderedDoc, "text/html; charset=utf-8", "UTF-8", null)
-                    }
-                },
-                onRelease = { webView ->
-                    webView.stopLoading()
-                    webView.destroy()
+                        }
+                    }, "AetherBridge")
+                    onResume()
+                    resumeTimers()
+                    webViewRef = this
                 }
-            )
-        }
+            },
+            update = { webView ->
+                webViewRef = webView
+                val previous = webView.tag as? String
+                if (previous != renderedDoc) {
+                    webView.tag = renderedDoc
+                    webView.loadDataWithBaseURL("https://localhost/", renderedDoc, "text/html; charset=utf-8", "UTF-8", null)
+                }
+            },
+            onRelease = { webView ->
+                if (webViewRef === webView) webViewRef = null
+                webView.stopLoading()
+                webView.destroy()
+            }
+        )
 
-        if (!isPreview) {
+        if (!isPreview && item.launchAppPackage.isNotBlank()) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -341,19 +375,14 @@ fun HtmlWidgetCard(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
-                        if (item.launchAppPackage.isNotBlank()) {
-                            LauncherHaptics.playClick(context)
-                            try {
-                                val launch = context.packageManager.getLaunchIntentForPackage(item.launchAppPackage)
-                                if (launch != null) {
-                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(launch)
-                                }
-                            } catch (_: Exception) {}
-                        } else {
-                            LauncherHaptics.playTick(context)
-                            minuteTick++
-                        }
+                        LauncherHaptics.playClick(context)
+                        try {
+                            val launch = context.packageManager.getLaunchIntentForPackage(item.launchAppPackage)
+                            if (launch != null) {
+                                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(launch)
+                            }
+                        } catch (_: Exception) {}
                     }
             )
         }

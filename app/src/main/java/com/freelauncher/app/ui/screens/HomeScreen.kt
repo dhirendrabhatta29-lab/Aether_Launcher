@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -1509,6 +1510,13 @@ fun HomeScreen(
                 } else null
             }
             val style = state.stickyNoteStyle
+            val csSticky = MaterialTheme.colorScheme
+            val isDarkSticky = csSticky.background.luminance() < 0.5f
+            val m3Sticky = remember(csSticky, isDarkSticky) {
+                com.freelauncher.app.ui.components.resolveWidgetM3Palette("", csSticky, isDarkSticky)
+            }
+            val m3StickyBorder = csSticky.outlineVariant.copy(alpha = if (isDarkSticky) 0.24f else 0.35f)
+            val stickyShape = if (style == "material3" || style == "theme") RoundedCornerShape(24.dp) else RoundedCornerShape(18.dp)
             val stickyModifierBg = when (style) {
                 "classy" -> Modifier
                     .background(Color(0xFFFFF3B0).copy(alpha = 0.88f), RoundedCornerShape(18.dp))
@@ -1517,8 +1525,8 @@ fun HomeScreen(
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.90f), RoundedCornerShape(18.dp))
                     .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
                 "material3", "theme" -> Modifier
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f), RoundedCornerShape(18.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                    .background(m3Sticky.container, stickyShape)
+                    .border(0.75.dp, m3StickyBorder, stickyShape)
                 "blur" -> Modifier
                     .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
                     .border(0.9.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(18.dp))
@@ -1550,19 +1558,19 @@ fun HomeScreen(
             }
             val stickyHeaderColor = when (style) {
                 "classy" -> Color(0xFF5D4700)
-                "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer
+                "material3", "theme" -> MaterialTheme.colorScheme.primary
                 "solid" -> MaterialTheme.colorScheme.primary
                 else -> Color.White.copy(alpha = 0.85f)
             }
             val stickyTextColor = when (style) {
                 "classy" -> Color(0xFF2A2100)
-                "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer
+                "material3", "theme" -> MaterialTheme.colorScheme.onSurface
                 "solid" -> MaterialTheme.colorScheme.onSurface
                 else -> Color.White.copy(alpha = 0.96f)
             }
             val stickyHintColor = when (style) {
                 "classy" -> Color(0xFF6B5A20)
-                "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                "material3", "theme" -> MaterialTheme.colorScheme.onSurfaceVariant
                 "solid" -> MaterialTheme.colorScheme.secondary
                 else -> Color.White.copy(alpha = 0.65f)
             }
@@ -1574,7 +1582,7 @@ fun HomeScreen(
                     .statusBarsPadding()
                     .padding(end = 16.dp, top = 12.dp)
                     .widthIn(min = 138.dp, max = 192.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(stickyShape)
                     .then(stickyModifierBg)
                     .combinedClickable(
                         onClick = {

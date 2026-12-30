@@ -482,15 +482,19 @@ fun SettingsSheet(
             AnimatedContent(
                 targetState = selectedCategory to selectedSubMenu,
                 transitionSpec = {
-                    (fadeIn(tween(220)) + scaleIn(
-                        initialScale = 0.95f,
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f)
-                    )) togetherWith fadeOut(tween(150))
+                    fadeIn(
+                        tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                    ) togetherWith fadeOut(
+                        tween(110, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                    )
                 },
                 label = "orion_settings_page_transition"
             ) { (activeCat, activeSub) ->
+            val pageListState = remember(activeCat, activeSub) {
+                androidx.compose.foundation.lazy.LazyListState()
+            }
             LazyColumn(
-                state = lazyListState,
+                state = pageListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding()
@@ -588,9 +592,9 @@ fun SettingsSheet(
                             style = activeOrionStyle,
                             title = categoryTitle,
                             subtitle = categorySubtitle,
-                            parentBreadcrumb = if (selectedSubMenu != null) categoryMeta[selectedCategory]?.first else null,
+                            parentBreadcrumb = if (activeSub != null) categoryMeta[selectedCategory]?.first else null,
                             onBack = {
-                                if (selectedSubMenu != null) {
+                                if (activeSub != null) {
                                     selectedSubMenu = null
                                 } else {
                                     selectedCategory = "index"
@@ -604,7 +608,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // HOMEPAGE INDEX PAGE (REVAMPED BENTO + DEEP SEARCH + SECTIONS)
                 // -------------------------------------------------------------
-                if (selectedCategory == "index") {
+                if (activeCat == "index") {
                     // Search Bar (searches both categories and individual settings!)
                     item(key = "search_settings_bar") {
                         Surface(
@@ -1241,7 +1245,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 1. PERSONALIZATION SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "personalization") {
+                if (activeCat == "personalization") {
                     item(key = "page_personalization") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -1402,13 +1406,13 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 2. HOME SCREEN SUB-PAGE (INDEPENDENT ELEMENT CONTROLS & CLOCK)
                 // -------------------------------------------------------------
-                if (selectedCategory == "layout") {
+                if (activeCat == "layout") {
                     item(key = "page_home_screen_${selectedSubMenu ?: "root"}") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            if (selectedSubMenu == null) {
+                            if (activeSub == null) {
                                 OrionSection(title = "Home Screen Studio") {
                                     OrionActionRow(
                                         icon = Icons.Outlined.Schedule,
@@ -1459,7 +1463,7 @@ fun SettingsSheet(
                                     )
                                 }
                             } else {
-                            if (selectedSubMenu == "layout_clock") {
+                            if (activeSub == "layout_clock") {
                             MetroSectionHeader(title = "CLOCK STYLE & SURFACE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1467,7 +1471,7 @@ fun SettingsSheet(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         modifier = Modifier.padding(vertical = 2.dp)
                                     ) {
-                                        items(ClockStyle.entries, key = { it.id }) { style ->
+                                        items(ClockStyle.CURATED_STYLES, key = { it.id }) { style ->
                                             val isSelected = style == currentClockStyle
                                             ClockStyleCard(
                                                 style = style,
@@ -1502,7 +1506,7 @@ fun SettingsSheet(
                             }
                             }
 
-                            if (selectedSubMenu == "layout_elements") {
+                            if (activeSub == "layout_elements") {
                             MetroSectionHeader(title = "INDEPENDENT ELEMENT CUSTOMIZER")
                             HomeElementsIndependentCustomizer(
                                 config = homeElementsConfig,
@@ -1518,7 +1522,7 @@ fun SettingsSheet(
                             )
                             }
 
-                            if (selectedSubMenu == "layout_quick_actions") {
+                            if (activeSub == "layout_quick_actions") {
                             MetroSectionHeader(title = "QUICK ACTION SHORTCUTS (${homeQuickIconKeys.size})")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1831,7 +1835,7 @@ fun SettingsSheet(
                             }
                             }
 
-                            if (selectedSubMenu == "layout_greetings") {
+                            if (activeSub == "layout_greetings") {
                             MetroSectionHeader(title = "CONTEXTUAL & GEMINI GREETING")
                             MaterialYouCard {
                                 Column {
@@ -1949,7 +1953,7 @@ fun SettingsSheet(
                             }
                             }
 
-                            if (selectedSubMenu == "layout_finder_pill") {
+                            if (activeSub == "layout_finder_pill") {
                             MetroSectionHeader(title = "HOME FINDER PILL PLACEMENT")
                             MaterialYouCard {
                                 var showPillOffsets by remember { mutableStateOf(false) }
@@ -2100,7 +2104,7 @@ fun SettingsSheet(
                             SearchBarBlurSettingsCard(context = context)
                             }
 
-                            if (selectedSubMenu == "layout_display") {
+                            if (activeSub == "layout_display") {
                             MetroSectionHeader(title = "DISPLAY, PAGES & INTERACTION")
                             MaterialYouCard {
                                 Column {
@@ -2180,7 +2184,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 2B. DEDICATED WIDGETS & GLASS SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "widgets") {
+                if (activeCat == "widgets") {
                     item(key = "page_widgets_glass") {
                         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         SettingsWidgetsSubPage(
@@ -2223,7 +2227,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 2C. GINKO HTML WIDGETS SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "html_widgets") {
+                if (activeCat == "html_widgets") {
                     item(key = "page_html_widgets") {
                         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                             HtmlWidgetsSettingsContent(installedApps = installedApps)
@@ -2234,7 +2238,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // DEDICATED ANIMATIONS & TRANSITIONS SUB-PAGE (WITH LIVE VISUALS)
                 // -------------------------------------------------------------
-                if (selectedCategory == "animations") {
+                if (activeCat == "animations") {
                     item(key = "page_animations_transitions_${selectedSubMenu ?: "root"}") {
                         var animReplayKey by remember { mutableIntStateOf(0) }
                         Column(
@@ -2257,7 +2261,7 @@ fun SettingsSheet(
                                 replayTrigger = animReplayKey
                             )
 
-                            if (selectedSubMenu == null) {
+                            if (activeSub == null) {
                                 OrionSection(title = "Motion & Transitions") {
                                     OrionActionRow(
                                         icon = Icons.Outlined.ViewCarousel,
@@ -2282,7 +2286,7 @@ fun SettingsSheet(
                                     )
                                 }
                             } else {
-                            if (selectedSubMenu == "anim_canvas") {
+                            if (activeSub == "anim_canvas") {
                             MetroSectionHeader(title = "SAMSUNG ONEUI CONTINUOUS CANVAS")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2335,7 +2339,7 @@ fun SettingsSheet(
 
                             }
 
-                            if (selectedSubMenu == "anim_curves") {
+                            if (activeSub == "anim_curves") {
                             MetroSectionHeader(title = "TRANSITION PRESETS & RESPONSE CURVE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2385,7 +2389,7 @@ fun SettingsSheet(
 
                             }
 
-                            if (selectedSubMenu == "anim_layers") {
+                            if (activeSub == "anim_layers") {
                             MetroSectionHeader(title = "INDIVIDUAL MOTION LAYERS")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2666,7 +2670,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // DEDICATED HAPTICS & TACTILE ENGINE SUB-PAGE (PER-ACTION CUSTOMIZABLE)
                 // -------------------------------------------------------------
-                if (selectedCategory == "haptics") {
+                if (activeCat == "haptics") {
                     item(key = "page_haptics_engine") {
                         var expandedActionKey by remember { mutableStateOf<String?>("click") }
                         var hapticPulseKey by remember { mutableIntStateOf(0) }
@@ -2887,7 +2891,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // APP SCREEN STYLES SUB-PAGE (iOS App Library / Pixel Grid / Neo Minimal)
                 // -------------------------------------------------------------
-                if (selectedCategory == "app_screen_styles") {
+                if (activeCat == "app_screen_styles") {
                     item(key = "page_app_screen_styles") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -3161,13 +3165,13 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 3. APPS & ICONS SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "apps") {
+                if (activeCat == "apps") {
                     item(key = "page_apps_icons_${selectedSubMenu ?: "root"}") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            if (selectedSubMenu == null) {
+                            if (activeSub == null) {
                                 OrionSection(title = "Apps, Icons & Finder") {
                                     OrionActionRow(
                                         icon = Icons.Outlined.Palette,
@@ -3192,7 +3196,7 @@ fun SettingsSheet(
                                     )
                                 }
                             } else {
-                            if (selectedSubMenu == "apps_icons") {
+                            if (activeSub == "apps_icons") {
                             MetroSectionHeader(title = "APP ICONS & THIRD-PARTY PACKS")
                             MaterialYouCard {
                                 Column {
@@ -3341,7 +3345,7 @@ fun SettingsSheet(
 
                             }
 
-                            if (selectedSubMenu == "apps_quick") {
+                            if (activeSub == "apps_quick") {
                             MetroSectionHeader(title = "QUICK ACCESS RECOMMENDATIONS")
                             MaterialYouCard {
                                 Column {
@@ -3383,7 +3387,7 @@ fun SettingsSheet(
 
                             }
 
-                            if (selectedSubMenu == "apps_finder") {
+                            if (activeSub == "apps_finder") {
                             MetroSectionHeader(title = "ONEUI FINDER • GLOBAL SEARCH & ROOT ACCESS")
                             MaterialYouCard {
                                 Column {
@@ -3439,7 +3443,7 @@ fun SettingsSheet(
 
                             }
 
-                            if (selectedSubMenu == "apps_quick") {
+                            if (activeSub == "apps_quick") {
                             MetroSectionHeader(title = "QUICK ACCESS SLOTS SCALE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -3486,7 +3490,7 @@ fun SettingsSheet(
                     }
                 }
 
-                if (selectedCategory == "power_suite") {
+                if (activeCat == "power_suite") {
                     item(key = "page_power_suite") {
                         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                             SettingsPowerSuiteCard(
@@ -3499,7 +3503,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 4. GESTURES SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "gestures") {
+                if (activeCat == "gestures") {
                     item(key = "page_gestures") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -3790,7 +3794,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 5. FOCUS & PRIVACY SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "focus") {
+                if (activeCat == "focus") {
                     item(key = "page_focus_privacy") {
                         var showLockedAppsPicker by remember { mutableStateOf(false) }
                         var lockedSearchQuery by remember { mutableStateOf("") }
@@ -3988,7 +3992,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 6. FEEDS & CONTENT SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "feeds") {
+                if (activeCat == "feeds") {
                     item(key = "page_feeds_content") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -4174,7 +4178,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 7. BACKUP & RESTORE SUB-PAGE
                 // -------------------------------------------------------------
-                if (selectedCategory == "backup") {
+                if (activeCat == "backup") {
                     item(key = "page_backup_restore") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -4237,7 +4241,7 @@ fun SettingsSheet(
                 // -------------------------------------------------------------
                 // 8. ABOUT NOMA SUB-PAGE (DIRECT SHOW DETAILS, CREDITS, DONATIONS & FEEDBACK)
                 // -------------------------------------------------------------
-                if (selectedCategory == "developer") {
+                if (activeCat == "developer") {
                     item(key = "page_developer_options") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -4399,7 +4403,7 @@ fun SettingsSheet(
                     }
                 }
 
-                if (selectedCategory == "about") {
+                if (activeCat == "about") {
                     item(key = "page_about_noma") {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp),

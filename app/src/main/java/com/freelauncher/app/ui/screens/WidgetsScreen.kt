@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,7 +71,11 @@ import com.freelauncher.app.ui.components.ExtraDefaultWidgetCard
 import com.freelauncher.app.ui.components.HtmlWidgetCard
 import com.freelauncher.app.ui.components.LiquidGlassCard
 import com.freelauncher.app.ui.components.LiquidGlassWidgetTransformer
+import com.freelauncher.app.ui.components.LocalWidgetAccentOverride
+import com.freelauncher.app.ui.components.LocalWidgetM3Palette
+import com.freelauncher.app.ui.components.resolveWidgetM3Palette
 import com.freelauncher.app.ui.theme.LiquidGlassPreset
+import com.freelauncher.app.ui.theme.LocalLiquidGlassPreset
 import com.freelauncher.app.ui.util.LauncherHaptics
 import com.freelauncher.app.ui.viewmodel.LauncherScreen
 import com.freelauncher.app.ui.viewmodel.LauncherUiState
@@ -655,6 +660,11 @@ fun WidgetsScreen(
                             } else null
                         }
                         val style = state.stickyNoteStyle
+                        val csSticky = MaterialTheme.colorScheme
+                        val isDarkSticky = csSticky.background.luminance() < 0.5f
+                        val m3Sticky = remember(csSticky, isDarkSticky) { resolveWidgetM3Palette("", csSticky, isDarkSticky) }
+                        val m3StickyBorder = csSticky.outlineVariant.copy(alpha = if (isDarkSticky) 0.24f else 0.35f)
+                        val stickyShape = if (style == "material3" || style == "theme") RoundedCornerShape(24.dp) else RoundedCornerShape(22.dp)
                         val stickyBgMod = when (style) {
                             "classy" -> Modifier
                                 .background(Color(0xFFFFF3B0).copy(alpha = 0.88f), RoundedCornerShape(22.dp))
@@ -663,27 +673,27 @@ fun WidgetsScreen(
                                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.90f), RoundedCornerShape(22.dp))
                                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
                             "material3", "theme" -> Modifier
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f), RoundedCornerShape(22.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                                .background(m3Sticky.container, stickyShape)
+                                .border(0.75.dp, m3StickyBorder, stickyShape)
                             else -> Modifier
                                 .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
                                 .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
                         }
                         val stickyHeaderColor = when (style) {
                             "classy" -> Color(0xFF5D4700)
-                            "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer
+                            "material3", "theme" -> MaterialTheme.colorScheme.primary
                             "solid" -> MaterialTheme.colorScheme.primary
                             else -> Color.White.copy(alpha = 0.85f)
                         }
                         val stickyTextColor = when (style) {
                             "classy" -> Color(0xFF2A2100)
-                            "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer
+                            "material3", "theme" -> MaterialTheme.colorScheme.onSurface
                             "solid" -> MaterialTheme.colorScheme.onSurface
                             else -> Color.White.copy(alpha = 0.96f)
                         }
                         val stickyHintColor = when (style) {
                             "classy" -> Color(0xFF6B5A20)
-                            "material3", "theme" -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                            "material3", "theme" -> MaterialTheme.colorScheme.onSurfaceVariant
                             "solid" -> MaterialTheme.colorScheme.secondary
                             else -> Color.White.copy(alpha = 0.65f)
                         }
@@ -691,7 +701,7 @@ fun WidgetsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(stickyShape)
                                 .then(stickyBgMod)
                                 .combinedClickable(
                                     onClick = {
@@ -1656,6 +1666,19 @@ private fun SnapGridWidgetContainer(
     var dragDeltaXDp by remember { mutableFloatStateOf(0f) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     val snappedHeight = snappedGridHeightDp(rowSpan)
+    val widgetPrefs = remember(context) {
+        context.getSharedPreferences("aether_widgets_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var m3ColorKey by remember(widgetKey) {
+        mutableStateOf(widgetPrefs.getString("${widgetKey}_m3_color", "") ?: "")
+    }
+    val m3PaletteKeys = remember { listOf("", "primary", "secondary", "tertiary", "sage", "ocean", "amber", "rose") }
+    val csWidget = MaterialTheme.colorScheme
+    val isDarkWidget = csWidget.background.luminance() < 0.5f
+    val resolvedM3Palette = remember(m3ColorKey, csWidget, isDarkWidget) {
+        resolveWidgetM3Palette(m3ColorKey, csWidget, isDarkWidget)
+    }
+    val isM3WidgetPreset = LocalLiquidGlassPreset.current == LiquidGlassPreset.M3_EXPRESSIVE
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1920,8 +1943,50 @@ private fun SnapGridWidgetContainer(
             }
         }
 
+        if (!isLocked && isM3WidgetPreset) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Color",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                m3PaletteKeys.forEach { key ->
+                    val selected = m3ColorKey == key
+                    val pal = resolveWidgetM3Palette(key, csWidget, isDarkWidget)
+                    val swatch = if (key.isBlank()) csWidget.surfaceContainerHighest else pal.container
+                    Box(
+                        modifier = Modifier
+                            .size(if (selected) 18.dp else 14.dp)
+                            .clip(CircleShape)
+                            .background(swatch)
+                            .border(
+                                width = if (selected) 2.dp else 0.75.dp,
+                                color = if (selected) csWidget.onSurface else csWidget.outlineVariant.copy(alpha = 0.55f),
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                LauncherHaptics.playTick(context)
+                                m3ColorKey = key
+                                widgetPrefs.edit().putString("${widgetKey}_m3_color", key).apply()
+                            }
+                    )
+                }
+            }
+        }
+
         Box(modifier = Modifier.fillMaxWidth()) {
-            content(snappedHeight)
+            CompositionLocalProvider(
+                LocalWidgetM3Palette provides resolvedM3Palette,
+                LocalWidgetAccentOverride provides if (m3ColorKey.isBlank()) null else resolvedM3Palette.accent
+            ) {
+                content(snappedHeight)
+            }
 
             if (!isLocked) {
                 Surface(
