@@ -43,6 +43,7 @@ class ScribbleRecognizer(
     @Volatile private var isDownloadingModel = false
     @Volatile private var isModelReady = false
     @Volatile private var mlKitDownloadFailed = false
+    @Volatile private var lastRepairAttemptMs = 0L
 
     private val _modelStatus = MutableStateFlow("downloading")
     val modelStatus: StateFlow<String> = _modelStatus.asStateFlow()
@@ -54,8 +55,9 @@ class ScribbleRecognizer(
     fun retryModelDownload() {
         isDownloadingModel = false
         mlKitDownloadFailed = false
+        lastRepairAttemptMs = 0L
         _modelStatus.value = "downloading"
-        checkOrDownloadModel()
+        repairAndRedownloadModel()
     }
 
     private fun initializeModel(languageTag: String) {
@@ -118,6 +120,40 @@ class ScribbleRecognizer(
             }
     }
 
+    private fun repairAndRedownloadModel() {
+        val targetModel = model ?: run {
+            _modelStatus.value = "offline_fallback"
+            return
+        }
+        isModelReady = false
+        isDownloadingModel = true
+        _modelStatus.value = "downloading"
+        val remoteModelManager = RemoteModelManager.getInstance()
+        remoteModelManager.deleteDownloadedModel(targetModel)
+            .addOnCompleteListener {
+                remoteModelManager.download(targetModel, DownloadConditions.Builder().build())
+                    .addOnSuccessListener {
+                        try {
+                            recognizer?.close()
+                        } catch (_: Exception) {}
+                        recognizer = DigitalInkRecognition.getClient(
+                            DigitalInkRecognizerOptions.builder(targetModel).build()
+                        )
+                        isModelReady = true
+                        isDownloadingModel = false
+                        mlKitDownloadFailed = false
+                        _modelStatus.value = "ready"
+                        android.util.Log.d("ScribbleRecognizer", "Digital Ink Model repaired and downloaded successfully")
+                    }
+                    .addOnFailureListener { e ->
+                        isDownloadingModel = false
+                        mlKitDownloadFailed = true
+                        _modelStatus.value = "offline_fallback"
+                        android.util.Log.e("ScribbleRecognizer", "Failed to re-download Digital Ink Model", e)
+                    }
+            }
+    }
+
     suspend fun recognizeStrokes(
         strokes: List<ScribbleStroke>,
         preContext: String = "",
@@ -172,7 +208,20 @@ class ScribbleRecognizer(
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ScribbleRecognizer", "ML Kit ink recognition unavailable, triggering model check", e)
-                if (!isDownloadingModel) {
+                val isCorruptOrMissing = generateSequence<Throwable>(e) { it.cause }.any { err ->
+                    err is java.io.FileNotFoundException ||
+                        err is com.google.mlkit.common.MlKitException ||
+                        (err.message?.let { msg ->
+                            msg.contains("reading model files", ignoreCase = true) ||
+                                msg.contains("ENOENT", ignoreCase = true) ||
+                                msg.contains("not downloaded", ignoreCase = true)
+                        } == true)
+                }
+                val now = System.currentTimeMillis()
+                if (isCorruptOrMissing && !isDownloadingModel && now - lastRepairAttemptMs > 30_000L) {
+                    lastRepairAttemptMs = now
+                    repairAndRedownloadModel()
+                } else if (!isDownloadingModel) {
                     checkOrDownloadModel()
                 }
             }

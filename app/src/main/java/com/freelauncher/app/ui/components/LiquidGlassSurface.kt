@@ -7,19 +7,42 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -29,9 +52,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 import com.freelauncher.app.ui.theme.DesignElementStyle
 import com.freelauncher.app.ui.theme.LiquidGlassPreset
 import com.freelauncher.app.ui.theme.LocalAetherSurfaceTokens
@@ -107,12 +140,327 @@ fun resolveWidgetM3Palette(key: String, cs: ColorScheme, isDark: Boolean): Widge
             accent = if (isDark) Color(0xFFFDA4AF) else Color(0xFFBE123C)
         )
     }
-    else -> WidgetM3Palette(
-        container = cs.surfaceContainerHigh,
-        onContainer = cs.onSurface,
-        onContainerVariant = cs.onSurfaceVariant,
-        accent = cs.primary
-    )
+    else -> {
+        if (key.startsWith("#")) {
+            val seed = try {
+                Color(android.graphics.Color.parseColor(key))
+            } catch (_: Exception) {
+                cs.primary
+            }
+            val container = if (isDark) {
+                lerp(cs.surfaceContainerHigh, seed, 0.22f)
+            } else {
+                lerp(cs.surfaceContainerHigh, seed, 0.20f)
+            }
+            val isLightContainer = container.luminance() > 0.45f
+            val onContainer = if (isLightContainer) {
+                lerp(Color(0xFF141418), seed, 0.18f)
+            } else {
+                lerp(Color(0xFFF6F6FA), seed, 0.18f)
+            }
+            val onContainerVariant = onContainer.copy(alpha = 0.74f)
+            val accent = if (isDark) {
+                lerp(seed, Color.White, 0.35f)
+            } else {
+                lerp(seed, Color.Black, 0.28f)
+            }
+            WidgetM3Palette(
+                container = container,
+                onContainer = onContainer,
+                onContainerVariant = onContainerVariant,
+                accent = accent
+            )
+        } else {
+            WidgetM3Palette(
+                container = cs.surfaceContainerHigh,
+                onContainer = cs.onSurface,
+                onContainerVariant = cs.onSurfaceVariant,
+                accent = cs.primary
+            )
+        }
+    }
+}
+
+@Composable
+fun M3WidgetColorWheelDialog(
+    initialKey: String,
+    onDismiss: () -> Unit,
+    onReset: () -> Unit,
+    onApply: (String) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+
+    val initialHsv = remember(initialKey) {
+        val hsv = FloatArray(3)
+        val parsed = if (initialKey.startsWith("#")) {
+            try {
+                android.graphics.Color.parseColor(initialKey)
+            } catch (_: Exception) {
+                cs.primary.toArgb()
+            }
+        } else {
+            cs.primary.toArgb()
+        }
+        android.graphics.Color.colorToHSV(parsed, hsv)
+        if (hsv[1] < 0.05f) hsv[1] = 0.65f
+        if (hsv[2] < 0.2f) hsv[2] = 0.90f
+        hsv
+    }
+
+    var hue by remember { mutableFloatStateOf(initialHsv[0].coerceIn(0f, 360f)) }
+    var sat by remember { mutableFloatStateOf(initialHsv[1].coerceIn(0f, 1f)) }
+    var brightness by remember { mutableFloatStateOf(initialHsv[2].coerceIn(0.15f, 1f)) }
+
+    val selectedColor = remember(hue, sat, brightness) {
+        Color.hsv(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), brightness.coerceIn(0.15f, 1f))
+    }
+    val hexCode = remember(selectedColor) {
+        String.format("#%06X", selectedColor.toArgb() and 0xFFFFFF)
+    }
+    val previewPalette = remember(hexCode, cs, isDark) {
+        resolveWidgetM3Palette(hexCode, cs, isDark)
+    }
+
+    val hueColors = remember {
+        listOf(
+            Color.Red,
+            Color.Yellow,
+            Color.Green,
+            Color.Cyan,
+            Color.Blue,
+            Color.Magenta,
+            Color.Red
+        )
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = cs.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Tile Color",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = cs.surfaceContainerHighest
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(selectedColor)
+                                    .border(0.75.dp, cs.outlineVariant, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = hexCode,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = cs.onSurface
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Interactive 210dp HSV Color Wheel
+                Canvas(
+                    modifier = Modifier
+                        .size(210.dp)
+                        .clip(CircleShape)
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset ->
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val radius = minOf(cx, cy).coerceAtLeast(1f)
+                                val dx = offset.x - cx
+                                val dy = offset.y - cy
+                                val dist = sqrt(dx * dx + dy * dy)
+                                val angle = (atan2(dy, dx) * 180f / PI.toFloat()).let {
+                                    if (it < 0f) it + 360f else it
+                                }
+                                hue = angle.coerceIn(0f, 360f)
+                                sat = (dist / radius).coerceIn(0f, 1f)
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val radius = minOf(cx, cy).coerceAtLeast(1f)
+                                val dx = change.position.x - cx
+                                val dy = change.position.y - cy
+                                val dist = sqrt(dx * dx + dy * dy)
+                                val angle = (atan2(dy, dx) * 180f / PI.toFloat()).let {
+                                    if (it < 0f) it + 360f else it
+                                }
+                                hue = angle.coerceIn(0f, 360f)
+                                sat = (dist / radius).coerceIn(0f, 1f)
+                            }
+                        }
+                ) {
+                    val radius = size.minDimension / 2f
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    drawCircle(
+                        brush = Brush.sweepGradient(hueColors, center = center),
+                        radius = radius,
+                        center = center
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White, Color.Transparent),
+                            center = center,
+                            radius = radius
+                        ),
+                        radius = radius,
+                        center = center
+                    )
+                    if (brightness < 0.999f) {
+                        drawCircle(
+                            color = Color.Black.copy(alpha = (1f - brightness).coerceIn(0f, 0.85f)),
+                            radius = radius,
+                            center = center
+                        )
+                    }
+                    // Selection thumb
+                    val angleRad = hue * PI.toFloat() / 180f
+                    val thumbDist = sat * radius
+                    val thumbOffset = Offset(
+                        x = center.x + cos(angleRad) * thumbDist,
+                        y = center.y + sin(angleRad) * thumbDist
+                    )
+                    drawCircle(
+                        color = selectedColor,
+                        radius = 10.dp.toPx(),
+                        center = thumbOffset
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = 10.dp.toPx(),
+                        center = thumbOffset,
+                        style = Stroke(width = 2.5.dp.toPx())
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Brightness / Value slider
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Tone",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.width(42.dp)
+                    )
+                    Slider(
+                        value = brightness,
+                        onValueChange = { brightness = it.coerceIn(0.15f, 1f) },
+                        valueRange = 0.15f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = previewPalette.accent,
+                            activeTrackColor = previewPalette.accent,
+                            inactiveTrackColor = cs.surfaceContainerHighest
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Live M3 Tonal Tile Preview
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = previewPalette.container,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "M3 Tonal Tile Preview",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = previewPalette.onContainer
+                            )
+                            Text(
+                                text = "Adaptive container & contrast",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = previewPalette.onContainerVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = previewPalette.accent
+                        ) {
+                            Text(
+                                text = "Accent",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (previewPalette.accent.luminance() > 0.5f) Color(0xFF141418) else Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = {
+                        onReset()
+                        onDismiss()
+                    }) {
+                        Text("Reset", color = cs.onSurfaceVariant)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            onApply(hexCode)
+                            onDismiss()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary
+                        )
+                    ) {
+                        Text("Apply")
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

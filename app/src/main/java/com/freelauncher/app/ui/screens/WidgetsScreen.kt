@@ -1672,6 +1672,7 @@ private fun SnapGridWidgetContainer(
     var m3ColorKey by remember(widgetKey) {
         mutableStateOf(widgetPrefs.getString("${widgetKey}_m3_color", "") ?: "")
     }
+    var showColorWheelDialog by remember { mutableStateOf(false) }
     val m3PaletteKeys = remember { listOf("", "primary", "secondary", "tertiary", "sage", "ocean", "amber", "rose") }
     val csWidget = MaterialTheme.colorScheme
     val isDarkWidget = csWidget.background.luminance() < 0.5f
@@ -1977,7 +1978,52 @@ private fun SnapGridWidgetContainer(
                             }
                     )
                 }
+                val isCustomHexSelected = m3ColorKey.startsWith("#")
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(
+                            brush = androidx.compose.ui.graphics.Brush.sweepGradient(
+                                listOf(
+                                    Color.Red,
+                                    Color.Yellow,
+                                    Color.Green,
+                                    Color.Cyan,
+                                    Color.Blue,
+                                    Color.Magenta,
+                                    Color.Red
+                                )
+                            )
+                        )
+                        .border(
+                            width = if (isCustomHexSelected) 2.dp else 1.dp,
+                            color = if (isCustomHexSelected) csWidget.onSurface else csWidget.outlineVariant.copy(alpha = 0.7f),
+                            shape = CircleShape
+                        )
+                        .clickable {
+                            LauncherHaptics.playTick(context)
+                            showColorWheelDialog = true
+                        }
+                )
             }
+        }
+
+        if (showColorWheelDialog) {
+            com.freelauncher.app.ui.components.M3WidgetColorWheelDialog(
+                initialKey = m3ColorKey,
+                onDismiss = { showColorWheelDialog = false },
+                onReset = {
+                    LauncherHaptics.playTick(context)
+                    m3ColorKey = ""
+                    widgetPrefs.edit().putString("${widgetKey}_m3_color", "").apply()
+                },
+                onApply = { hex ->
+                    LauncherHaptics.playTick(context)
+                    m3ColorKey = hex
+                    widgetPrefs.edit().putString("${widgetKey}_m3_color", hex).apply()
+                }
+            )
         }
 
         Box(modifier = Modifier.fillMaxWidth()) {

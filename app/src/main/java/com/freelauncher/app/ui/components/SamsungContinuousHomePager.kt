@@ -327,11 +327,11 @@ fun SamsungContinuousHomePager(
 
                             val currentScreen = slotToScreen(ringSlots[normalizeSlot(round(scrollPos).toInt())])
                             val stackHit = exclusionRegistry.findAt(downPos + pagerOriginInWindow)
-                            val horizontalAllowedHere = currentIsInteractive && !currentScribbleActive && !currentIsClockEditMode
                             val isCenterHomeZone = currentScreen == LauncherScreen.HOME &&
                                 currentScribbleEnabled &&
                                 downPos.x in (containerWidthPx * 0.16f)..(containerWidthPx * 0.84f) &&
                                 downPos.y >= size.height * currentScribbleZoneTopRatio
+                            val horizontalAllowedHere = currentIsInteractive && !currentScribbleActive && !currentIsClockEditMode && !isCenterHomeZone
                             val requiredHorizRatio = if (isCenterHomeZone) 1.55f else 1.25f
 
                             try {
