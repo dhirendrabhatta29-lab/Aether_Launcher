@@ -791,52 +791,22 @@ fun SettingsSheet(
                                         it.categoryLabel.contains(searchQuery, ignoreCase = true)
                                 }
                                 if (matchingDeep.isNotEmpty()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        MetroSectionHeader(title = "MATCHING SETTINGS (${matchingDeep.size})")
-                                        MaterialYouCard {
-                                            Column {
-                                                matchingDeep.forEachIndexed { idx, shortcut ->
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clickable {
-                                                                LauncherHaptics.playClick(context)
-                                                                if (shortcut.categoryKey == "onboarding") {
-                                                                    onOpenOnboardingGuide()
-                                                                } else {
-                                                                    selectedCategory = shortcut.categoryKey
-                                                                }
-                                                            }
-                                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                            Text(
-                                                                text = shortcut.title,
-                                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                                color = MaterialTheme.colorScheme.onSurface
-                                                            )
-                                                            Text(
-                                                                text = "in ${shortcut.categoryLabel}",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = MaterialTheme.colorScheme.primary
-                                                            )
-                                                        }
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.ChevronRight,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.secondary
-                                                        )
-                                                    }
-                                                    if (idx < matchingDeep.lastIndex) {
-                                                        HorizontalDivider(
-                                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
-                                                            modifier = Modifier.padding(horizontal = 16.dp)
-                                                        )
+                                    OrionSection(title = "Matching Settings (${matchingDeep.size})") {
+                                        matchingDeep.forEach { shortcut ->
+                                            val catStyle = orionCategoryStyleFor(shortcut.categoryKey)
+                                            OrionActionRow(
+                                                icon = catStyle.icon,
+                                                title = shortcut.title,
+                                                subtitle = "in ${shortcut.categoryLabel}",
+                                                tint = catStyle.color,
+                                                onClick = {
+                                                    if (shortcut.categoryKey == "onboarding") {
+                                                        onOpenOnboardingGuide()
+                                                    } else {
+                                                        selectedCategory = shortcut.categoryKey
                                                     }
                                                 }
-                                            }
+                                            )
                                         }
                                     }
                                 }
@@ -1209,10 +1179,7 @@ fun SettingsSheet(
                                                             )
                                                         }
                                                         if (idx < filtered.lastIndex) {
-                                                            HorizontalDivider(
-                                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
-                                                                modifier = Modifier.padding(start = 67.dp, end = 16.dp)
-                                                            )
+                                                            OrionDivider()
                                                         }
                                                     }
                                                 }
@@ -1370,7 +1337,7 @@ fun SettingsSheet(
                                     ) {
                                         LauncherFont.entries.forEach { font ->
                                             val isSelected = font == currentFont
-                                            FilterChip(
+                                            OrionChoiceSlot(
                                                 selected = isSelected,
                                                 onClick = { onFontChanged(font) },
                                                 label = {
@@ -1407,62 +1374,54 @@ fun SettingsSheet(
                     item(key = "page_home_screen_${selectedSubMenu ?: "root"}") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             if (selectedSubMenu == null) {
-                                MetroSectionHeader(title = "HOME SCREEN STUDIO")
-                                MaterialYouCard {
-                                    Column {
-                                        SettingsSubMenuRow(
-                                            title = "Clock & Free Grid",
-                                            subtitle = "${currentClockStyle.displayName} • ${if (homeElementsConfig.freeGridEnabled) "Free Grid" else "Classic Stack"} • ${if (homeElementsConfig.useBikramSambatDate) "BS Date" else "AD Date"}",
-                                            icon = Icons.Outlined.Schedule,
-                                            tint = Color(0xFF0EA5E9),
-                                            onClick = { selectedSubMenu = "layout_clock" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "Elements & Positioning",
-                                            subtitle = "Scale, spacing & independent coordinates",
-                                            icon = Icons.Outlined.DashboardCustomize,
-                                            tint = Color(0xFF8B5CF6),
-                                            onClick = { selectedSubMenu = "layout_elements" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "Quick Actions",
-                                            subtitle = "${homeQuickIconKeys.size} shortcuts • Reorder & icon picker",
-                                            icon = Icons.Outlined.Bolt,
-                                            tint = Color(0xFF10B981),
-                                            onClick = { selectedSubMenu = "layout_quick_actions" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "Greetings & Quotes",
-                                            subtitle = when (currentGreeting) {
-                                                "auto" -> "Dynamic (Time-based)"
-                                                "literary" -> "Literary & Writers"
-                                                "gemini_ai" -> "Gemini AI Literary"
-                                                else -> currentGreeting
-                                            },
-                                            icon = Icons.Outlined.AutoAwesome,
-                                            tint = Color(0xFFF59E0B),
-                                            onClick = { selectedSubMenu = "layout_greetings" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "Search Pill & Canvas",
-                                            subtitle = "${(homeElementsConfig.finderPillScale * 100).toInt()}% pill • Pages & double-tap sleep",
-                                            icon = Icons.Outlined.Search,
-                                            tint = Color(0xFF3B82F6),
-                                            onClick = { selectedSubMenu = "layout_finder_pill" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "Pages & Interaction",
-                                            subtitle = "Wallpaper zoom, double-tap sleep & page order",
-                                            icon = Icons.Outlined.Tune,
-                                            tint = Color(0xFFEC4899),
-                                            onClick = { selectedSubMenu = "layout_display" }
-                                        )
-                                    }
+                                OrionSection(title = "Home Screen Studio") {
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Schedule,
+                                        title = "Clock & Free Grid",
+                                        subtitle = "${currentClockStyle.displayName} • ${if (homeElementsConfig.freeGridEnabled) "Free Grid" else "Classic Stack"} • ${if (homeElementsConfig.useBikramSambatDate) "BS Date" else "AD Date"}",
+                                        tint = Color(0xFF0EA5E9),
+                                        onClick = { selectedSubMenu = "layout_clock" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.DashboardCustomize,
+                                        title = "Elements & Positioning",
+                                        subtitle = "Scale, spacing & independent coordinates",
+                                        tint = Color(0xFF8B5CF6),
+                                        onClick = { selectedSubMenu = "layout_elements" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Bolt,
+                                        title = "Quick Actions",
+                                        subtitle = "${homeQuickIconKeys.size} shortcuts • Reorder & icon picker",
+                                        tint = Color(0xFF10B981),
+                                        onClick = { selectedSubMenu = "layout_quick_actions" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.AutoAwesome,
+                                        title = "Greetings & Quotes",
+                                        subtitle = when (currentGreeting) {
+                                            "auto" -> "Dynamic (Time-based)"
+                                            "literary" -> "Literary & Writers"
+                                            "gemini_ai" -> "Gemini AI Literary"
+                                            else -> currentGreeting
+                                        },
+                                        tint = Color(0xFFF59E0B),
+                                        onClick = { selectedSubMenu = "layout_greetings" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Search,
+                                        title = "Search Pill & Canvas",
+                                        subtitle = "${(homeElementsConfig.finderPillScale * 100).toInt()}% pill • Pages & double-tap sleep",
+                                        tint = Color(0xFF3B82F6),
+                                        onClick = { selectedSubMenu = "layout_finder_pill" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Tune,
+                                        title = "Pages & Interaction",
+                                        subtitle = "Wallpaper zoom, double-tap sleep & page order",
+                                        tint = Color(0xFFEC4899),
+                                        onClick = { selectedSubMenu = "layout_display" }
+                                    )
                                 }
                             } else {
                             if (selectedSubMenu == "layout_clock") {
@@ -1484,7 +1443,7 @@ fun SettingsSheet(
                                         }
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                                    OrionDivider()
 
                                     Text("Clock Background Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                     @OptIn(ExperimentalLayoutApi::class)
@@ -1494,7 +1453,7 @@ fun SettingsSheet(
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         listOf("none" to "None", "solid" to "Solid", "material3" to "Material 3", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, label) ->
-                                            FilterChip(
+                                            OrionChoiceSlot(
                                                 selected = clockBackgroundStyle == key,
                                                 onClick = {
                                                     LauncherHaptics.playClick(context)
@@ -1741,12 +1700,12 @@ fun SettingsSheet(
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        FilterChip(
+                                                        OrionChoiceSlot(
                                                             selected = filterMode == "all",
                                                             onClick = { filterMode = "all" },
                                                             label = { Text("All (${installedApps.size})", fontSize = 11.sp) }
                                                         )
-                                                        FilterChip(
+                                                        OrionChoiceSlot(
                                                             selected = filterMode == "selected",
                                                             onClick = { filterMode = "selected" },
                                                             label = { Text("Selected ($selectedCustomCount)", fontSize = 11.sp) }
@@ -1889,15 +1848,12 @@ fun SettingsSheet(
                                             }
                                         }
                                         if (idx < greetings.lastIndex) {
-                                            HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f),
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
+                                            OrionDivider()
                                         }
                                     }
 
                                     if (currentGreeting == "gemini_ai") {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                                        OrionDivider()
                                         Column(
                                             modifier = Modifier.padding(16.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -2012,7 +1968,7 @@ fun SettingsSheet(
                                                 color = MaterialTheme.colorScheme.secondary
                                             )
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = homeElementsConfig.finderPillHideBackground,
                                             onCheckedChange = { checked ->
                                                 LauncherHaptics.playTick(context)
@@ -2050,6 +2006,7 @@ fun SettingsSheet(
                                             )
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = finderButtonOffsetYDp.toFloat(),
                                             onValueChange = { onFinderButtonOffsetYDpChanged(it.toInt()) },
                                             valueRange = 16f..140f
@@ -2072,6 +2029,7 @@ fun SettingsSheet(
                                             )
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = finderButtonOffsetXDp.toFloat(),
                                             onValueChange = { onFinderButtonOffsetXDpChanged(it.toInt()) },
                                             valueRange = 8f..64f
@@ -2094,6 +2052,7 @@ fun SettingsSheet(
                                             )
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = homeElementsConfig.finderPillScale,
                                             onValueChange = { onHomeElementsConfigChanged(homeElementsConfig.copy(finderPillScale = it)) },
                                             valueRange = 0.75f..1.40f
@@ -2122,10 +2081,10 @@ fun SettingsSheet(
                                             Text("Hide Everything on Home", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Hide clock, date, and elements for a pure clean canvas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = hideEverythingOnHome, onCheckedChange = onHideEverythingOnHomeToggled)
+                                        OrionSwitch(checked = hideEverythingOnHome, onCheckedChange = onHideEverythingOnHomeToggled)
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clickable {
@@ -2139,10 +2098,10 @@ fun SettingsSheet(
                                             Text("Root Double-Tap to Sleep", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Double-tap empty Home space for biometric-safe sleep", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = enableRootDoubleTapSleep, onCheckedChange = onEnableRootDoubleTapSleepToggled)
+                                        OrionSwitch(checked = enableRootDoubleTapSleep, onCheckedChange = onEnableRootDoubleTapSleepToggled)
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clickable {
@@ -2156,10 +2115,10 @@ fun SettingsSheet(
                                             Text("Force Landscape Mode", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Force sensor landscape or follow system rotation", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = enableLandscapeMode, onCheckedChange = onLandscapeModeToggled)
+                                        OrionSwitch(checked = enableLandscapeMode, onCheckedChange = onLandscapeModeToggled)
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clickable {
@@ -2257,32 +2216,28 @@ fun SettingsSheet(
                             )
 
                             if (selectedSubMenu == null) {
-                                MaterialYouCard {
-                                    Column {
-                                        SettingsSubMenuRow(
-                                            title = "Continuous Canvas",
-                                            subtitle = if (enableSamsungPagerCanvas) "1:1 Horizontal Strip Active" else "Disabled",
-                                            icon = Icons.Outlined.ViewCarousel,
-                                            tint = Color(0xFF8B5CF6),
-                                            onClick = { selectedSubMenu = "anim_canvas" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "Transition Curves",
-                                            subtitle = pageTransitionPreset.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                                            icon = Icons.Outlined.Timeline,
-                                            tint = Color(0xFF10B981),
-                                            onClick = { selectedSubMenu = "anim_curves" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "Motion Layers & Reset",
-                                            subtitle = "Slide, fade, scale & spring physics",
-                                            icon = Icons.Outlined.Tune,
-                                            tint = Color(0xFFF59E0B),
-                                            onClick = { selectedSubMenu = "anim_layers" }
-                                        )
-                                    }
+                                OrionSection(title = "Motion & Transitions") {
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.ViewCarousel,
+                                        title = "Continuous Canvas",
+                                        subtitle = if (enableSamsungPagerCanvas) "1:1 Horizontal Strip Active" else "Disabled",
+                                        tint = Color(0xFF8B5CF6),
+                                        onClick = { selectedSubMenu = "anim_canvas" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Timeline,
+                                        title = "Transition Curves",
+                                        subtitle = pageTransitionPreset.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                        tint = Color(0xFF10B981),
+                                        onClick = { selectedSubMenu = "anim_curves" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Tune,
+                                        title = "Motion Layers & Reset",
+                                        subtitle = "Slide, fade, scale & spring physics",
+                                        tint = Color(0xFFF59E0B),
+                                        onClick = { selectedSubMenu = "anim_layers" }
+                                    )
                                 }
                             } else {
                             if (selectedSubMenu == "anim_canvas") {
@@ -2305,13 +2260,13 @@ fun SettingsSheet(
                                             Text("Continuous Horizontal Canvas", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Drag across Home & side pages 1:1 like one wide tablet sheet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = enableSamsungPagerCanvas, onCheckedChange = {
+                                        OrionSwitch(checked = enableSamsungPagerCanvas, onCheckedChange = {
                                             onEnableSamsungPagerCanvasToggled(it)
                                             animReplayKey++
                                         })
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                                    OrionDivider()
 
                                     Row(
                                         modifier = Modifier
@@ -2328,7 +2283,7 @@ fun SettingsSheet(
                                             Text("Looping Home Screen Swipes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Continuously wrap Page 3 → Page 1 → Home → Feeds → Page 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = enableLoopingHomeSwipes, onCheckedChange = {
+                                        OrionSwitch(checked = enableLoopingHomeSwipes, onCheckedChange = {
                                             onEnableLoopingHomeSwipesToggled(it)
                                             animReplayKey++
                                         })
@@ -2372,7 +2327,7 @@ fun SettingsSheet(
                                             "depth_zoom" to "Depth Zoom",
                                             "springy" to "Springy"
                                         ).forEach { (pKey, pLabel) ->
-                                            FilterChip(
+                                            OrionChoiceSlot(
                                                 selected = pageTransitionPreset == pKey,
                                                 onClick = {
                                                     LauncherHaptics.playClick(context)
@@ -2409,7 +2364,7 @@ fun SettingsSheet(
                                             Text("Uniform Swipe-to-Home", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("One identical return animation from any side page", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = uniformSwipeToHomeAnim, onCheckedChange = {
+                                        OrionSwitch(checked = uniformSwipeToHomeAnim, onCheckedChange = {
                                             onUniformSwipeToHomeAnimToggled(it)
                                             animReplayKey++
                                         })
@@ -2427,7 +2382,7 @@ fun SettingsSheet(
                                                 "slide_down" to "Slide Down",
                                                 "crossfade" to "Pure Crossfade"
                                             ).forEach { (uKey, uLabel) ->
-                                                FilterChip(
+                                                OrionChoiceSlot(
                                                     selected = uniformHomeAnimStyle == uKey,
                                                     onClick = {
                                                         LauncherHaptics.playClick(context)
@@ -2440,7 +2395,7 @@ fun SettingsSheet(
                                         }
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                                    OrionDivider()
 
                                     // Directional Slide
                                     Row(
@@ -2459,7 +2414,7 @@ fun SettingsSheet(
                                             Text("Directional Slide", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Slide screens horizontally/vertically across edges", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = animSlideEnabled, onCheckedChange = {
+                                        OrionSwitch(checked = animSlideEnabled, onCheckedChange = {
                                             onAnimSlideEnabledToggled(it)
                                             animReplayKey++
                                         })
@@ -2470,6 +2425,7 @@ fun SettingsSheet(
                                             Text("${animSlideDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = animSlideDurationMs.toFloat(),
                                             onValueChange = { onAnimSlideDurationMsChanged(it.toInt()) },
                                             onValueChangeFinished = { animReplayKey++ },
@@ -2480,6 +2436,7 @@ fun SettingsSheet(
                                             Text("${(animSlideDistanceFraction * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = animSlideDistanceFraction,
                                             onValueChange = onAnimSlideDistanceFractionChanged,
                                             onValueChangeFinished = { animReplayKey++ },
@@ -2487,7 +2444,7 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                                    OrionDivider()
 
                                     // Fade Blend
                                     Row(
@@ -2506,7 +2463,7 @@ fun SettingsSheet(
                                             Text("Fade / Opacity Blend", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Crossfade incoming and outgoing screens", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = animFadeEnabled, onCheckedChange = {
+                                        OrionSwitch(checked = animFadeEnabled, onCheckedChange = {
                                             onAnimFadeEnabledToggled(it)
                                             animReplayKey++
                                         })
@@ -2517,6 +2474,7 @@ fun SettingsSheet(
                                             Text("${animFadeDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = animFadeDurationMs.toFloat(),
                                             onValueChange = { onAnimFadeDurationMsChanged(it.toInt()) },
                                             onValueChangeFinished = { animReplayKey++ },
@@ -2524,7 +2482,7 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                                    OrionDivider()
 
                                     // Scale Depth
                                     Row(
@@ -2543,7 +2501,7 @@ fun SettingsSheet(
                                             Text("Scale / Zoom Depth", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Subtle depth zoom while entering & exiting pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = animScaleEnabled, onCheckedChange = {
+                                        OrionSwitch(checked = animScaleEnabled, onCheckedChange = {
                                             onAnimScaleEnabledToggled(it)
                                             animReplayKey++
                                         })
@@ -2554,6 +2512,7 @@ fun SettingsSheet(
                                             Text("${(animScaleFactor * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = animScaleFactor,
                                             onValueChange = onAnimScaleFactorChanged,
                                             onValueChangeFinished = { animReplayKey++ },
@@ -2561,7 +2520,7 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                                    OrionDivider()
 
                                     // Spring Physics
                                     Row(
@@ -2580,7 +2539,7 @@ fun SettingsSheet(
                                             Text("Spring Physics Engine", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Timed curves (OFF) vs physics spring bounce (ON)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(checked = animUseSpringPhysics, onCheckedChange = {
+                                        OrionSwitch(checked = animUseSpringPhysics, onCheckedChange = {
                                             onAnimUseSpringPhysicsToggled(it)
                                             animReplayKey++
                                         })
@@ -2591,6 +2550,7 @@ fun SettingsSheet(
                                             Text(String.format(Locale.US, "%.2f", animSpringDamping), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = animSpringDamping,
                                             onValueChange = onAnimSpringDampingChanged,
                                             onValueChangeFinished = { animReplayKey++ },
@@ -2601,6 +2561,7 @@ fun SettingsSheet(
                                             Text("${animSpringStiffness.toInt()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                         }
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = animSpringStiffness,
                                             onValueChange = onAnimSpringStiffnessChanged,
                                             onValueChangeFinished = { animReplayKey++ },
@@ -2608,13 +2569,14 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                                    OrionDivider()
 
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Wallpaper Blur & Zoom Speed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                         Text("${animWallpaperDurationMs}ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Slider(
+                                        colors = orionSliderColors(),
                                         value = animWallpaperDurationMs.toFloat(),
                                         onValueChange = { onAnimWallpaperDurationMsChanged(it.toInt()) },
                                         valueRange = 120f..900f
@@ -2698,7 +2660,7 @@ fun SettingsSheet(
                                             Text("Rich Tactile Feedback", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Hardware vibration compositions across launcher interactions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = hapticsConfig.masterEnabled,
                                             onCheckedChange = { enabled ->
                                                 val next = hapticsConfig.copy(masterEnabled = enabled)
@@ -2711,13 +2673,14 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                                    OrionDivider()
 
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Master Vibration Strength", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                         Text("${(hapticsConfig.intensity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Slider(
+                                        colors = orionSliderColors(),
                                         value = hapticsConfig.intensity,
                                         onValueChange = { onUpdateHapticsConfig(hapticsConfig.copy(intensity = it)) },
                                         onValueChangeFinished = {
@@ -2778,7 +2741,7 @@ fun SettingsSheet(
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                     modifier = Modifier.height(30.dp)
                                                 ) { Text("Test", fontSize = 11.sp) }
-                                                Switch(
+                                                OrionSwitch(
                                                     checked = actionCfg.enabled,
                                                     onCheckedChange = { enabled ->
                                                         val updatedMap = hapticsConfig.actions.toMutableMap().apply {
@@ -2810,7 +2773,7 @@ fun SettingsSheet(
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
                                                         com.freelauncher.app.ui.util.HapticsConfig.ALL_STYLES.forEach { (styleId, styleLabel) ->
-                                                            FilterChip(
+                                                            OrionChoiceSlot(
                                                                 selected = actionCfg.style == styleId,
                                                                 onClick = {
                                                                     val updatedAction = actionCfg.copy(style = styleId)
@@ -2831,6 +2794,7 @@ fun SettingsSheet(
                                                         Text("${(actionCfg.intensity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                                     }
                                                     Slider(
+                                                        colors = orionSliderColors(),
                                                         value = actionCfg.intensity,
                                                         onValueChange = { v ->
                                                             val updatedAction = actionCfg.copy(intensity = v)
@@ -2850,7 +2814,7 @@ fun SettingsSheet(
                                             }
 
                                             if (idx < actionSpecs.lastIndex) {
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                                OrionDivider()
                                             }
                                         }
                                     }
@@ -2934,7 +2898,7 @@ fun SettingsSheet(
                                     }
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         (3..7).forEach { cols ->
-                                            FilterChip(
+                                            OrionChoiceSlot(
                                                 selected = pixelDrawerColumns == cols,
                                                 onClick = {
                                                     LauncherHaptics.playClick(context)
@@ -2949,6 +2913,7 @@ fun SettingsSheet(
                                         Text("${pixelDrawerIconSizeDp}dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Slider(
+                                        colors = orionSliderColors(),
                                         value = pixelDrawerIconSizeDp.toFloat(),
                                         onValueChange = { onPixelDrawerIconSizeDpChanged(it.toInt()) },
                                         valueRange = 32f..64f
@@ -2994,7 +2959,7 @@ fun SettingsSheet(
                                             Text("Custom Folder Grid & Size", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                                             Text("Change folder grid (2×2, 3×3, 4×3...) globally or per-folder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = customFolderSizeEnabled,
                                             onCheckedChange = { next ->
                                                 customFolderSizeEnabled = next
@@ -3011,7 +2976,7 @@ fun SettingsSheet(
                                         ) {
                                             listOf(2 to 2, 3 to 2, 2 to 3, 3 to 3, 4 to 2, 4 to 3).forEach { (cols, rows) ->
                                                 val selected = defaultGridCols == cols && defaultGridRows == rows
-                                                FilterChip(
+                                                OrionChoiceSlot(
                                                     selected = selected,
                                                     onClick = {
                                                         LauncherHaptics.playClick(context)
@@ -3026,6 +2991,7 @@ fun SettingsSheet(
                                         }
                                         Text("Folder icon scale: ${(iosFolderScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = iosFolderScale,
                                             onValueChange = { value ->
                                                 iosFolderScale = value
@@ -3084,7 +3050,7 @@ fun SettingsSheet(
                                         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Icon Packs", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     Row(
                                         modifier = Modifier
@@ -3101,7 +3067,7 @@ fun SettingsSheet(
                                             Text("Auto-Expand Bottom-Right Search", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Automatically expand the search pill and pop up keyboard on open", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = autoShowKeyboardInAllApps,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3110,7 +3076,7 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     Row(
                                         modifier = Modifier
@@ -3127,7 +3093,7 @@ fun SettingsSheet(
                                             Text("Auto-Open Single Fuzzy Match", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Launch automatically when only 1 app remains in search", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = autoLaunchSingleAllAppsMatch,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3151,32 +3117,28 @@ fun SettingsSheet(
                     item(key = "page_apps_icons_${selectedSubMenu ?: "root"}") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             if (selectedSubMenu == null) {
-                                MaterialYouCard {
-                                    Column {
-                                        SettingsSubMenuRow(
-                                            title = "App Icons & Categories",
-                                            subtitle = "${iconDisplayMode.label} • Drawer search & category manager",
-                                            icon = Icons.Outlined.Palette,
-                                            tint = Color(0xFF7C3AED),
-                                            onClick = { selectedSubMenu = "apps_icons" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "Quick Access & Scale",
-                                            subtitle = if (autoRecommendQuickApps) "Auto-recommending most used" else "Manual Quick Access",
-                                            icon = Icons.Outlined.Apps,
-                                            tint = Color(0xFF10B981),
-                                            onClick = { selectedSubMenu = "apps_quick" }
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
-                                        SettingsSubMenuRow(
-                                            title = "OneUI Finder & Root",
-                                            subtitle = if (isRootSearchEnabled) "Root shell search active" else "Global permissions & root search",
-                                            icon = Icons.Outlined.Security,
-                                            tint = Color(0xFF3B82F6),
-                                            onClick = { selectedSubMenu = "apps_finder" }
-                                        )
-                                    }
+                                OrionSection(title = "Apps, Icons & Finder") {
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Palette,
+                                        title = "App Icons & Categories",
+                                        subtitle = "${iconDisplayMode.label} • Drawer search & category manager",
+                                        tint = Color(0xFF7C3AED),
+                                        onClick = { selectedSubMenu = "apps_icons" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Apps,
+                                        title = "Quick Access & Scale",
+                                        subtitle = if (autoRecommendQuickApps) "Auto-recommending most used" else "Manual Quick Access",
+                                        tint = Color(0xFF10B981),
+                                        onClick = { selectedSubMenu = "apps_quick" }
+                                    )
+                                    OrionActionRow(
+                                        icon = Icons.Outlined.Security,
+                                        title = "OneUI Finder & Root",
+                                        subtitle = if (isRootSearchEnabled) "Root shell search active" else "Global permissions & root search",
+                                        tint = Color(0xFF3B82F6),
+                                        onClick = { selectedSubMenu = "apps_finder" }
+                                    )
                                 }
                             } else {
                             if (selectedSubMenu == "apps_icons") {
@@ -3201,7 +3163,7 @@ fun SettingsSheet(
                                         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Open Icon Pack Settings", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Auto Keyboard Popup in All Apps
                                     Row(
@@ -3219,7 +3181,7 @@ fun SettingsSheet(
                                             Text("Auto Keyboard Popup in All Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Automatically focus search & pop up the keyboard when opening the App Drawer", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = autoShowKeyboardInAllApps,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3228,7 +3190,7 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Niagara-Style Right-Side Alphabet Slider
                                     Row(
@@ -3246,7 +3208,7 @@ fun SettingsSheet(
                                             Text("Niagara Alphabet Quick-Scroll Slider", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Show A–Z quick-scroll rail on the right edge of All Apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = enableNiagaraAlphabetSlider,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3255,7 +3217,7 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Gemini AI Smart Categorization
                                     Row(
@@ -3286,7 +3248,7 @@ fun SettingsSheet(
                                         }
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Auto-Categorize Newly Installed Apps
                                     Row(
@@ -3304,7 +3266,7 @@ fun SettingsSheet(
                                             Text("Auto-Categorize New Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Automatically sort newly installed apps using Gemini API", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = autoAiCategorizeNewApps,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3313,7 +3275,7 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     MetroActionRowItem(
                                         icon = Icons.Outlined.Category,
@@ -3347,7 +3309,7 @@ fun SettingsSheet(
                                             Text("Auto-Recommend Most Used Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Automatically populate Quick Access (6 Apps) with your most used apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = autoRecommendQuickApps,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3355,7 +3317,7 @@ fun SettingsSheet(
                                             }
                                         )
                                     }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
                                     MetroActionRowItem(
                                         icon = Icons.Outlined.AutoAwesome,
                                         title = "Fill Quick Access with Most Used Now",
@@ -3392,7 +3354,7 @@ fun SettingsSheet(
                                         Icon(Icons.Outlined.Security, contentDescription = "Grant Permissions", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     Row(
                                         modifier = Modifier
@@ -3413,7 +3375,7 @@ fun SettingsSheet(
                                                 color = MaterialTheme.colorScheme.secondary
                                             )
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = isRootSearchEnabled,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3435,11 +3397,11 @@ fun SettingsSheet(
                                         Text("${(sixAppsScale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Slider(
+                                        colors = orionSliderColors(),
                                         value = sixAppsScale,
                                         onValueChange = { onSixAppsScaleChanged(it) },
                                         valueRange = 0.6f..1.8f,
-                                        steps = 11,
-                                        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary)
+                                        steps = 11
                                     )
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         listOf(0.8f, 0.9f, 1.0f, 1.2f, 1.4f).forEach { preset ->
@@ -3506,7 +3468,7 @@ fun SettingsSheet(
                                             Text("Split Notification & Control Centre", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Swipe down above mid-screen: left opens Notifications, right opens Control Centre", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = enableSplitNotificationSwipe,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3531,6 +3493,7 @@ fun SettingsSheet(
                                                 Text("Control Centre ($rightPct%)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                             }
                                             Slider(
+                                                colors = orionSliderColors(),
                                                 value = notificationSplitRatio,
                                                 onValueChange = onNotificationSplitRatioChanged,
                                                 valueRange = 0.2f..0.8f
@@ -3538,7 +3501,7 @@ fun SettingsSheet(
                                         }
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Vertical Scribble / Notification Zone Boundary Slider
                                     val topZonePct = (scribbleZoneTopRatio * 100).toInt()
@@ -3560,13 +3523,14 @@ fun SettingsSheet(
                                             color = MaterialTheme.colorScheme.secondary
                                         )
                                         Slider(
+                                            colors = orionSliderColors(),
                                             value = scribbleZoneTopRatio,
                                             onValueChange = onScribbleZoneTopRatioChanged,
                                             valueRange = 0.15f..0.75f
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Auto-Launch Single Scribble Match
                                     Row(
@@ -3584,7 +3548,7 @@ fun SettingsSheet(
                                             Text("Auto-Launch Sole Gesture Match", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Open the app immediately when only 1 match remains in gesture search", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = autoLaunchSingleScribbleMatch,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3593,7 +3557,7 @@ fun SettingsSheet(
                                         )
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Scribble to Search
                                     Row(
@@ -3611,7 +3575,7 @@ fun SettingsSheet(
                                             Text("Scribble to Search", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Draw letters or app names on home screen to search", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = enableScribbleSearch,
                                             onCheckedChange = { isChecked ->
                                                 LauncherHaptics.playClick(context)
@@ -3621,7 +3585,7 @@ fun SettingsSheet(
                                     }
 
                                     if (enableScribbleSearch) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        OrionDivider()
                                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -3646,6 +3610,7 @@ fun SettingsSheet(
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Slider(
+                                                colors = orionSliderColors(),
                                                 value = scribbleSpeedMs.toFloat().coerceIn(200f, 1200f),
                                                 onValueChange = { onScribbleSpeedChanged(it.toInt()) },
                                                 valueRange = 200f..1200f,
@@ -3654,7 +3619,7 @@ fun SettingsSheet(
                                             )
                                         }
 
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        OrionDivider()
 
                                         // Magic Swipe Filter (Item 4: No ugly lines when just swiping)
                                         Row(
@@ -3672,7 +3637,7 @@ fun SettingsSheet(
                                                 Text("Magic Swipe Filter (No Ugly Swipe Lines)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                                 Text("Suppresses ink trails during fast navigation swipes so swiping never leaves stray lines", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                             }
-                                            Switch(
+                                            OrionSwitch(
                                                 checked = smartSwipeFilterEnabled,
                                                 onCheckedChange = {
                                                     LauncherHaptics.playClick(context)
@@ -3681,7 +3646,7 @@ fun SettingsSheet(
                                             )
                                         }
 
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        OrionDivider()
 
                                         // Apple Pencil Scribble Animation Tuner (Item 2)
                                         Row(
@@ -3702,7 +3667,7 @@ fun SettingsSheet(
                                             Icon(Icons.Outlined.Draw, contentDescription = "Open Scribble Tuner", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                                         }
 
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        OrionDivider()
 
                                         val petPrefs = remember(context) { context.getSharedPreferences("aether_widgets_prefs", android.content.Context.MODE_PRIVATE) }
                                         var petEnabled by remember { mutableStateOf(petPrefs.getBoolean("aether_pet_enabled", false)) }
@@ -3723,7 +3688,7 @@ fun SettingsSheet(
                                                 Text("Aether Instant Command Pet", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                                 Text("Floating draggable orb on Home for instant (<50ms) app, toggle & call commands", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                             }
-                                            Switch(
+                                            OrionSwitch(
                                                 checked = petEnabled,
                                                 onCheckedChange = { next ->
                                                     petEnabled = next
@@ -3747,7 +3712,7 @@ fun SettingsSheet(
                                                     "mochi_fox" to "Mochi Fox",
                                                     "astro_bot" to "Astro Bot"
                                                 ).forEach { (id, label) ->
-                                                    FilterChip(
+                                                    OrionChoiceSlot(
                                                         selected = petType == id,
                                                         onClick = {
                                                             LauncherHaptics.playClick(context)
@@ -3792,7 +3757,7 @@ fun SettingsSheet(
                                             Text("Individual App Lock", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Require PIN/Biometrics only when launching selected locked apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = isBiometricLockEnabled,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3802,11 +3767,11 @@ fun SettingsSheet(
                                     }
 
                                     if (isBiometricLockEnabled) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                                        OrionDivider()
                                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Text("Lock Method Preference", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                FilterChip(
+                                                OrionChoiceSlot(
                                                     selected = lockMethod == "pin",
                                                     onClick = {
                                                         LauncherHaptics.playClick(context)
@@ -3815,7 +3780,7 @@ fun SettingsSheet(
                                                     label = { Text("Custom 4-Digit PIN", style = MaterialTheme.typography.labelSmall) },
                                                     modifier = Modifier.weight(1f)
                                                 )
-                                                FilterChip(
+                                                OrionChoiceSlot(
                                                     selected = lockMethod == "biometric",
                                                     onClick = {
                                                         LauncherHaptics.playClick(context)
@@ -3855,7 +3820,7 @@ fun SettingsSheet(
                                         }
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Mindful Pause
                                     Row(
@@ -3873,7 +3838,7 @@ fun SettingsSheet(
                                             Text("Mindful Pause for Distracting Apps", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Shows breathing guide & soothing audio before launching distracting apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = enableMindfulPause,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3892,7 +3857,7 @@ fun SettingsSheet(
                                             Text("Pause Duration", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 listOf(5, 10, 15).forEach { sec ->
-                                                    FilterChip(
+                                                    OrionChoiceSlot(
                                                         selected = mindfulPauseDurationSec == sec,
                                                         onClick = {
                                                             LauncherHaptics.playClick(context)
@@ -3985,7 +3950,7 @@ fun SettingsSheet(
                                             Text("Enable News Feed", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text(if (showNewsFeed) "Swipe left on home to view RSS news" else "News feed disabled for maximum minimalism", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = showNewsFeed,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -3995,7 +3960,7 @@ fun SettingsSheet(
                                     }
 
                                     if (showNewsFeed) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        OrionDivider()
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -4012,7 +3977,7 @@ fun SettingsSheet(
                                         }
                                     }
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     // Time Away
                                     Row(
@@ -4030,7 +3995,7 @@ fun SettingsSheet(
                                             Text("Time Away Screen", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text(if (showTimeAway) "Digital wellbeing & screen-free metrics page active" else "Time Away screen hidden from swipe ring", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = showTimeAway,
                                             onCheckedChange = {
                                                 LauncherHaptics.playClick(context)
@@ -4060,7 +4025,7 @@ fun SettingsSheet(
                                                 Text("Compact Headlines", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                                 Text("Minimalist text-only headline list without snippet cards", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                             }
-                                            Switch(
+                                            OrionSwitch(
                                                 checked = rssCompactMode,
                                                 onCheckedChange = {
                                                     LauncherHaptics.playClick(context)
@@ -4069,7 +4034,7 @@ fun SettingsSheet(
                                             )
                                         }
 
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        OrionDivider()
 
                                         Row(
                                             modifier = Modifier
@@ -4086,7 +4051,7 @@ fun SettingsSheet(
                                                 Text("Article Cover Thumbnails", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                                 Text("Show lead images inside the full news feed view", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                             }
-                                            Switch(
+                                            OrionSwitch(
                                                 checked = rssShowThumbnails,
                                                 onCheckedChange = {
                                                     LauncherHaptics.playClick(context)
@@ -4095,7 +4060,7 @@ fun SettingsSheet(
                                             )
                                         }
 
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        OrionDivider()
 
                                         Column(
                                             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -4112,7 +4077,7 @@ fun SettingsSheet(
                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 listOf(0.88f to "Compact", 1.0f to "Standard", 1.18f to "Large").forEach { (scale, label) ->
                                                     val selected = kotlin.math.abs(rssFontScale - scale) < 0.04f
-                                                    FilterChip(
+                                                    OrionChoiceSlot(
                                                         selected = selected,
                                                         onClick = {
                                                             LauncherHaptics.playTick(context)
@@ -4125,7 +4090,7 @@ fun SettingsSheet(
                                             }
                                         }
 
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                        OrionDivider()
 
                                         MetroActionRowItem(
                                             icon = Icons.Outlined.Refresh,
@@ -4167,7 +4132,7 @@ fun SettingsSheet(
                                         }
                                         Icon(Icons.Outlined.ChevronRight, contentDescription = "Backup and Restore", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
                                     }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
                                     val lastAutoTs = remember { com.freelauncher.app.data.service.AutoBackupManager.lastBackupTimestamp(context) }
                                     val backupScope = rememberCoroutineScope()
                                     Row(
@@ -4223,7 +4188,7 @@ fun SettingsSheet(
                                             selectedCategory = "animations"
                                         }
                                     )
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
                                     SettingsSubMenuRow(
                                         title = "Haptics & Tactile Engine",
                                         subtitle = if (hapticsConfig.masterEnabled) "Linear motor • ${(hapticsConfig.intensity * 100).toInt()}%" else "Disabled",
@@ -4254,7 +4219,7 @@ fun SettingsSheet(
                                         Text("Force App Names in Pixel Drawer", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                         Text("Keep app labels visible even at 6–7 columns per row", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                     }
-                                    Switch(checked = pixelDrawerForceLabels, onCheckedChange = onPixelDrawerForceLabelsChanged)
+                                    OrionSwitch(checked = pixelDrawerForceLabels, onCheckedChange = onPixelDrawerForceLabelsChanged)
                                 }
                             }
 
@@ -4287,7 +4252,7 @@ fun SettingsSheet(
                                             Text("Show Stacked Widget Indicator Dots", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                                             Text("Display page dots below stacked widgets (hidden by default)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        Switch(
+                                        OrionSwitch(
                                             checked = showStackIndicator,
                                             onCheckedChange = { next ->
                                                 showStackIndicator = next
@@ -4296,7 +4261,7 @@ fun SettingsSheet(
                                             }
                                         )
                                     }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("Stacked Widget Swipe Style", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                                         Text("Experimental 3D transition effects when swiping stacked widgets", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -4312,7 +4277,7 @@ fun SettingsSheet(
                                                 "fade" to "Fade"
                                             ).forEach { (key, label) ->
                                                 val selected = widgetSwipeAnim == key
-                                                FilterChip(
+                                                OrionChoiceSlot(
                                                     selected = selected,
                                                     onClick = {
                                                         LauncherHaptics.playClick(context)
@@ -4324,7 +4289,7 @@ fun SettingsSheet(
                                             }
                                         }
                                     }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
                                     var showDiagDialog by remember { mutableStateOf(false) }
                                     Row(
                                         modifier = Modifier
@@ -4425,7 +4390,7 @@ fun SettingsSheet(
                                         onClick = { openUrl("https://github.com/dhirendrabhatta29-lab/Aether_Launcher") }
                                     )
 
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    OrionDivider()
 
                                     MetroActionRowItem(
                                         icon = Icons.Outlined.Groups,
@@ -4729,7 +4694,7 @@ private fun SearchBarBlurSettingsCard(context: android.content.Context) {
                     Text("Independent Search Bar Blur", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                     Text("Real-time frosted blur behind Finder & All Apps search pills", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
-                Switch(
+                OrionSwitch(
                     checked = config.blurEnabled,
                     onCheckedChange = { enabled ->
                         com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
@@ -4745,6 +4710,7 @@ private fun SearchBarBlurSettingsCard(context: android.content.Context) {
                     Text("${config.blurRadiusPx} px", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(
+                    colors = orionSliderColors(),
                     value = config.blurRadiusPx.toFloat(),
                     onValueChange = { v ->
                         com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
@@ -4760,6 +4726,7 @@ private fun SearchBarBlurSettingsCard(context: android.content.Context) {
                 Text("${(config.tintAlpha * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             Slider(
+                colors = orionSliderColors(),
                 value = config.tintAlpha,
                 onValueChange = { v ->
                     com.freelauncher.app.ui.util.SearchBarBlurStore.update(context) {
@@ -4856,17 +4823,21 @@ private fun ClockStyleCard(
     previewTime: Date,
     onClick: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (tonalBg, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
     Surface(
         modifier = Modifier
             .width(170.dp)
             .height(132.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(24.dp),
+        color = if (isSelected) tonalBg else cs.surfaceContainer.copy(alpha = 0.85f),
         border = androidx.compose.foundation.BorderStroke(
-            if (isSelected) 1.5.dp else 0.5.dp,
-            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            if (isSelected) 1.5.dp else 1.dp,
+            if (isSelected) tonalFg else cs.outline.copy(alpha = 0.18f)
         )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -4893,9 +4864,9 @@ private fun ClockStyleCard(
                 text = style.displayName,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 10.sp
+                    fontSize = 10.5.sp
                 ),
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isSelected) tonalFg else cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

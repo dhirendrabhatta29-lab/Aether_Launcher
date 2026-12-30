@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -75,81 +76,69 @@ fun HtmlWidgetsSettingsContent(
 
     val previewState = remember { LauncherUiState() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        MaterialYouCard {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        OrionSection {
+            OrionRowSurface {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, OrionScallopShape(6)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Code,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ginko HTML Widgets",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Write or import HTML/CSS/JS widgets with --sys-* tokens & assign tap-to-open apps.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            editingItem = HtmlWidgetItem(
-                                id = "",
-                                name = "Custom HTML Widget",
-                                htmlCode = """
-                                    <div style="height:100%;width:100%;padding:16px;border-radius:var(--sys-widget-radius);background:var(--sys-surface-container-high);color:var(--sys-on-surface);display:flex;flex-direction:column;justify-content:center;border:1px solid var(--sys-outline-variant);">
-                                      <div style="font-size:18px;font-weight:700;">Hello Aether</div>
-                                      <div data-widget-value="time" style="font-size:13px;color:var(--sys-primary);margin-top:4px;">--:--</div>
-                                    </div>
-                                """.trimIndent(),
-                                showInSelector = true
+                        OrionTonalIcon(icon = Icons.Outlined.Code)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ginko HTML Widgets",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("New Widget")
+                            Text(
+                                text = "Write or import HTML/CSS/JS widgets with --sys-* tokens & assign tap-to-open apps.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            LauncherHaptics.playClick(context)
-                            importHtmlLauncher.launch(arrayOf("text/html", "text/plain", "*/*"))
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Import .html")
+                        OrionButton(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                editingItem = HtmlWidgetItem(
+                                    id = "",
+                                    name = "Custom HTML Widget",
+                                    htmlCode = """
+                                        <div style="height:100%;width:100%;padding:16px;border-radius:var(--sys-widget-radius);background:var(--sys-surface-container-high);color:var(--sys-on-surface);display:flex;flex-direction:column;justify-content:center;border:1px solid var(--sys-outline-variant);">
+                                          <div style="font-size:18px;font-weight:700;">Hello Aether</div>
+                                          <div data-widget-value="time" style="font-size:13px;color:var(--sys-primary);margin-top:4px;">--:--</div>
+                                        </div>
+                                    """.trimIndent(),
+                                    showInSelector = true
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("New Widget")
+                        }
+
+                        OrionTonalButton(
+                            onClick = {
+                                LauncherHaptics.playClick(context)
+                                importHtmlLauncher.launch(arrayOf("text/html", "text/plain", "*/*"))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Import .html")
+                        }
                     }
                 }
             }
@@ -167,43 +156,21 @@ fun HtmlWidgetsSettingsContent(
                     else installedApps.firstOrNull { it.packageName == item.launchAppPackage }?.label ?: item.launchAppPackage
                 }
 
-                MaterialYouCard {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = if (item.showInSelector) "Visible in Widget Selector" else "Hidden from Widget Selector",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (item.showInSelector) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                                )
-                            }
-                            Switch(
-                                checked = item.showInSelector,
-                                onCheckedChange = { checked ->
-                                    LauncherHaptics.playClick(context)
-                                    HtmlWidgetStore.setShowInSelector(context, item.id, checked)
-                                }
-                            )
+                OrionSection {
+                    OrionToggleRow(
+                        icon = Icons.Outlined.Widgets,
+                        title = item.name,
+                        subtitle = if (item.showInSelector) "Visible in Widget Selector" else "Hidden from Widget Selector",
+                        checked = item.showInSelector,
+                        onCheckedChange = { checked ->
+                            HtmlWidgetStore.setShowInSelector(context, item.id, checked)
                         }
-
-                        // Live miniature preview
+                    )
+                    OrionRowSurface {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
                         ) {
@@ -214,66 +181,26 @@ fun HtmlWidgetsSettingsContent(
                                 isPreview = true
                             )
                         }
-
-                        // Tap-to-open App selector row
-                        Surface(
-                            onClick = {
-                                LauncherHaptics.playClick(context)
-                                appPickerTargetId = item.id
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.OpenInNew,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Column {
-                                        Text(
-                                            text = "App Opened on Tap",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        Text(
-                                            text = appName,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "Choose",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-
+                    }
+                    OrionActionRow(
+                        icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                        title = "App Opened on Tap",
+                        subtitle = appName,
+                        meta = "Choose",
+                        onClick = { appPickerTargetId = item.id }
+                    )
+                    OrionRowSurface {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FilledTonalButton(
+                            OrionTonalButton(
                                 onClick = {
                                     LauncherHaptics.playClick(context)
                                     editingItem = item
                                 },
-                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -285,8 +212,9 @@ fun HtmlWidgetsSettingsContent(
                                     LauncherHaptics.playClick(context)
                                     HtmlWidgetStore.delete(context, item.id)
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                shape = RoundedCornerShape(20.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                modifier = Modifier.heightIn(min = 46.dp)
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(16.dp))
                             }
@@ -383,10 +311,10 @@ private fun HtmlWidgetEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilterChip(
+                    OrionChoicePill(
                         selected = showLivePreview,
-                        onClick = { showLivePreview = !showLivePreview },
-                        label = { Text(if (showLivePreview) "Preview On" else "Preview Off", fontSize = 11.5.sp) }
+                        label = if (showLivePreview) "Preview On" else "Preview Off",
+                        onClick = { showLivePreview = !showLivePreview }
                     )
                     listOf(
                         "--sys-primary" to "var(--sys-primary)",

@@ -100,7 +100,7 @@ fun HomeElementsIndependentCustomizer(
                         Text("Detached Free-Grid Placement", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
                         Text("Drag Clock, Date, Weather, Actions & Greeting anywhere", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
-                    Switch(
+                    OrionSwitch(
                         checked = config.freeGridEnabled,
                         onCheckedChange = { onConfigChanged(config.copy(freeGridEnabled = it)) }
                     )
@@ -152,19 +152,15 @@ fun HomeElementsIndependentCustomizer(
                     "quick" to "Quick Actions",
                     "greeting" to "Greeting"
                 ).forEach { (tabId, tabLabel) ->
-                    FilterChip(
+                    OrionChoicePill(
                         selected = activeTab == tabId,
-                        onClick = {
-                            LauncherHaptics.playTick(context)
-                            activeTab = tabId
-                        },
-                        label = { Text(tabLabel, fontSize = 12.sp) },
-                        shape = RoundedCornerShape(10.dp)
+                        label = tabLabel,
+                        onClick = { activeTab = tabId }
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+            OrionDivider()
 
             when (activeTab) {
                 "clock" -> {
@@ -181,7 +177,7 @@ fun HomeElementsIndependentCustomizer(
                             Text("Show Home Clock", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                             Text("Toggle the main clock visibility on Home", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
-                        Switch(checked = config.showClock, onCheckedChange = { onConfigChanged(config.copy(showClock = it)) })
+                        OrionSwitch(checked = config.showClock, onCheckedChange = { onConfigChanged(config.copy(showClock = it)) })
                     }
                     TextButton(
                         onClick = {
@@ -229,7 +225,7 @@ fun HomeElementsIndependentCustomizer(
                             Text("Bikram Sambat (BS) Home Date", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                             Text("Preview: $dowPreview, ${todayBsPreview.day} ${todayBsPreview.monthName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        Switch(
+                        OrionSwitch(
                             checked = config.useBikramSambatDate,
                             onCheckedChange = { onConfigChanged(config.copy(useBikramSambatDate = it)) }
                         )
@@ -246,7 +242,7 @@ fun HomeElementsIndependentCustomizer(
                             Text("Show Date Line", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                             Text("Display tappable calendar date beneath clock", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
-                        Switch(checked = config.showDate, onCheckedChange = { onConfigChanged(config.copy(showDate = it)) })
+                        OrionSwitch(checked = config.showDate, onCheckedChange = { onConfigChanged(config.copy(showDate = it)) })
                     }
                     TextButton(
                         onClick = {
@@ -288,27 +284,27 @@ fun HomeElementsIndependentCustomizer(
                             Text("Show Weather & Battery", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                             Text("Ambient weather & battery percentage glance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
-                        Switch(checked = showWeatherBatteryGlance, onCheckedChange = onWeatherBatteryGlanceToggled)
+                        OrionSwitch(checked = showWeatherBatteryGlance, onCheckedChange = onWeatherBatteryGlanceToggled)
                     }
                     if (showWeatherBatteryGlance) {
                         var showWeatherFineTune by remember { mutableStateOf(false) }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
+                            OrionChoicePill(
                                 selected = config.showWeatherPart,
+                                label = "Weather",
                                 onClick = { onConfigChanged(config.copy(showWeatherPart = !config.showWeatherPart)) },
-                                label = { Text("Weather") },
                                 modifier = Modifier.weight(1f)
                             )
-                            FilterChip(
+                            OrionChoicePill(
                                 selected = config.showBatteryPart,
+                                label = "Battery %",
                                 onClick = { onConfigChanged(config.copy(showBatteryPart = !config.showBatteryPart)) },
-                                label = { Text("Battery %") },
                                 modifier = Modifier.weight(1f)
                             )
-                            FilterChip(
+                            OrionChoicePill(
                                 selected = temperatureUnit == "C",
-                                onClick = { onTemperatureUnitChanged(if (temperatureUnit == "C") "F" else "C") },
-                                label = { Text("°$temperatureUnit") }
+                                label = "°$temperatureUnit",
+                                onClick = { onTemperatureUnitChanged(if (temperatureUnit == "C") "F" else "C") }
                             )
                         }
                         @OptIn(ExperimentalLayoutApi::class)
@@ -318,10 +314,10 @@ fun HomeElementsIndependentCustomizer(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             listOf("plain" to "Minimal Text", "pill" to "Tonal Pill", "frosted" to "Frosted").forEach { (sKey, sLbl) ->
-                                FilterChip(
+                                OrionChoicePill(
                                     selected = config.weatherBatteryStyle == sKey,
-                                    onClick = { onConfigChanged(config.copy(weatherBatteryStyle = sKey)) },
-                                    label = { Text(sLbl) }
+                                    label = sLbl,
+                                    onClick = { onConfigChanged(config.copy(weatherBatteryStyle = sKey)) }
                                 )
                             }
                         }
@@ -363,13 +359,10 @@ fun HomeElementsIndependentCustomizer(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf("none" to "None", "solid" to "Solid", "material3" to "M3", "blur" to "Blur", "frosted" to "Frosted", "liquid" to "Liquid").forEach { (key, lbl) ->
-                            FilterChip(
+                            OrionChoicePill(
                                 selected = homeQuickIconsStyle == key,
-                                onClick = {
-                                    LauncherHaptics.playClick(context)
-                                    onHomeQuickIconsStyleChanged(key)
-                                },
-                                label = { Text(lbl) }
+                                label = lbl,
+                                onClick = { onHomeQuickIconsStyleChanged(key) }
                             )
                         }
                     }
@@ -400,13 +393,10 @@ fun HomeElementsIndependentCustomizer(
                                 "diamond" to "Diamond"
                             ).forEach { (styleId, styleLabel) ->
                                 val selected = config.quickActionsLayoutStyle == styleId
-                                FilterChip(
+                                OrionChoicePill(
                                     selected = selected,
-                                    onClick = {
-                                        LauncherHaptics.playClick(context)
-                                        onConfigChanged(config.copy(quickActionsLayoutStyle = styleId))
-                                    },
-                                    label = { Text(styleLabel, fontSize = 11.sp) }
+                                    label = styleLabel,
+                                    onClick = { onConfigChanged(config.copy(quickActionsLayoutStyle = styleId)) }
                                 )
                             }
                         }
@@ -450,7 +440,7 @@ fun HomeElementsIndependentCustomizer(
                             Text("Show Contextual / Gemini Greeting", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                             Text("Display dynamic, literary, or Gemini quote below actions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
-                        Switch(checked = config.showGreeting, onCheckedChange = { onConfigChanged(config.copy(showGreeting = it)) })
+                        OrionSwitch(checked = config.showGreeting, onCheckedChange = { onConfigChanged(config.copy(showGreeting = it)) })
                     }
                     if (config.showGreeting) {
                         @OptIn(ExperimentalLayoutApi::class)
@@ -460,10 +450,10 @@ fun HomeElementsIndependentCustomizer(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             listOf("plain" to "Minimal", "italic" to "Italic Serif", "pill" to "Soft Pill", "frosted" to "Frosted").forEach { (sKey, sLbl) ->
-                                FilterChip(
+                                OrionChoicePill(
                                     selected = config.greetingStyle == sKey,
-                                    onClick = { onConfigChanged(config.copy(greetingStyle = sKey)) },
-                                    label = { Text(sLbl) }
+                                    label = sLbl,
+                                    onClick = { onConfigChanged(config.copy(greetingStyle = sKey)) }
                                 )
                             }
                         }
@@ -515,7 +505,12 @@ private fun LabeledFloatSlider(
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
             Text(valueText, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
         }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onValueChange, valueRange = range)
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = orionSliderColors()
+        )
     }
 }
 
@@ -559,11 +554,7 @@ fun SettingsWidgetsSubPage(
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Liquid Glass Widgets & Deck Actions
-        Text(
-            text = "LIQUID GLASS & WIDGET DECK",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, fontSize = 11.sp),
-            color = MaterialTheme.colorScheme.primary
-        )
+        MetroSectionHeader(title = "Liquid Glass & Widget Deck")
         MaterialYouCard {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -614,7 +605,7 @@ fun SettingsWidgetsSubPage(
                         Text("Force Glass on All Widgets", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                         Text("Wrap installed Android widgets in Liquid Glass frames", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
-                    Switch(checked = forceLiquidGlassWidgets, onCheckedChange = onForceLiquidGlassWidgetsToggled)
+                    OrionSwitch(checked = forceLiquidGlassWidgets, onCheckedChange = onForceLiquidGlassWidgetsToggled)
                 }
 
                 Text("Widget Glass Preset", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
@@ -623,16 +614,15 @@ fun SettingsWidgetsSubPage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LiquidGlassPreset.entries.forEach { preset ->
-                        FilterChip(
+                        OrionChoicePill(
                             selected = liquidGlassPreset == preset,
-                            onClick = { onLiquidGlassPresetChanged(preset) },
-                            label = { Text(preset.displayName) },
-                            shape = RoundedCornerShape(12.dp)
+                            label = preset.displayName,
+                            onClick = { onLiquidGlassPresetChanged(preset) }
                         )
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                OrionDivider()
 
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable {
@@ -646,7 +636,7 @@ fun SettingsWidgetsSubPage(
                         Text("Frosted Section Backgrounds", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                         Text("Backdrop blur & frost over News Feed, Widgets & App Drawer", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
-                    Switch(checked = frostedSectionBackgrounds, onCheckedChange = onFrostedSectionBackgroundsToggled)
+                    OrionSwitch(checked = frostedSectionBackgrounds, onCheckedChange = onFrostedSectionBackgroundsToggled)
                 }
 
                 if (frostedSectionBackgrounds) {
@@ -656,11 +646,7 @@ fun SettingsWidgetsSubPage(
         }
 
         // Home Micro-Widgets: Telemetry & Sticky Note
-        Text(
-            text = "HOME MICRO-WIDGETS",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, fontSize = 11.sp),
-            color = MaterialTheme.colorScheme.primary
-        )
+        MetroSectionHeader(title = "Home Micro-Widgets")
         MaterialYouCard {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -675,25 +661,22 @@ fun SettingsWidgetsSubPage(
                         Text("Live Telemetry (Top-Left Stack)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                         Text("Power, Temp, Battery, RAM, Net, Storage, CPU & Uptime", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
-                    Switch(checked = showTelemetryHomeWidget, onCheckedChange = onShowTelemetryHomeWidgetToggled)
+                    OrionSwitch(checked = showTelemetryHomeWidget, onCheckedChange = onShowTelemetryHomeWidgetToggled)
                 }
 
                 if (showTelemetryHomeWidget) {
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("power" to "Power (W)", "temp" to "Temp (°C)", "battery" to "Battery %", "ram" to "RAM", "net" to "Net Speed", "storage" to "Storage", "cpu" to "CPU MHz", "uptime" to "Uptime").forEach { (mKey, mLabel) ->
-                            FilterChip(
+                            OrionChoicePill(
                                 selected = mKey in selectedTelemetryMetrics,
-                                onClick = {
-                                    LauncherHaptics.playClick(context)
-                                    onToggleTelemetryMetric(mKey)
-                                },
-                                label = { Text(mLabel) }
+                                label = mLabel,
+                                onClick = { onToggleTelemetryMetric(mKey) }
                             )
                         }
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                OrionDivider()
 
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable {
@@ -707,36 +690,30 @@ fun SettingsWidgetsSubPage(
                         Text("Sticky Note", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
                         Text("Pin a tappable note on Home, Widgets page, or both", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
-                    Switch(checked = showHomeStickyNote, onCheckedChange = onShowHomeStickyNoteToggled)
+                    OrionSwitch(checked = showHomeStickyNote, onCheckedChange = onShowHomeStickyNoteToggled)
                 }
 
                 if (showHomeStickyNote) {
                     Text(
-                        text = "LOCATION",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp, fontSize = 10.sp),
-                        color = MaterialTheme.colorScheme.secondary
+                        text = "Location",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("home" to "Home", "widgets" to "Widgets", "both" to "Both").forEach { (locKey, locLabel) ->
-                            FilterChip(
+                            OrionChoicePill(
                                 selected = homeElementsConfig.stickyNoteLocation == locKey,
-                                onClick = {
-                                    LauncherHaptics.playClick(context)
-                                    onHomeElementsConfigChanged(homeElementsConfig.copy(stickyNoteLocation = locKey))
-                                },
-                                label = { Text(locLabel) }
+                                label = locLabel,
+                                onClick = { onHomeElementsConfigChanged(homeElementsConfig.copy(stickyNoteLocation = locKey)) }
                             )
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("liquid" to "Liquid", "frosted" to "Frosted", "blur" to "Blur", "material3" to "M3", "solid" to "Solid", "classy" to "Classy Yellow").forEach { (sKey, sLabel) ->
-                            FilterChip(
+                            OrionChoicePill(
                                 selected = stickyNoteStyle == sKey,
-                                onClick = {
-                                    LauncherHaptics.playClick(context)
-                                    onStickyNoteStyleChanged(sKey)
-                                },
-                                label = { Text(sLabel) }
+                                label = sLabel,
+                                onClick = { onStickyNoteStyleChanged(sKey) }
                             )
                         }
                     }
@@ -753,11 +730,7 @@ fun SettingsWidgetsSubPage(
         }
 
         // Gemini AI Key Management
-        Text(
-            text = "GEMINI AI ENGINE",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, fontSize = 11.sp),
-            color = MaterialTheme.colorScheme.primary
-        )
+        MetroSectionHeader(title = "Gemini AI Engine")
         MaterialYouCard {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 var apiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }

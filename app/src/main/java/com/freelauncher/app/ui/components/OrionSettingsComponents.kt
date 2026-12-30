@@ -16,13 +16,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -717,4 +726,527 @@ fun OrionBentoCard(
             }
         }
     }
+}
+
+// =========================================================================
+// ORION-STORE SUBPAGE COMPONENT KIT
+// =========================================================================
+
+@Composable
+fun OrionSection(
+    title: String? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (_, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = formatOrionSectionTitle(title),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    letterSpacing = 0.1.sp
+                ),
+                color = tonalFg,
+                modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 8.dp)
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp)),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun OrionRowSurface(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val baseMod = modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(4.dp))
+    Surface(
+        modifier = if (onClick != null) baseMod.clickable(onClick = onClick) else baseMod,
+        shape = RoundedCornerShape(4.dp),
+        color = cs.surfaceContainerHigh.copy(alpha = 0.86f),
+        contentColor = cs.onSurface
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun OrionTonalIcon(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalOrionAccent.current,
+    lobes: Int = 6,
+    size: Dp = 40.dp
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val (bg, fg) = remember(tint, cs, isDark) { orionTonalPair(tint, cs, isDark) }
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(bg, OrionScallopShape(lobes = lobes)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(size * 0.5f)
+        )
+    }
+}
+
+@Composable
+fun OrionSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (tonalBg, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
+    val trackChecked = if (isDark) tonalFg else accent
+    val thumbChecked = if (isDark) Color(0xFF0E1116) else Color.White
+
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        thumbContent = {
+            Icon(
+                imageVector = if (checked) Icons.Default.Check else Icons.Default.Close,
+                contentDescription = null,
+                modifier = Modifier.size(SwitchDefaults.IconSize)
+            )
+        },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = thumbChecked,
+            checkedTrackColor = trackChecked,
+            checkedIconColor = trackChecked,
+            uncheckedThumbColor = cs.onSurfaceVariant,
+            uncheckedTrackColor = tonalBg.copy(alpha = 0.55f),
+            uncheckedBorderColor = cs.outline.copy(alpha = 0.35f),
+            uncheckedIconColor = cs.surfaceContainerHigh
+        )
+    )
+}
+
+@Composable
+fun OrionToggleRow(
+    icon: ImageVector?,
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    OrionRowSurface(
+        onClick = if (enabled) {
+            {
+                LauncherHaptics.playClick(context)
+                onCheckedChange(!checked)
+            }
+        } else null
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (icon != null) {
+                OrionTonalIcon(icon = icon)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp
+                    ),
+                    color = cs.onSurface
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+            OrionSwitch(
+                checked = checked,
+                enabled = enabled,
+                onCheckedChange = { next ->
+                    LauncherHaptics.playClick(context)
+                    onCheckedChange(next)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun OrionActionRow(
+    icon: ImageVector?,
+    title: String,
+    subtitle: String? = null,
+    meta: String? = null,
+    tint: Color = LocalOrionAccent.current,
+    trailingIcon: ImageVector = Icons.Outlined.ChevronRight,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val (_, tonalFg) = remember(tint, cs, isDark) { orionTonalPair(tint, cs, isDark) }
+    OrionRowSurface(
+        onClick = {
+            LauncherHaptics.playClick(context)
+            onClick()
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (icon != null) {
+                OrionTonalIcon(icon = icon, tint = tint)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.5.sp
+                    ),
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!meta.isNullOrBlank()) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = tonalFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = trailingIcon,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun OrionChoicePill(
+    selected: Boolean,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (tonalBg, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
+    val radius by animateDpAsState(
+        targetValue = if (selected) 20.dp else 12.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "orion_choice_r"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (selected) tonalBg else cs.surfaceContainer.copy(alpha = 0.78f),
+        animationSpec = tween(180),
+        label = "orion_choice_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) tonalFg else cs.onSurfaceVariant,
+        animationSpec = tween(180),
+        label = "orion_choice_fg"
+    )
+
+    Surface(
+        onClick = {
+            LauncherHaptics.playClick(context)
+            onClick()
+        },
+        shape = RoundedCornerShape(radius),
+        color = bg,
+        contentColor = fg,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontSize = 12.5.sp
+                ),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun OrionChoiceSlot(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") shape: Shape = RoundedCornerShape(16.dp),
+    leadingIcon: (@Composable () -> Unit)? = null,
+    label: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (tonalBg, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
+    val radius by animateDpAsState(
+        targetValue = if (selected) 20.dp else 12.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "orion_slot_r"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (selected) tonalBg else cs.surfaceContainer.copy(alpha = 0.78f),
+        animationSpec = tween(180),
+        label = "orion_slot_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) tonalFg else cs.onSurfaceVariant,
+        animationSpec = tween(180),
+        label = "orion_slot_fg"
+    )
+
+    Surface(
+        onClick = {
+            LauncherHaptics.playClick(context)
+            onClick()
+        },
+        shape = RoundedCornerShape(radius),
+        color = bg,
+        contentColor = fg,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                CompositionLocalProvider(LocalContentColor provides fg) {
+                    leadingIcon()
+                }
+            } else if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            CompositionLocalProvider(LocalContentColor provides fg) {
+                label()
+            }
+        }
+    }
+}
+
+@Composable
+fun orionSliderColors(): SliderColors {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (tonalBg, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
+    val active = if (isDark) tonalFg else accent
+    return SliderDefaults.colors(
+        thumbColor = active,
+        activeTrackColor = active,
+        inactiveTrackColor = tonalBg.copy(alpha = 0.65f),
+        activeTickColor = cs.surface,
+        inactiveTickColor = active.copy(alpha = 0.45f)
+    )
+}
+
+@Composable
+fun OrionSliderRow(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    subtitle: String? = null,
+    onValueChange: (Float) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (tonalBg, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
+    OrionRowSurface {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                        color = cs.onSurface
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = tonalBg
+                ) {
+                    Text(
+                        text = valueLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = tonalFg,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Slider(
+                value = value,
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                steps = steps,
+                colors = orionSliderColors()
+            )
+        }
+    }
+}
+
+@Composable
+fun OrionButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (_, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
+    val container = if (isDark) tonalFg else accent
+    val contentCol = if (isDark) Color(0xFF0E1116) else Color.White
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = container,
+            contentColor = contentCol
+        ),
+        modifier = modifier.heightIn(min = 46.dp),
+        content = content
+    )
+}
+
+@Composable
+fun OrionTonalButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (tonalBg, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = tonalBg,
+            contentColor = tonalFg
+        ),
+        modifier = modifier.heightIn(min = 46.dp),
+        content = content
+    )
+}
+
+@Composable
+fun OrionDivider(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.25f))
+    )
 }
