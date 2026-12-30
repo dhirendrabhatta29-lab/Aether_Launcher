@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "FREE Launcher"
 
-include(":app", ":xposed-stub")
+include(":app")

@@ -212,17 +212,12 @@ private fun TimeAwayHeader(
         ) {
             IconButton(
                 onClick = onBackClick,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    .testTag("time_away_back_to_home")
+                modifier = Modifier.testTag("time_away_back_to_home")
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to Home",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(18.dp)
+                    tint = MaterialTheme.colorScheme.onBackground
                 )
             }
             Column(
@@ -298,6 +293,7 @@ private fun HeroBalanceCard(hasPerm: Boolean, stats: TimeAwayStats?) {
 
     com.freelauncher.app.ui.components.LiquidGlassCard(
         cornerRadius = 24.dp,
+        forceGlass = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -445,6 +441,7 @@ private fun QuickMetricsRow(hasPerm: Boolean, stats: TimeAwayStats?) {
 private fun QuickMetricTile(label: String, value: String, sub: String, modifier: Modifier = Modifier) {
     com.freelauncher.app.ui.components.LiquidGlassCard(
         cornerRadius = 20.dp,
+        forceGlass = true,
         modifier = modifier
     ) {
         Column(
@@ -483,6 +480,7 @@ private fun DailyBudgetCard(
 
     com.freelauncher.app.ui.components.LiquidGlassCard(
         cornerRadius = 22.dp,
+        forceGlass = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -581,6 +579,7 @@ private fun HourlyDotRhythmCard(hasPerm: Boolean, stats: TimeAwayStats?) {
 
     com.freelauncher.app.ui.components.LiquidGlassCard(
         cornerRadius = 22.dp,
+        forceGlass = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -666,6 +665,7 @@ private fun WhereTimeWentCard(
 
     com.freelauncher.app.ui.components.LiquidGlassCard(
         cornerRadius = 22.dp,
+        forceGlass = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -766,6 +766,7 @@ private fun ThisWeekCard(
 
     com.freelauncher.app.ui.components.LiquidGlassCard(
         cornerRadius = 22.dp,
+        forceGlass = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

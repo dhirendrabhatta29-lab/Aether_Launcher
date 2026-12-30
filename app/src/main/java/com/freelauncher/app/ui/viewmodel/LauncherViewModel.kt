@@ -1113,6 +1113,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             }
 
+            // Warm-preload app icons & pre-rasterized bitmaps into memory on IO so drawer icons appear instantaneously
+            val prewarmPack = _uiState.value.selectedIconPackPackage
+            val prewarmMode = _uiState.value.iconDisplayMode
+            viewModelScope.launch(Dispatchers.IO) {
+                processed.updatedApps.forEach { app ->
+                    runCatching {
+                        val d = if (prewarmMode == IconDisplayMode.ICON_PACK && prewarmPack.isNotBlank()) {
+                            iconPackManager.getIconForApp(app.packageName, app.activityName, prewarmPack)
+                        } else {
+                            iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
+                        }
+                        if (d != null) {
+                            val tag = if (prewarmMode == IconDisplayMode.ICON_PACK && prewarmPack.isNotBlank()) prewarmPack else "orig"
+                            val cacheKey = com.freelauncher.app.data.service.RenderedIconCache.key(app.packageName, 144, tag)
+                            if (com.freelauncher.app.data.service.RenderedIconCache.get(cacheKey) == null) {
+                                val bmp = if (d is android.graphics.drawable.BitmapDrawable && d.bitmap != null && !d.bitmap.isRecycled) {
+                                    d.bitmap
+                                } else {
+                                    val w = if (d.intrinsicWidth > 0) d.intrinsicWidth.coerceAtMost(192) else 144
+                                    val h = if (d.intrinsicHeight > 0) d.intrinsicHeight.coerceAtMost(192) else 144
+                                    android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+                                        val c = android.graphics.Canvas(b)
+                                        d.setBounds(0, 0, c.width, c.height)
+                                        d.draw(c)
+                                    }
+                                }
+                                com.freelauncher.app.data.service.RenderedIconCache.put(cacheKey, bmp)
+                            }
+                        }
+                    }
+                }
+            }
+
             // Optionally auto-categorize newly discovered uncategorized apps with Gemini
             val currentState = _uiState.value
             if (forceRefresh &&

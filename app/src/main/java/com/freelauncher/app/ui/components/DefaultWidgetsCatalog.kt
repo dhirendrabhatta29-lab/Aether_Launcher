@@ -68,7 +68,8 @@ object DefaultWidgetsCatalog {
         DefaultWidgetDef("live_compass", "Glass Compass", "Live magnetic heading dial with cardinal & degree readout", "Tools", 172, 3, 4),
         DefaultWidgetDef("spirit_level", "Spirit Level", "Live 2-axis bubble level with pitch & roll degrees", "Tools", 172, 3, 4),
         DefaultWidgetDef("decibel_meter", "Decibel Meter", "Live ambient sound level (dB) with dot level meter", "Tools", 172, 3, 4),
-        DefaultWidgetDef("barometer_pressure", "Barometer & Altitude", "Live atmospheric pressure (hPa), altitude & gauge", "Tools", 172, 3, 4),
+        DefaultWidgetDef("barometer_pressure", "Barometer", "Live atmospheric pressure (hPa), trend & barometric height", "Tools", 172, 3, 4),
+        DefaultWidgetDef("gps_altimeter", "Altimeter (GPS)", "True GPS elevation (m), accuracy & satellite lock", "Tools", 172, 3, 4),
         DefaultWidgetDef("device_network_glance", "Device & Network", "Live RAM, storage, network type & speed monitor", "System", 168, 6, 4),
         DefaultWidgetDef("world_clock", "Dual World Clock", "Display live time for up to 2 selectable countries", "Smart", 168, 3, 4),
         DefaultWidgetDef("screen_time_glance", "Screen Time & Focus", "Today's active screen hours, unlocks & phone-free pace", "Wellbeing", 168, 6, 4),
@@ -106,6 +107,7 @@ fun ExtraDefaultWidgetCard(
                 "spirit_level" -> SpiritLevelWidgetContent(context)
                 "decibel_meter" -> DecibelMeterWidgetContent(context)
                 "barometer_pressure" -> BarometerPressureWidgetContent(context)
+                "gps_altimeter" -> GpsAltimeterWidgetContent(context)
                 "device_network_glance" -> DeviceNetworkGlanceWidgetContent(context)
                 "world_clock" -> WorldClockWidgetContent(context)
                 "screen_time_glance" -> ScreenTimeGlanceContent(state)
@@ -313,15 +315,16 @@ private fun BikramSambatCalendarWidgetContent(context: Context) {
                 }
                 Text(
                     text = monthTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = calWeight,
-                        fontFamily = calFontFamily
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = calFontFamily,
+                        fontSize = 20.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = selectedAd,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                     color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.78f)
                 )
             }
@@ -382,7 +385,7 @@ private fun BikramSambatCalendarWidgetContent(context: Context) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(32.dp)
+                            .height(34.dp)
                             .then(
                                 if (inCurrentMonth) {
                                     Modifier.clickable {
@@ -393,46 +396,28 @@ private fun BikramSambatCalendarWidgetContent(context: Context) {
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                        isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                        else -> Color.Transparent
-                                    }
-                                )
-                                .then(
-                                    if (isToday) {
-                                        Modifier.border(1.4.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                    } else Modifier
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = displayText,
-                                fontSize = if (useDevanagari) 12.5.sp else 11.5.sp,
-                                fontFamily = calFontFamily,
-                                fontWeight = if (isToday || isSelected) FontWeight.Bold else if (inCurrentMonth) FontWeight.Medium else FontWeight.Normal,
-                                color = when {
-                                    !inCurrentMonth -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
-                                    isToday -> MaterialTheme.colorScheme.primary
-                                    isWeekend -> Color(0xFFF87171)
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                        }
-                        if (isToday) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .size(3.5.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                        }
+                        Text(
+                            text = displayText,
+                            fontSize = when {
+                                isToday -> if (useDevanagari) 16.5.sp else 15.5.sp
+                                useDevanagari -> 14.5.sp
+                                else -> 13.5.sp
+                            },
+                            fontFamily = calFontFamily,
+                            fontWeight = when {
+                                isToday -> FontWeight.ExtraBold
+                                isSelected -> FontWeight.Bold
+                                inCurrentMonth -> FontWeight.Medium
+                                else -> FontWeight.Normal
+                            },
+                            color = when {
+                                !inCurrentMonth -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.26f)
+                                isToday -> Color(0xFFFFD166) // High-contrast bold amber-gold for today
+                                isWeekend -> Color(0xFFF87171)
+                                isSelected -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                        )
                     }
                 }
             }
@@ -489,105 +474,70 @@ private fun SolarDayYearChronometerContent() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Editorial two-tier header: Phase + large tabular Year %
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Bottom
         ) {
-            Text(
-                phase,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.16f))
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = "${remainMins / 60}h ${remainMins % 60}m left today",
+                    text = phase.uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
+                        letterSpacing = 1.2.sp,
+                        fontSize = 10.sp
                     ),
                     color = accent
                 )
+                Text(
+                    text = "${todayBs.year} BS · ${bsDoy}/${bsYearDays}d",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "${(dayPct * 100).toInt()}%",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${remainMins / 60}h ${remainMins % 60}m left",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
         }
 
-        // Launch-inspired 53x7 BS Year Dot-Matrix Grid
-        Canvas(
+        // Glowing day progress capsule bar
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(6.dp)
+                .clip(CircleShape)
+                .background(remainingCellColor)
         ) {
-            val cols = 53
-            val rows = 7
-            val spacing = 2.dp.toPx()
-            val cellW = ((size.width - (cols - 1) * spacing) / cols).coerceAtLeast(1f)
-            val cellH = ((size.height - (rows - 1) * spacing) / rows).coerceAtLeast(1f)
-            val cellSize = minOf(cellW, cellH)
-            val totalGridW = cols * cellSize + (cols - 1) * spacing
-            val startX = ((size.width - totalGridW) / 2f).coerceAtLeast(0f)
-            val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-
-            for (day in 1..bsYearDays) {
-                val week = (day - 1) / 7
-                val dow = (day - 1) % 7
-                if (week >= cols) break
-                val x = startX + week * (cellSize + spacing)
-                val y = dow * (cellSize + spacing)
-                drawRoundRect(
-                    color = if (day <= bsDoy) accent else remainingCellColor,
-                    topLeft = Offset(x, y),
-                    size = Size(cellSize, cellSize),
-                    cornerRadius = radius
-                )
-                if (day == bsDoy) {
-                    drawRoundRect(
-                        color = todayOutlineColor,
-                        topLeft = Offset(x - 1.dp.toPx(), y - 1.dp.toPx()),
-                        size = Size(cellSize + 2.dp.toPx(), cellSize + 2.dp.toPx()),
-                        cornerRadius = radius,
-                        style = Stroke(width = 1.4.dp.toPx())
-                    )
-                }
-            }
-        }
-
-        // Launch Countdown-style summary row for BS Year
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "${todayBs.year} BS • $bsDoy/$bsYearDays (${(bsYearPct * 100).toInt()}%)",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "${bsDaysRemaining}d remaining",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = accent
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(dayPct.coerceIn(0.02f, 1f))
+                    .clip(CircleShape)
+                    .background(accent)
             )
         }
 
-        // Compact bottom row for Today, Week & BS Month progress using dot grids
+        // 3 clean dot-matrix cards for Week, BS Month, and BS Year
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChronoMiniStat(
-                label = "Today",
-                totalDots = 24,
-                filledDots = currentHour + 1,
-                currentDotIndex = currentHour,
-                rows = 2,
-                suffix = "${(dayPct * 100).toInt()}%",
-                modifier = Modifier.weight(1f)
-            )
             ChronoMiniStat(
                 label = "Week",
                 totalDots = 7,
@@ -595,7 +545,11 @@ private fun SolarDayYearChronometerContent() {
                 currentDotIndex = dayOfWeek,
                 rows = 1,
                 suffix = "${(weekPct * 100).toInt()}%",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
             )
             ChronoMiniStat(
                 label = todayBs.shortMonthName,
@@ -604,7 +558,24 @@ private fun SolarDayYearChronometerContent() {
                 currentDotIndex = todayBs.day - 1,
                 rows = 2,
                 suffix = "${todayBs.day}/$bsMonthDays",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+            )
+            ChronoMiniStat(
+                label = "Year",
+                totalDots = 12,
+                filledDots = todayBs.month,
+                currentDotIndex = todayBs.month - 1,
+                rows = 1,
+                suffix = "${bsDaysRemaining}d",
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
             )
         }
     }
@@ -1030,83 +1001,86 @@ private fun UpcomingCountdownContent(context: Context) {
                 }
             }
 
-            // Case C — Large / Wide card
+            // Case C — Redesigned split hero Milestone Countdown card
             boxMaxWidth >= 240.dp && boxMaxHeight >= 115.dp -> {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.widthIn(min = 84.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
-                        ) {
-                            Text(
-                                text = targetName,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = bsFullDate,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Outlined.Event,
-                            contentDescription = "Pick Milestone",
-                            tint = accent,
-                            modifier = Modifier.size(15.dp)
+                        Text(
+                            text = if (remainingMs == 0L) "0" else totalDays.toString(),
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = accent,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (remainingMs == 0L) "TODAY" else "DAYS LEFT",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                fontSize = 9.5.sp
+                            ),
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
 
-                    if (remainingMs == 0L) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(accent.copy(alpha = 0.16f))
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Today!",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                ),
-                                color = accent
-                            )
-                        }
-                    } else {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight(0.76f)
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.20f))
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CountdownUnitPill("DAYS", totalDays.toString(), Modifier.weight(1f))
-                            CountdownUnitPill("HRS", hoursLeft.toString(), Modifier.weight(1f))
-                            CountdownUnitPill("MIN", minsLeft.toString(), Modifier.weight(1f))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = targetName,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$bsFullDate · ${hoursLeft}h ${minsLeft}m",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    maxLines = 1
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Outlined.Event,
+                                contentDescription = "Pick Milestone",
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
+                        CountdownDotProgress(
+                            dotCount = 16,
+                            progress = progress,
+                            accent = accent,
+                            mutedDot = mutedDot,
+                            outlineColor = outlineColor
+                        )
                     }
-
-                    CountdownDotProgress(
-                        dotCount = 20,
-                        progress = progress,
-                        accent = accent,
-                        mutedDot = mutedDot,
-                        outlineColor = outlineColor
-                    )
                 }
             }
 

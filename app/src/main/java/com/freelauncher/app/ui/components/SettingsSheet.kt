@@ -3290,10 +3290,15 @@ fun SettingsSheet(
                             }
                             }
                             }
-                            SettingsPowerSuiteCard(
-                                installedPackageNames = installedApps.map { it.packageName }
-                            )
                         }
+                    }
+                }
+
+                if (selectedCategory == "power_suite") {
+                    item(key = "page_power_suite") {
+                        SettingsPowerSuiteCard(
+                            installedPackageNames = installedApps.map { it.packageName }
+                        )
                     }
                 }
 
@@ -3547,6 +3552,33 @@ fun SettingsSheet(
                                                     LauncherHaptics.playClick(context)
                                                 }
                                             )
+                                        }
+                                        if (petEnabled) {
+                                            var petType by remember { mutableStateOf(petPrefs.getString("aether_pet_character", "pixel_muse") ?: "pixel_muse") }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState())
+                                                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                listOf(
+                                                    "pixel_muse" to "Pixel Muse",
+                                                    "neko" to "Neko Cat",
+                                                    "mochi_fox" to "Mochi Fox",
+                                                    "astro_bot" to "Astro Bot"
+                                                ).forEach { (id, label) ->
+                                                    FilterChip(
+                                                        selected = petType == id,
+                                                        onClick = {
+                                                            LauncherHaptics.playClick(context)
+                                                            petType = id
+                                                            petPrefs.edit().putString("aether_pet_character", id).apply()
+                                                        },
+                                                        label = { Text(label, fontSize = 11.sp) }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -4112,49 +4144,6 @@ fun SettingsSheet(
                                                 )
                                             }
                                         }
-                                    }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
-                                    var xposedEnabled by remember {
-                                        mutableStateOf(widgetPrefs.getBoolean("dev_xposed_transitions", true))
-                                    }
-                                    val devScope = rememberCoroutineScope()
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                val next = !xposedEnabled
-                                                xposedEnabled = next
-                                                widgetPrefs.edit().putBoolean("dev_xposed_transitions", next).apply()
-                                                devScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                                    runCatching {
-                                                        val v = if (next) "1" else "0"
-                                                        Runtime.getRuntime().exec(arrayOf("su", "-c", "echo $v > /data/local/tmp/aether_xposed_transitions.txt && chmod 644 /data/local/tmp/aether_xposed_transitions.txt")).waitFor()
-                                                    }
-                                                }
-                                                LauncherHaptics.playClick(context)
-                                            }
-                                            .padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("LSPosed OneUI/SystemUI Spring Hooks", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Built-in Xposed module (enable Aether in LSPosed for OneUI & SystemUI)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(
-                                            checked = xposedEnabled,
-                                            onCheckedChange = { next ->
-                                                xposedEnabled = next
-                                                widgetPrefs.edit().putBoolean("dev_xposed_transitions", next).apply()
-                                                devScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                                    runCatching {
-                                                        val v = if (next) "1" else "0"
-                                                        Runtime.getRuntime().exec(arrayOf("su", "-c", "echo $v > /data/local/tmp/aether_xposed_transitions.txt && chmod 644 /data/local/tmp/aether_xposed_transitions.txt")).waitFor()
-                                                    }
-                                                }
-                                                LauncherHaptics.playClick(context)
-                                            }
-                                        )
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
                                     var showDiagDialog by remember { mutableStateOf(false) }

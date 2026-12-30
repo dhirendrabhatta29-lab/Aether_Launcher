@@ -106,6 +106,20 @@ fun AppIcon(
         }
 
         IconDisplayMode.ORIGINAL, IconDisplayMode.MINIMAL_CREATOR -> {
+            val prewarmKey = com.freelauncher.app.data.service.RenderedIconCache.key(app.packageName, 144, "orig")
+            val prewarmedBmp = remember(prewarmKey) {
+                com.freelauncher.app.data.service.RenderedIconCache.get(prewarmKey)
+            }
+            if (prewarmedBmp != null && !prewarmedBmp.isRecycled) {
+                Image(
+                    painter = BitmapPainter(prewarmedBmp.asImageBitmap()),
+                    contentDescription = null,
+                    modifier = modifier
+                        .size(size)
+                        .clip(RoundedCornerShape(6.dp))
+                )
+                return
+            }
             val cachedInitial = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName)
             var loadFinished by remember(app.packageName, app.activityName, iconPackManager) {
                 mutableStateOf(cachedInitial != null)
@@ -256,6 +270,21 @@ fun AppIcon(
         }
 
         IconDisplayMode.ICON_PACK -> {
+            val prewarmTag = iconPackPackage.ifBlank { "orig" }
+            val prewarmKey = com.freelauncher.app.data.service.RenderedIconCache.key(app.packageName, 144, prewarmTag)
+            val prewarmedBmp = remember(prewarmKey) {
+                com.freelauncher.app.data.service.RenderedIconCache.get(prewarmKey)
+            }
+            if (prewarmedBmp != null && !prewarmedBmp.isRecycled) {
+                Image(
+                    painter = BitmapPainter(prewarmedBmp.asImageBitmap()),
+                    contentDescription = null,
+                    modifier = modifier
+                        .size(size)
+                        .clip(RoundedCornerShape(6.dp))
+                )
+                return
+            }
             val cachedInitial = iconPackManager?.getCachedIconForApp(app.packageName, app.activityName, iconPackPackage)
             var loadFinished by remember(app.packageName, app.activityName, iconPackPackage, iconPackManager) {
                 mutableStateOf(cachedInitial != null)

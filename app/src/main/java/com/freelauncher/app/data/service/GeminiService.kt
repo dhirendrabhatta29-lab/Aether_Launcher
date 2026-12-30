@@ -347,7 +347,7 @@ object GeminiService {
         return result
     }
 
-    private fun callGeminiText(apiKey: String, prompt: String): String? {
+    internal fun callGeminiText(apiKey: String, prompt: String): String? {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.startsWith("gsk_")) {
             return callGroqText(trimmedKey, prompt)

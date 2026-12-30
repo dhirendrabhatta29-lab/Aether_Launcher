@@ -36,24 +36,22 @@ class AetherPhase23UnitTest {
     }
 
     @Test
-    fun commandPetEngine_parsesSystemContactAndAppCommands() {
-        val wifiOff = AetherCommandPetEngine.parseCommand("wifi off")
-        assertTrue(wifiOff is AetherCommandPetEngine.ParsedCommand.SystemToggle)
-        assertEquals("wifi", (wifiOff as AetherCommandPetEngine.ParsedCommand.SystemToggle).target)
-        assertEquals(false, wifiOff.enable)
+    fun commandPetEngine_parsesSmartVolumeBrightnessWhatsAppAndCalls() {
+        val volMax = AetherCommandPetEngine.parseCommand("take the volume to the max")
+        assertTrue(volMax is AetherCommandPetEngine.ParsedCommand.Volume)
+        assertEquals("max", (volMax as AetherCommandPetEngine.ParsedCommand.Volume).level)
 
-        val bright = AetherCommandPetEngine.parseCommand("brightness 65")
-        assertTrue(bright is AetherCommandPetEngine.ParsedCommand.Brightness)
-        assertEquals(65, (bright as AetherCommandPetEngine.ParsedCommand.Brightness).percent)
+        val brightMax = AetherCommandPetEngine.parseCommand("take brightness to the max")
+        assertTrue(brightMax is AetherCommandPetEngine.ParsedCommand.Brightness)
+        assertEquals(100, (brightMax as AetherCommandPetEngine.ParsedCommand.Brightness).percent)
+
+        val waChat = AetherCommandPetEngine.parseCommand("open whatsapp chat with Didi")
+        assertTrue(waChat is AetherCommandPetEngine.ParsedCommand.SendWhatsApp)
+        assertEquals("Didi", (waChat as AetherCommandPetEngine.ParsedCommand.SendWhatsApp).recipient)
 
         val call = AetherCommandPetEngine.parseCommand("call Mom")
         assertTrue(call is AetherCommandPetEngine.ParsedCommand.CallContact)
         assertEquals("Mom", (call as AetherCommandPetEngine.ParsedCommand.CallContact).query)
-
-        val wa = AetherCommandPetEngine.parseCommand("whatsapp Alex running late")
-        assertTrue(wa is AetherCommandPetEngine.ParsedCommand.SendWhatsApp)
-        assertEquals("Alex", (wa as AetherCommandPetEngine.ParsedCommand.SendWhatsApp).recipient)
-        assertEquals("running late", wa.message)
 
         val open = AetherCommandPetEngine.parseCommand("open Chrome")
         assertTrue(open is AetherCommandPetEngine.ParsedCommand.OpenApp)

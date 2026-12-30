@@ -10,7 +10,7 @@ import java.math.BigDecimal
 
 /**
  * Native read-only integration with Minus (com.serranoie.app.minus) using root snapshot copy.
- * Reads schema-23 tables: budget_settings, transactions, category.
+ * Preserves minus_budget.db + -wal + -shm so all uncommitted WAL transactions are readable.
  */
 object MinusBudgetBridge {
 
@@ -72,29 +72,19 @@ object MinusBudgetBridge {
     }
 
     suspend fun readSnapshot(context: Context): MinusSummary = withContext(Dispatchers.IO) {
-        val installed = isMinusInstalled(context)
-        if (!installed) {
+        if (!isMinusInstalled(context)) {
             return@withContext MinusSummary(false, false, "NPR", 0.0, 0.0, 0.0, emptyList())
         }
         val tmpDir = File(context.cacheDir, "minus_snap").apply { mkdirs() }
-        val dbFile = File(tmpDir, "minus.db")
         try {
-            val cmd = "cp /data/data/$MINUS_PACKAGE/databases/* ${tmpDir.absolutePath}/ 2>/dev/null; " +
-                "ls ${tmpDir.absolutePath}/*.db ${tmpDir.absolutePath}/minus* 2>/dev/null | head -n 1"
+            val cmd = "cp /data/data/$MINUS_PACKAGE/databases/minus_budget.db* ${tmpDir.absolutePath}/ 2>/dev/null; " +
+                "chmod 644 ${tmpDir.absolutePath}/minus_budget.db* 2>/dev/null"
             val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            val outPath = proc.inputStream.bufferedReader().readText().trim()
             proc.waitFor()
-            val candidate = if (outPath.isNotBlank() && File(outPath).exists()) {
-                File(outPath)
-            } else {
-                tmpDir.listFiles()?.firstOrNull { !it.name.endsWith("-wal") && !it.name.endsWith("-shm") && it.length() > 4096L }
-            }
-            if (candidate == null || !candidate.exists()) {
-                return@withContext MinusSummary(true, false, "NPR", 0.0, 0.0, 0.0, emptyList())
-            }
-            if (candidate.absolutePath != dbFile.absolutePath) {
-                candidate.copyTo(dbFile, overwrite = true)
-            }
+
+            val dbFile = File(tmpDir, "minus_budget.db").takeIf { it.exists() && it.length() > 1024L }
+                ?: tmpDir.listFiles()?.firstOrNull { !it.name.endsWith("-wal") && !it.name.endsWith("-shm") && it.length() > 4096L }
+                ?: return@withContext MinusSummary(true, false, "NPR", 0.0, 0.0, 0.0, emptyList())
 
             SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
                 var currency = "NPR"

@@ -118,19 +118,6 @@
             </intent-filter>
         </service>
 
-        <meta-data
-            android:name="xposedmodule"
-            android:value="true" />
-        <meta-data
-            android:name="xposeddescription"
-            android:value="Aether Launcher built-in OneUI &amp; SystemUI smooth spring transition hooks" />
-        <meta-data
-            android:name="xposedminversion"
-            android:value="93" />
-        <meta-data
-            android:name="xposedscope"
-            android:resource="@array/xposedscope" />
-
         <!-- FileProvider so Finder can open device files found by direct folder scans -->
         <provider
             android:name="androidx.core.content.FileProvider"

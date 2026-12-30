@@ -726,8 +726,21 @@ fun WidgetsScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (stackPages.size > 1) {
                                     val stackPagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { stackPages.size })
-                                    val showStackIndicatorDev = remember(prefs) {
-                                        prefs.getBoolean("dev_show_stack_indicator", false)
+                                    var showStackIndicatorDev by remember(prefs) {
+                                        mutableStateOf(prefs.getBoolean("dev_show_stack_indicator", false))
+                                    }
+                                    var swipeStyle by remember(prefs) {
+                                        mutableStateOf(prefs.getString("dev_widget_swipe_anim", "standard") ?: "standard")
+                                    }
+                                    DisposableEffect(prefs) {
+                                        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+                                            when (key) {
+                                                "dev_show_stack_indicator" -> showStackIndicatorDev = sp.getBoolean(key, false)
+                                                "dev_widget_swipe_anim" -> swipeStyle = sp.getString(key, "standard") ?: "standard"
+                                            }
+                                        }
+                                        prefs.registerOnSharedPreferenceChangeListener(listener)
+                                        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
                                     }
                                     val exclusionRegistry = com.freelauncher.app.ui.components.LocalHorizontalExclusionRegistry.current
                                     var stackBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
@@ -748,14 +761,12 @@ fun WidgetsScreen(
                                             )
                                         }
                                     }
-                                    val swipeStyle = remember(prefs) {
-                                        prefs.getString("dev_widget_swipe_anim", "standard") ?: "standard"
-                                    }
                                     androidx.compose.foundation.pager.HorizontalPager(
                                         state = stackPagerState,
                                         pageSpacing = 12.dp,
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clip(RoundedCornerShape(26.dp))
                                             .onGloballyPositioned { stackBounds = it.boundsInWindow() }
                                     ) { pageIdx ->
                                         val pageToken = stackPages[pageIdx]
@@ -2132,7 +2143,9 @@ private fun InstalledWidgetPickerDialog(
                                             "bikram_sambat_calendar" -> "पुष ८\nआइ..शनि"
                                             "solar_day_progress" -> "●●●●○\nDAY/YR"
                                             "battery_health" -> "89%\n3.9V"
-                                            "barometer_pressure" -> "1013 hPa\nALT m"
+                                            "barometer_pressure" -> "1013 hPa\nBARO"
+                                            "gps_altimeter" -> "1350 m\nGPS ALT"
+                                            "minus_budget" -> "NPR\nMINUS"
                                             "upcoming_countdown" -> "14d\nCOUNT"
                                             "compass_bubble_level" -> "0.0°\nLEVEL"
                                             "decibel_meter" -> "42 dB\nQUIET"

@@ -1,6 +1,7 @@
 package com.freelauncher.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import com.freelauncher.app.ui.components.NiagaraAlphabetScrubRail
 import androidx.compose.ui.input.pointer.PointerEventPass
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.tween
@@ -573,151 +574,21 @@ fun NeoMinimalAppDrawer(
                             // Niagara-Style Right-Side Alphabet Quick-Scroll Rail with Swing-Springing Wave Bulge
                             if (state.enableNiagaraAlphabetSlider && pageApps.size > 6) {
                                 val letters = remember(pageApps) {
-                                    pageApps.map { it.label.firstOrNull()?.uppercaseChar() ?: '#' }
-                                        .distinct()
+                                    pageApps.map { it.label.trim().firstOrNull()?.uppercaseChar() ?: '#' }.distinct()
                                 }
-                                var railHeightPx by remember { mutableFloatStateOf(1f) }
-                                var activeTouchY by remember { mutableStateOf<Float?>(null) }
-
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .padding(end = 4.dp, top = 24.dp, bottom = 92.dp)
-                                        .width(72.dp)
-                                        .fillMaxHeight()
-                                        .onSizeChanged { railHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-                                        .pointerInput(letters, pageApps) {
-                                            awaitPointerEventScope {
-                                                while (true) {
-                                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                                    // Only grab touch if near the right edge rail (outer 34dp)
-                                                    if (down.position.x < size.width - 36.dp.toPx()) continue
-                                                    val pointerId = down.id
-                                                    var lastLetter: Char? = null
-                                                    fun jumpToY(y: Float) {
-                                                        activeTouchY = y.coerceIn(0f, railHeightPx)
-                                                        val fraction = (y / railHeightPx).coerceIn(0f, 0.999f)
-                                                        val idx = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
-                                                        val ch = letters[idx]
-                                                        if (ch != lastLetter) {
-                                                            lastLetter = ch
-                                                            activeAlphaBubble = ch
-                                                            LauncherHaptics.playTick(context)
-                                                            val appIndex = pageApps.indexOfFirst {
-                                                                (it.label.firstOrNull()?.uppercaseChar() ?: '#') == ch
-                                                            }
-                                                            if (appIndex >= 0) {
-                                                                sliderScope.launch {
-                                                                    listState.scrollToItem(appIndex)
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    jumpToY(down.position.y)
-                                                    while (true) {
-                                                        val ev = awaitPointerEvent()
-                                                        val chg = ev.changes.find { it.id == pointerId } ?: break
-                                                        if (chg.pressed) {
-                                                            chg.consume()
-                                                            jumpToY(chg.position.y)
-                                                        } else {
-                                                            activeTouchY = null
-                                                            activeAlphaBubble = null
-                                                            break
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    contentAlignment = Alignment.CenterEnd
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .padding(end = 6.dp),
-                                        verticalArrangement = Arrangement.SpaceEvenly,
-                                        horizontalAlignment = Alignment.End
-                                    ) {
-                                        val touchY = activeTouchY
-                                        val sigma = (railHeightPx / letters.size.coerceAtLeast(1)) * 2.4f
-                                        letters.forEachIndexed { idx, ch ->
-                                            val itemCenterY = ((idx + 0.5f) / letters.size.coerceAtLeast(1)) * railHeightPx
-                                            val bulge = if (touchY != null && sigma > 1f) {
-                                                val d = itemCenterY - touchY
-                                                kotlin.math.exp(-(d * d) / (2f * sigma * sigma))
-                                            } else 0f
-
-                                            val springSpec = androidx.compose.animation.core.spring<Float>(
-                                                dampingRatio = 0.56f,
-                                                stiffness = 420f
-                                            )
-                                            val animatedOffsetX by androidx.compose.animation.core.animateFloatAsState(
-                                                targetValue = -40f * bulge,
-                                                animationSpec = springSpec,
-                                                label = "niagara_swing_$ch"
-                                            )
-                                            val animatedScale by androidx.compose.animation.core.animateFloatAsState(
-                                                targetValue = 1f + 0.85f * bulge,
-                                                animationSpec = springSpec,
-                                                label = "niagara_bulge_$ch"
-                                            )
-                                            val isPeak = activeAlphaBubble == ch
-                                            Text(
-                                                text = ch.toString(),
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 11.sp,
-                                                    fontWeight = if (isPeak || bulge > 0.55f) FontWeight.Bold else FontWeight.Medium
-                                                ),
-                                                color = if (isPeak || bulge > 0.45f) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onBackground.copy(alpha = (0.52f + 0.48f * bulge).coerceIn(0.45f, 1f))
-                                                },
-                                                modifier = Modifier.graphicsLayer {
-                                                    translationX = animatedOffsetX * density.density
-                                                    scaleX = animatedScale
-                                                    scaleY = animatedScale
-                                                }
-                                            )
+                                NiagaraAlphabetScrubRail(
+                                    letters = letters,
+                                    activeBubble = activeAlphaBubble,
+                                    onScrubLetter = { ch ->
+                                        val appIndex = pageApps.indexOfFirst {
+                                            (it.label.trim().firstOrNull()?.uppercaseChar() ?: '#') == ch
                                         }
-                                    }
-                                }
-
-                                // Floating Liquid Glass Letter Preview Bubble with spring pop
-                                val bubbleChar = activeAlphaBubble
-                                val bubbleScale by androidx.compose.animation.core.animateFloatAsState(
-                                    targetValue = if (bubbleChar != null) 1f else 0f,
-                                    animationSpec = androidx.compose.animation.core.spring(
-                                        dampingRatio = 0.62f,
-                                        stiffness = 440f
-                                    ),
-                                    label = "niagara_bubble_scale"
+                                        if (appIndex >= 0) {
+                                            sliderScope.launch { listState.scrollToItem(appIndex) }
+                                        }
+                                    },
+                                    onBubbleChanged = { activeAlphaBubble = it }
                                 )
-                                if (bubbleChar != null && bubbleScale > 0.05f) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                                        border = androidx.compose.foundation.BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-                                        ),
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .size(66.dp)
-                                            .graphicsLayer {
-                                                scaleX = bubbleScale
-                                                scaleY = bubbleScale
-                                            }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = bubbleChar.toString(),
-                                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = Color.White
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                     }

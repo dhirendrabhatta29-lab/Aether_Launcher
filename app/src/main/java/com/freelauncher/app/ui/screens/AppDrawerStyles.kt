@@ -71,6 +71,7 @@ import com.freelauncher.app.data.service.IconPackManager
 import com.freelauncher.app.data.service.InstalledAppMatcher
 import com.freelauncher.app.ui.components.AppIcon
 import com.freelauncher.app.ui.components.LiquidGlassCard
+import com.freelauncher.app.ui.components.NiagaraAlphabetScrubRail
 import com.freelauncher.app.ui.util.LauncherHaptics
 import com.freelauncher.app.ui.util.TrackScrollHaptics
 import com.freelauncher.app.ui.viewmodel.LauncherScreen
@@ -1292,7 +1293,28 @@ fun PixelAppDrawer(
                 }
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(activeLetterFilter) {
+                        if (activeLetterFilter != null) {
+                            awaitPointerEventScope {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startY = down.position.y
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val chg = ev.changes.find { it.id == down.id } ?: break
+                                    if (!chg.pressed) break
+                                    if (kotlin.math.abs(chg.position.y - startY) > 22f) {
+                                        activeLetterFilter = null
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                    }
+            ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -1351,38 +1373,6 @@ fun PixelAppDrawer(
                         }
                     }
 
-                    if (state.searchQuery.isBlank() && activeLetterFilter != null) {
-                        item(key = "pixel_letter_filter_banner") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Apps starting with '${activeLetterFilter}' (${displayedApps.size})",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Surface(
-                                    onClick = {
-                                        LauncherHaptics.playClick(context)
-                                        activeLetterFilter = null
-                                    },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                    border = androidx.compose.foundation.BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                                ) {
-                                    Text(
-                                        text = "Show All",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     items(
                         items = appRows,
                         key = { row -> row.first().id.ifBlank { row.first().packageName } }
@@ -1422,110 +1412,27 @@ fun PixelAppDrawer(
                     val letters = remember(sortedApps) {
                         sortedApps.map { it.label.trim().firstOrNull()?.uppercaseChar() ?: '#' }.distinct()
                     }
-                    var railHeightPx by remember { mutableFloatStateOf(1f) }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 4.dp, top = 16.dp, bottom = 92.dp)
-                            .width(36.dp)
-                            .fillMaxHeight()
-                            .onSizeChanged { railHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-                            .pointerInput(letters, appRows, suggestedApps) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val down = awaitFirstDown(requireUnconsumed = false)
-                                        down.consume()
-                                        val pointerId = down.id
-                                        val startY = down.position.y
-                                        var isDragging = false
-                                        var lastLetter: Char? = null
-
-                                        fun letterAt(y: Float): Char {
-                                            val frac = (y / railHeightPx).coerceIn(0f, 0.9999f)
-                                            return letters[(frac * letters.size).toInt().coerceIn(0, letters.lastIndex)]
-                                        }
-
-                                        fun scrubTo(ch: Char) {
-                                            if (ch != lastLetter) {
-                                                lastLetter = ch
-                                                activeAlphaBubble = ch
-                                                LauncherHaptics.playTick(context)
-                                                val headerCount = if (suggestedApps.isNotEmpty() && activeLetterFilter == null) 1 else 0
-                                                val fullRows = sortedApps.chunked(colCount)
-                                                val rowIdx = fullRows.indexOfFirst { row ->
-                                                    row.any { (it.label.trim().firstOrNull()?.uppercaseChar() ?: '#') == ch }
-                                                }
-                                                if (rowIdx >= 0) {
-                                                    sliderScope.launch { listState.scrollToItem(rowIdx + headerCount) }
-                                                }
-                                            }
-                                        }
-
-                                        val initialLetter = letterAt(startY)
-                                        activeAlphaBubble = initialLetter
-                                        while (true) {
-                                            val ev = awaitPointerEvent()
-                                            val chg = ev.changes.find { it.id == pointerId } ?: break
-                                            if (chg.pressed) {
-                                                chg.consume()
-                                                if (!isDragging && kotlin.math.abs(chg.position.y - startY) > 12f) {
-                                                    isDragging = true
-                                                    activeLetterFilter = null
-                                                }
-                                                if (isDragging) {
-                                                    scrubTo(letterAt(chg.position.y))
-                                                }
-                                            } else {
-                                                if (!isDragging) {
-                                                    LauncherHaptics.playClick(context)
-                                                    activeLetterFilter = if (activeLetterFilter == initialLetter) null else initialLetter
-                                                    sliderScope.launch { listState.scrollToItem(0) }
-                                                }
-                                                activeAlphaBubble = null
-                                                break
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxHeight(),
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            letters.forEach { ch ->
-                                val isActive = activeAlphaBubble == ch || activeLetterFilter == ch
-                                Text(
-                                    text = ch.toString(),
-                                    fontSize = if (isActive) 12.sp else 10.sp,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f)
-                                )
+                    NiagaraAlphabetScrubRail(
+                        letters = letters,
+                        activeBubble = activeAlphaBubble,
+                        selectedFilterLetter = activeLetterFilter,
+                        onScrubLetter = { ch ->
+                            activeLetterFilter = null
+                            val headerCount = if (suggestedApps.isNotEmpty()) 1 else 0
+                            val fullRows = sortedApps.chunked(colCount)
+                            val rowIdx = fullRows.indexOfFirst { row ->
+                                row.any { (it.label.trim().firstOrNull()?.uppercaseChar() ?: '#') == ch }
                             }
-                        }
-                    }
-
-                    activeAlphaBubble?.let { ch ->
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(64.dp)
-                                .graphicsLayer { }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = ch.toString(),
-                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
+                            if (rowIdx >= 0) {
+                                sliderScope.launch { listState.scrollToItem(rowIdx + headerCount) }
                             }
-                        }
-                    }
+                        },
+                        onTapLetter = { ch ->
+                            activeLetterFilter = if (activeLetterFilter == ch) null else ch
+                            sliderScope.launch { listState.scrollToItem(0) }
+                        },
+                        onBubbleChanged = { activeAlphaBubble = it }
+                    )
                 }
             }
         }

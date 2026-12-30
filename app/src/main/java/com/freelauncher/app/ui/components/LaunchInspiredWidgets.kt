@@ -145,16 +145,16 @@ fun BatteryHealthWidgetContent(context: Context) {
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(96.dp),
+            modifier = Modifier.size(98.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeWidth = 9.dp.toPx()
+                val strokeWidth = 8.dp.toPx()
                 val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
                 val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
                 drawArc(
@@ -167,7 +167,7 @@ fun BatteryHealthWidgetContent(context: Context) {
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = accent,
+                    color = if (telemetry.isCharging) Color(0xFF4ADE80) else accent,
                     startAngle = -90f,
                     sweepAngle = 360f * (telemetry.pct / 100f),
                     useCenter = false,
@@ -180,14 +180,18 @@ fun BatteryHealthWidgetContent(context: Context) {
                 Text(
                     text = "${telemetry.pct}%",
                     style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         fontFeatureSettings = "tnum"
                     ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = telemetry.statusLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold),
+                    text = String.format(Locale.US, "%.1fW", watts),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = if (telemetry.isCharging) Color(0xFF4ADE80) else accent,
                     maxLines = 1
                 )
@@ -196,33 +200,40 @@ fun BatteryHealthWidgetContent(context: Context) {
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TelemetryPill(
-                    label = "TEMP",
-                    value = String.format(Locale.US, "%.1f°C", telemetry.tempC),
-                    modifier = Modifier.weight(1f)
-                )
-                TelemetryPill(
-                    label = "HEALTH",
-                    value = telemetry.healthLabel,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TelemetryPill(
-                    label = "VOLT",
-                    value = String.format(Locale.US, "%.2fV", telemetry.voltageMv / 1000f),
-                    modifier = Modifier.weight(1f)
-                )
-                TelemetryPill(
-                    label = if (telemetry.isCharging) "CHARGE" else "DRAW",
-                    value = String.format(Locale.US, "%.1fW", watts),
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            BatteryStatRow("STATUS", telemetry.statusLabel)
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+            BatteryStatRow("TEMP", String.format(Locale.US, "%.1f°C", telemetry.tempC))
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+            BatteryStatRow("HEALTH", telemetry.healthLabel)
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+            BatteryStatRow("VOLTAGE", String.format(Locale.US, "%.2fV", telemetry.voltageMv / 1000f))
         }
+    }
+}
+
+@Composable
+private fun BatteryStatRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.secondary
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                fontFeatureSettings = "tnum"
+            ),
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -1086,7 +1097,7 @@ fun BarometerPressureWidgetContent(context: Context) {
                 maxLines = 1
             )
             Text(
-                text = if (!hasSensor) "No Barometer" else if (pressureHpa > 0f) "Alt ${altitudeM} m · Tap to calibrate" else "Waiting for sensor",
+                text = if (!hasSensor) "No Barometer" else if (pressureHpa > 0f) "Barometric Ht ${altitudeM} m" else "Waiting for sensor",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary,
                 maxLines = 1
@@ -1169,6 +1180,93 @@ fun BarometerPressureWidgetContent(context: Context) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun GpsAltimeterWidgetContent(context: Context) {
+    val hasLoc = remember(context) {
+        androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    var gpsAltitudeM by remember { mutableStateOf<Int?>(null) }
+    var accuracyM by remember { mutableStateOf<Int?>(null) }
+    var statusLabel by remember { mutableStateOf(if (hasLoc) "Acquiring GPS..." else "Location Permission Needed") }
+    var refreshTick by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(hasLoc, refreshTick) {
+        if (!hasLoc) return@DisposableEffect onDispose {}
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+            ?: return@DisposableEffect onDispose {}
+        val cached = runCatching {
+            lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                ?: lm.getLastKnownLocation(android.location.LocationManager.FUSED_PROVIDER)
+        }.getOrNull()
+        if (cached != null && cached.hasAltitude()) {
+            gpsAltitudeM = cached.altitude.roundToInt()
+            accuracyM = if (cached.hasAccuracy()) cached.accuracy.roundToInt() else null
+            statusLabel = "GPS Lock"
+        }
+        val listener = object : android.location.LocationListener {
+            override fun onLocationChanged(loc: android.location.Location) {
+                if (loc.hasAltitude()) {
+                    gpsAltitudeM = loc.altitude.roundToInt()
+                    accuracyM = if (loc.hasAccuracy()) loc.accuracy.roundToInt() else null
+                    statusLabel = "Live GPS"
+                }
+            }
+        }
+        runCatching {
+            if (lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 15_000L, 5f, listener, android.os.Looper.getMainLooper())
+            }
+        }
+        onDispose { runCatching { lm.removeUpdates(listener) } }
+    }
+
+    val accent = MaterialTheme.colorScheme.primary
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable {
+                LauncherHaptics.playTick(context)
+                refreshTick++
+            }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "GPS ALTIMETER",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                color = accent
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
+        Column {
+            Text(
+                text = gpsAltitudeM?.let { "$it m" } ?: "-- m",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = accuracyM?.let { "Accuracy ±${it} m · Tap to refresh" } ?: "Tap to refresh GPS elevation",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
         }
     }
 }
