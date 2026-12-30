@@ -1173,7 +1173,16 @@ fun PixelAppDrawer(
         }
     }
 
-    val displayedApps = if (state.searchQuery.isNotBlank()) matchingApps else sortedApps
+    var activeLetterFilter by remember { mutableStateOf<Char?>(null) }
+    val displayedApps = remember(state.searchQuery, matchingApps, sortedApps, activeLetterFilter) {
+        when {
+            state.searchQuery.isNotBlank() -> matchingApps
+            activeLetterFilter != null -> sortedApps.filter {
+                (it.label.trim().firstOrNull()?.uppercaseChar() ?: '#') == activeLetterFilter
+            }
+            else -> sortedApps
+        }
+    }
     val appRows = remember(displayedApps, colCount) { displayedApps.chunked(colCount) }
     val listState = rememberLazyListState()
     TrackScrollHaptics(listState)
@@ -1295,7 +1304,7 @@ fun PixelAppDrawer(
                     ),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    if (state.searchQuery.isBlank() && suggestedApps.isNotEmpty()) {
+                    if (state.searchQuery.isBlank() && activeLetterFilter == null && suggestedApps.isNotEmpty()) {
                         item(key = "pixel_suggestions_card") {
                             LiquidGlassCard(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1342,6 +1351,38 @@ fun PixelAppDrawer(
                         }
                     }
 
+                    if (state.searchQuery.isBlank() && activeLetterFilter != null) {
+                        item(key = "pixel_letter_filter_banner") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Apps starting with '${activeLetterFilter}' (${displayedApps.size})",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Surface(
+                                    onClick = {
+                                        LauncherHaptics.playClick(context)
+                                        activeLetterFilter = null
+                                    },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                    border = androidx.compose.foundation.BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "Show All",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     items(
                         items = appRows,
                         key = { row -> row.first().id.ifBlank { row.first().packageName } }
@@ -1379,45 +1420,67 @@ fun PixelAppDrawer(
 
                 if (state.enableNiagaraAlphabetSlider && state.searchQuery.isBlank() && sortedApps.size > 8) {
                     val letters = remember(sortedApps) {
-                        sortedApps.map { it.label.firstOrNull()?.uppercaseChar() ?: '#' }.distinct()
+                        sortedApps.map { it.label.trim().firstOrNull()?.uppercaseChar() ?: '#' }.distinct()
                     }
                     var railHeightPx by remember { mutableFloatStateOf(1f) }
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(end = 4.dp, top = 16.dp, bottom = 92.dp)
-                            .width(34.dp)
+                            .width(36.dp)
                             .fillMaxHeight()
                             .onSizeChanged { railHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-                            .pointerInput(letters, appRows) {
+                            .pointerInput(letters, appRows, suggestedApps) {
                                 awaitPointerEventScope {
                                     while (true) {
                                         val down = awaitFirstDown(requireUnconsumed = false)
+                                        down.consume()
                                         val pointerId = down.id
+                                        val startY = down.position.y
+                                        var isDragging = false
                                         var lastLetter: Char? = null
-                                        fun jump(y: Float) {
-                                            val frac = (y / railHeightPx).coerceIn(0f, 0.999f)
-                                            val ch = letters[(frac * letters.size).toInt().coerceIn(0, letters.lastIndex)]
+
+                                        fun letterAt(y: Float): Char {
+                                            val frac = (y / railHeightPx).coerceIn(0f, 0.9999f)
+                                            return letters[(frac * letters.size).toInt().coerceIn(0, letters.lastIndex)]
+                                        }
+
+                                        fun scrubTo(ch: Char) {
                                             if (ch != lastLetter) {
                                                 lastLetter = ch
                                                 activeAlphaBubble = ch
                                                 LauncherHaptics.playTick(context)
-                                                val rowIdx = appRows.indexOfFirst { row ->
-                                                    row.any { (it.label.firstOrNull()?.uppercaseChar() ?: '#') == ch }
+                                                val headerCount = if (suggestedApps.isNotEmpty() && activeLetterFilter == null) 1 else 0
+                                                val fullRows = sortedApps.chunked(colCount)
+                                                val rowIdx = fullRows.indexOfFirst { row ->
+                                                    row.any { (it.label.trim().firstOrNull()?.uppercaseChar() ?: '#') == ch }
                                                 }
                                                 if (rowIdx >= 0) {
-                                                    sliderScope.launch { listState.scrollToItem(rowIdx + 1) }
+                                                    sliderScope.launch { listState.scrollToItem(rowIdx + headerCount) }
                                                 }
                                             }
                                         }
-                                        jump(down.position.y)
+
+                                        val initialLetter = letterAt(startY)
+                                        activeAlphaBubble = initialLetter
                                         while (true) {
                                             val ev = awaitPointerEvent()
                                             val chg = ev.changes.find { it.id == pointerId } ?: break
                                             if (chg.pressed) {
                                                 chg.consume()
-                                                jump(chg.position.y)
+                                                if (!isDragging && kotlin.math.abs(chg.position.y - startY) > 12f) {
+                                                    isDragging = true
+                                                    activeLetterFilter = null
+                                                }
+                                                if (isDragging) {
+                                                    scrubTo(letterAt(chg.position.y))
+                                                }
                                             } else {
+                                                if (!isDragging) {
+                                                    LauncherHaptics.playClick(context)
+                                                    activeLetterFilter = if (activeLetterFilter == initialLetter) null else initialLetter
+                                                    sliderScope.launch { listState.scrollToItem(0) }
+                                                }
                                                 activeAlphaBubble = null
                                                 break
                                             }
@@ -1433,11 +1496,12 @@ fun PixelAppDrawer(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             letters.forEach { ch ->
+                                val isActive = activeAlphaBubble == ch || activeLetterFilter == ch
                                 Text(
                                     text = ch.toString(),
-                                    fontSize = 10.sp,
-                                    fontWeight = if (activeAlphaBubble == ch) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (activeAlphaBubble == ch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f)
+                                    fontSize = if (isActive) 12.sp else 10.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f)
                                 )
                             }
                         }

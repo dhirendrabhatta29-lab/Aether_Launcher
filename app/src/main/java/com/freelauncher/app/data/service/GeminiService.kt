@@ -139,15 +139,28 @@ object GeminiService {
         return (nowMs - lastUpdatedMs) >= thresholdMs
     }
 
+    data class GreetingFetchResult(
+        val text: String,
+        val isFromApi: Boolean
+    )
+
     private val curatedLiteraryFallbacks = listOf(
         "Petrichor — the earthy scent after rain falls on warm soil.",
         "Sonder — the realization that every passerby lives a vivid, complex life.",
         "Vellichor — the wistful atmosphere of secondhand bookshops.",
-        "Apricity — the warmth of the sun in winter.",
         "Komorebi — sunlight filtering through the leaves of trees.",
         "Hiraeth — a deep homesickness for a home you cannot return to.",
         "Ephemeral — lasting for only a very short, fleeting time.",
         "Liminal — occupying a threshold between what was and what is next.",
+        "Numinous — having a strong spiritual quality; suggesting the presence of divinity.",
+        "Halcyon — denoting a period of time in the past that was idyllically happy and peaceful.",
+        "Solstice — a quiet turning point of light and season.",
+        "Saudade — a tender, nostalgic longing for someone or something distant.",
+        "Mellifluous — sweet or musical; pleasant to hear.",
+        "Ineffable — too great or extreme to be expressed or described in words.",
+        "Serendipity — the occurrence of finding valuable things by pleasant chance.",
+        "Fernweh — an ache for distant places you have never visited.",
+        "Chiaroscuro — the interplay of light and shadow.",
         "\"We are all in the gutter, but some of us are looking at the stars.\" — Oscar Wilde",
         "\"In the midst of winter, I found there was, within me, an invincible summer.\" — Albert Camus",
         "\"Not all those who wander are lost.\" — J.R.R. Tolkien",
@@ -155,7 +168,11 @@ object GeminiService {
         "\"Beware; for I am fearless, and therefore powerful.\" — Mary Shelley",
         "\"Time is the longest distance between two places.\" — Tennessee Williams",
         "\"The unexamined life is not worth living.\" — Socrates",
-        "\"Simplicity is the ultimate sophistication.\" — Leonardo da Vinci"
+        "\"Simplicity is the ultimate sophistication.\" — Leonardo da Vinci",
+        "\"Do not go gentle into that good night.\" — Dylan Thomas",
+        "\"I took the one less traveled by, and that has made all the difference.\" — Robert Frost",
+        "\"We are such stuff as dreams are made on.\" — William Shakespeare",
+        "\"A room without books is like a body without a soul.\" — Marcus Tullius Cicero"
     )
 
     private fun isLowQualityGreeting(candidate: String, recentHistory: List<String>): Boolean {
@@ -170,7 +187,6 @@ object GeminiService {
         if (norm.contains("hello world")) return true
         val normHistory = recentHistory.map { it.trim().lowercase(java.util.Locale.ROOT) }
         if (normHistory.any { it == norm }) return true
-        // Also reject if the leading word (for "Word — meaning") was already shown recently
         val leadWord = norm.substringBefore("—").substringBefore("-").trim()
         if (leadWord.length in 3..22 && !leadWord.contains(" ")) {
             if (normHistory.any { h ->
@@ -186,20 +202,27 @@ object GeminiService {
         previousGreeting: String = "",
         recentHistory: List<String> = emptyList(),
         calendar: Calendar = Calendar.getInstance()
-    ): String? = withContext(Dispatchers.IO) {
+    ): GreetingFetchResult? = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) return@withContext null
-        val allRecent = (recentHistory + previousGreeting).map { it.trim() }.filter { it.isNotBlank() }.distinct().takeLast(20)
+        val allRecent = (recentHistory + previousGreeting)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .takeLast(60)
+        val eras = listOf("ancient philosophy", "19th-century literature", "20th-century poetry", "classical Japanese/Persian/Sanskrit/European prose", "astronomy & naturalism", "rare etymology")
+        val eraHint = eras[kotlin.random.Random.nextInt(eras.size)]
         val themes = listOf(
-            "one genuine, uncommon English dictionary word (not petrichor/sonder/serendipity if listed below) with its accurate concise definition formatted strictly as 'Word — brief meaning'",
-            "one authentic, famous, verified literary quote from a real classical or modern author/philosopher formatted strictly as '\"Exact Quote\" — Author Name'"
+            "one genuine, uncommon English or world dictionary word (related to $eraHint) with its accurate concise definition formatted strictly as 'Word — brief meaning'",
+            "one authentic, famous, verified literary quote from $eraHint formatted strictly as '\"Exact Quote\" — Author Name'"
         )
-        val themeIdx = (kotlin.random.Random.nextInt(themes.size))
+        val themeIdx = kotlin.random.Random.nextInt(themes.size)
         val avoidClause = if (allRecent.isNotEmpty()) {
             " NEVER repeat or reuse any word or quote from this recent list: ${allRecent.joinToString(" | ")}."
         } else {
             ""
         }
-        val prompt = "Return ${themes[themeIdx]} (max 18 words). STRICT RULES: NEVER output casual greetings like 'Hello world', 'Good morning', or fake quotes attributed to authors. ONLY return a real verified literary quote or a real uncommon dictionary word with its meaning.$avoidClause Output ONLY the single line, no markdown, no bullets."
+        val seedNonce = kotlin.random.Random.nextInt(1000, 9999)
+        val prompt = "[Seed #$seedNonce] Return ${themes[themeIdx]} (max 18 words). STRICT RULES: NEVER output casual greetings like 'Hello world', 'Good morning', or fake quotes attributed to authors. ONLY return a real verified literary quote or a real uncommon dictionary word with its meaning.$avoidClause Output ONLY the single line, no markdown, no bullets."
         val raw = callGeminiText(apiKey, prompt)
             ?.lineSequence()
             ?.firstOrNull { it.isNotBlank() }
@@ -208,12 +231,11 @@ object GeminiService {
             ?.removePrefix("-")
             ?.trim()
         if (!raw.isNullOrBlank() && !raw.startsWith("AI Error:") && !isLowQualityGreeting(raw, allRecent)) {
-            return@withContext raw
+            return@withContext GreetingFetchResult(text = raw, isFromApi = true)
         }
-        // Fallback to a non-repeating verified literary quote or rare word
-        val freshFallback = curatedLiteraryFallbacks.firstOrNull { !isLowQualityGreeting(it, allRecent) }
+        val freshFallback = curatedLiteraryFallbacks.shuffled().firstOrNull { !isLowQualityGreeting(it, allRecent) }
             ?: curatedLiteraryFallbacks.random()
-        freshFallback
+        GreetingFetchResult(text = freshFallback, isFromApi = false)
     }
 
     /**

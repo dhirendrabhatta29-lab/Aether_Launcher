@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -751,6 +752,16 @@ fun HomeScreen(
                 }
             }
             var dateSlideIndex by remember { mutableIntStateOf(0) }
+            LaunchedEffect(upcomingHomeEvents, isEditMode) {
+                if (upcomingHomeEvents.isEmpty() || isEditMode) {
+                    dateSlideIndex = 0
+                    return@LaunchedEffect
+                }
+                while (true) {
+                    kotlinx.coroutines.delay(14_000L)
+                    dateSlideIndex = if (dateSlideIndex == 0) 1 else 0
+                }
+            }
             val dateElement: @Composable () -> Unit = {
                 if (elCfg.showDate) {
                     val showEventsSlide = dateSlideIndex == 1 && upcomingHomeEvents.isNotEmpty()
@@ -2006,6 +2017,13 @@ fun HomeScreen(
         }
 
         // 6. Floating Minimalist Music Player Overlay
+        val petPrefs = remember(context) { context.getSharedPreferences("aether_widgets_prefs", android.content.Context.MODE_PRIVATE) }
+        if (petPrefs.getBoolean("aether_pet_enabled", false) && !isEditMode) {
+            com.freelauncher.app.ui.components.AetherCommandPetOverlay(
+                installedApps = state.installedApps,
+                onLaunchApp = onLaunchApp
+            )
+        }
         if (state.showMusicPlayerOverlay) {
             Box(
                 modifier = Modifier
@@ -2039,9 +2057,15 @@ fun HomeScreen(
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.42f))
                     .pointerInput(Unit) { detectTapGestures(onTap = { saveAndCloseSticky() }) }
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .imePadding(),
                 contentAlignment = Alignment.Center
             ) {
+                val stickyScrollState = androidx.compose.foundation.rememberScrollState()
+                LaunchedEffect(stickyDraft.length) {
+                    stickyScrollState.animateScrollTo(stickyScrollState.maxValue)
+                }
                 Surface(
                     shape = RoundedCornerShape(26.dp),
                     color = Color(0xFF141822).copy(alpha = 0.88f),
@@ -2050,7 +2074,7 @@ fun HomeScreen(
                         Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.12f)))
                     ),
                     modifier = Modifier
-                        .padding(horizontal = 24.dp)
+                        .padding(horizontal = 24.dp, vertical = 12.dp)
                         .widthIn(min = 280.dp, max = 360.dp)
                         .pointerInput(Unit) { detectTapGestures { } }
                 ) {
@@ -2079,33 +2103,37 @@ fun HomeScreen(
                             )
                         }
 
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = stickyDraft,
-                            onValueChange = { stickyDraft = it },
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = Color.White.copy(alpha = 0.96f),
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp
-                            ),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                            minLines = 8,
-                            maxLines = 18,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 140.dp, max = 250.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Color.White.copy(alpha = 0.08f))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            decorationBox = { inner ->
-                                if (stickyDraft.isEmpty()) {
-                                    Text(
-                                        text = "Jot down a quick note, checklist, or reminder...",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                                        color = Color.White.copy(alpha = 0.45f)
-                                    )
+                                .verticalScroll(stickyScrollState)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = stickyDraft,
+                                onValueChange = { stickyDraft = it },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = Color.White.copy(alpha = 0.96f),
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp
+                                ),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                                decorationBox = { inner ->
+                                    if (stickyDraft.isEmpty()) {
+                                        Text(
+                                            text = "Jot down a quick note, checklist, or reminder...",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                            color = Color.White.copy(alpha = 0.45f)
+                                        )
+                                    }
+                                    inner()
                                 }
-                                inner()
-                            }
-                        )
+                            )
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),

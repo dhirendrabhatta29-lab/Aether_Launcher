@@ -106,12 +106,17 @@ fun AppIcon(
         }
 
         IconDisplayMode.ORIGINAL, IconDisplayMode.MINIMAL_CREATOR -> {
-            val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName), app.packageName, app.activityName, iconPackManager) {
-                if (iconPackManager != null) {
+            val cachedInitial = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName)
+            var loadFinished by remember(app.packageName, app.activityName, iconPackManager) {
+                mutableStateOf(cachedInitial != null)
+            }
+            val drawable by produceState<Drawable?>(initialValue = cachedInitial, app.packageName, app.activityName, iconPackManager) {
+                if (iconPackManager != null && value == null) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
                     }
                 }
+                loadFinished = true
             }
             if (drawable != null) {
                 DrawableImageIcon(
@@ -119,12 +124,14 @@ fun AppIcon(
                     size = size,
                     modifier = modifier
                 )
-            } else {
+            } else if (loadFinished) {
                 MonogramIcon(
                     monogram = app.monogram,
                     size = size,
                     modifier = modifier
                 )
+            } else {
+                Spacer(modifier = modifier.size(size))
             }
         }
 
@@ -167,12 +174,17 @@ fun AppIcon(
                     }
                 }
             } else {
-                val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName), app.packageName, app.activityName, iconPackManager) {
-                    if (iconPackManager != null) {
+                val cachedInitial = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName)
+                var loadFinished by remember(app.packageName, app.activityName, iconPackManager) {
+                    mutableStateOf(cachedInitial != null)
+                }
+                val drawable by produceState<Drawable?>(initialValue = cachedInitial, app.packageName, app.activityName, iconPackManager) {
+                    if (iconPackManager != null && value == null) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
                         }
                     }
+                    loadFinished = true
                 }
                 val tintArgb = remember(glyphTint) {
                     android.graphics.Color.argb(
@@ -231,23 +243,30 @@ fun AppIcon(
                         size = size,
                         modifier = modifier
                     )
-                } else {
+                } else if (loadFinished) {
                     MonogramIcon(
                         monogram = app.monogram,
                         size = size,
                         modifier = modifier
                     )
+                } else {
+                    Spacer(modifier = modifier.size(size))
                 }
             }
         }
 
         IconDisplayMode.ICON_PACK -> {
-            val drawable by produceState<Drawable?>(initialValue = iconPackManager?.getCachedIconForApp(app.packageName, app.activityName, iconPackPackage), app.packageName, app.activityName, iconPackPackage, iconPackManager) {
-                if (iconPackManager != null) {
+            val cachedInitial = iconPackManager?.getCachedIconForApp(app.packageName, app.activityName, iconPackPackage)
+            var loadFinished by remember(app.packageName, app.activityName, iconPackPackage, iconPackManager) {
+                mutableStateOf(cachedInitial != null)
+            }
+            val drawable by produceState<Drawable?>(initialValue = cachedInitial, app.packageName, app.activityName, iconPackPackage, iconPackManager) {
+                if (iconPackManager != null && value == null) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         iconPackManager.getIconForApp(app.packageName, app.activityName, iconPackPackage)
                     }
                 }
+                loadFinished = true
             }
             if (drawable != null) {
                 DrawableImageIcon(
@@ -255,12 +274,14 @@ fun AppIcon(
                     size = size,
                     modifier = modifier
                 )
-            } else {
+            } else if (loadFinished) {
                 MonogramIcon(
                     monogram = app.monogram,
                     size = size,
                     modifier = modifier
                 )
+            } else {
+                Spacer(modifier = modifier.size(size))
             }
         }
     }

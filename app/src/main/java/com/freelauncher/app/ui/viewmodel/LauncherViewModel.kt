@@ -176,7 +176,6 @@ data class LauncherUiState(
     val enableRootDoubleTapSleep: Boolean = true,
     val showTelemetryHomeWidget: Boolean = false,
     val hideStatusBarClockOnHome: Boolean = false,
-    val enableWallpaperZoom: Boolean = true,
     val isWidgetsLayoutLocked: Boolean = false,
     val clockBackgroundStyle: String = "none", // "none", "solid", "material3", "blur", "frosted", "liquid"
     val homeQuickIconsStyle: String = "frosted", // "none", "solid", "material3", "blur", "frosted", "liquid"
@@ -569,7 +568,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val enableRootDoubleTapSleep = settingsMap["enable_root_double_tap_sleep"] != "false"
                 val showTelemetryHomeWidget = settingsMap["show_telemetry_home_widget"] == "true"
                 val hideStatusBarClockOnHome = settingsMap["hide_status_bar_clock_on_home"] == "true"
-                val enableWallpaperZoom = settingsMap["enable_wallpaper_zoom"] != "false"
                 val isWidgetsLayoutLocked = settingsMap["widgets_layout_locked"] == "true"
                 val clockBackgroundStyle = settingsMap["clock_background_style"] ?: "none"
                 val homeQuickIconsStyle = settingsMap["home_quick_icons_style"] ?: "frosted"
@@ -781,12 +779,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         enableRootDoubleTapSleep = enableRootDoubleTapSleep,
                         showTelemetryHomeWidget = showTelemetryHomeWidget,
                         hideStatusBarClockOnHome = hideStatusBarClockOnHome,
-                        enableWallpaperZoom = enableWallpaperZoom,
                         isWidgetsLayoutLocked = isWidgetsLayoutLocked,
                         amoledInBatterySaver = settingsMap["amoled_in_battery_saver"]?.toBooleanStrictOrNull() ?: true,
                         appCustomizations = com.freelauncher.app.data.models.AppItemCustomization.deserializeMap(settingsMap["app_customizations_json"]),
                         contextProfiles = com.freelauncher.app.data.models.ContextProfile.deserializeList(settingsMap["context_profiles_json"]),
-                        finderSearchDelayMs = settingsMap["finder_search_delay_ms"]?.toIntOrNull()?.coerceIn(0, 500) ?: 0,
+                        finderSearchDelayMs = settingsMap["finder_search_delay_ms"]?.toIntOrNull()?.coerceIn(0, 500) ?: 120,
                         enableAutoFrameOptimize = settingsMap["auto_frame_optimize"]?.toBooleanStrictOrNull() ?: true,
                         clockBackgroundStyle = clockBackgroundStyle,
                         homeQuickIconsStyle = homeQuickIconsStyle,
@@ -3102,11 +3099,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repository.updateSetting("hide_status_bar_clock_on_home", enabled.toString()) }
     }
 
-    fun setEnableWallpaperZoom(enabled: Boolean) {
-        _uiState.update { it.copy(enableWallpaperZoom = enabled) }
-        viewModelScope.launch { repository.updateSetting("enable_wallpaper_zoom", enabled.toString()) }
-    }
-
     fun setWidgetsLayoutLocked(locked: Boolean) {
         _uiState.update { it.copy(isWidgetsLayoutLocked = locked) }
         viewModelScope.launch { repository.updateSetting("widgets_layout_locked", locked.toString()) }
@@ -3335,15 +3327,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             try {
                 val historyRaw = geminiHistoryPrefs.getString("recent_greetings", "") ?: ""
                 val recentHistory = historyRaw.split("\n").map { it.trim() }.filter { it.isNotBlank() }
-                val fresh = com.freelauncher.app.data.service.GeminiService.fetchGeminiLiteraryGreeting(
+                val result = com.freelauncher.app.data.service.GeminiService.fetchGeminiLiteraryGreeting(
                     apiKey = key,
                     previousGreeting = currentState.cachedGeminiGreeting,
                     recentHistory = recentHistory
                 )
-                if (!fresh.isNullOrBlank()) {
-                    val savedTs = System.currentTimeMillis()
-                    val updatedHistory = (recentHistory + fresh).distinct().takeLast(25)
+                if (result != null && result.text.isNotBlank()) {
+                    val fresh = result.text
+                    val updatedHistory = (recentHistory + fresh).distinct().takeLast(60)
                     geminiHistoryPrefs.edit().putString("recent_greetings", updatedHistory.joinToString("\n")).apply()
+                    // Only stamp cachedGeminiGreetingTs when it actually came from the Gemini API;
+                    // if fallback was used due to a transient error, keep ts stale so next Home resume retries.
+                    val savedTs = if (result.isFromApi) System.currentTimeMillis() else 0L
                     _uiState.update {
                         it.copy(
                             cachedGeminiGreeting = fresh,

@@ -102,10 +102,16 @@ fun OnboardingSheet(
         modifier = modifier
             .fillMaxSize()
             .testTag("onboarding_sheet"),
-        color = Color(0x6E080A0F),
+        color = Color.Transparent,
         contentColor = Color(0xFFF3F6FC)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            com.freelauncher.app.ui.util.LiveBlurGlassBackdrop(
+                cornerRadius = 0.dp,
+                tintColor = Color(0x78080A0F),
+                blurRadiusPx = 115,
+                modifier = Modifier.matchParentSize()
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()

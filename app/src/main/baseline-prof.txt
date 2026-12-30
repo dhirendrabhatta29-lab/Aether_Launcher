@@ -1,0 +1,15 @@
+HSPLcom/freelauncher/app/LauncherApplication;->onCreate()V
+HSPLcom/freelauncher/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/freelauncher/app/MainActivity;->onResume()V
+HSPLcom/freelauncher/app/ui/viewmodel/LauncherViewModel;-><init>(Landroid/app/Application;)V
+HSPLcom/freelauncher/app/ui/screens/HomeScreenKt;->HomeScreen(**)V
+HSPLcom/freelauncher/app/ui/screens/WidgetsScreenKt;->WidgetsScreen(**)V
+HSPLcom/freelauncher/app/ui/screens/AppDrawerStylesKt;->PixelAppDrawer(**)V
+HSPLcom/freelauncher/app/ui/screens/FinderScreenKt;->FinderScreen(**)V
+HSPLcom/freelauncher/app/ui/components/LiquidGlassSurfaceKt;->LiquidGlassCard(**)V
+HSPLcom/freelauncher/app/ui/components/AppIconKt;->AppIcon(**)V
+HSPLcom/freelauncher/app/ui/util/BikramSambatCalendar;->todayBs()Lcom/freelauncher/app/ui/util/BsDate;
+Lcom/freelauncher/app/MainActivity;
+Lcom/freelauncher/app/ui/viewmodel/LauncherViewModel;
+Landroidx/compose/foundation/lazy/LazyColumnKt;
+Landroidx/compose/foundation/pager/PagerKt;

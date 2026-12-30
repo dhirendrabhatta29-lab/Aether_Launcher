@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -171,8 +173,6 @@ fun SettingsSheet(
     onEnableRootDoubleTapSleepToggled: (Boolean) -> Unit = {},
     showTelemetryHomeWidget: Boolean = false,
     onShowTelemetryHomeWidgetToggled: (Boolean) -> Unit = {},
-    enableWallpaperZoom: Boolean = true,
-    onEnableWallpaperZoomToggled: (Boolean) -> Unit = {},
     clockBackgroundStyle: String = "none",
     onClockBackgroundStyleChanged: (String) -> Unit = {},
     homeQuickIconsStyle: String = "frosted",
@@ -874,7 +874,8 @@ fun SettingsSheet(
                             ),
                             "APPS & DRAWER" to listOf(
                                 SettingsNavItem("app_screen_styles", "App Screen Styles", "Neo Minimal, iOS Library, Pixel Grid (3–7 cols) & search bar", Icons.Outlined.ViewModule, Color(0xFF10B981), appDrawerStyle.displayName),
-                                SettingsNavItem("apps", "Apps, Icons & Finder", "Themed icons, packs, Power Suite & search", Icons.Outlined.Apps, Color(0xFF3B82F6), if (selectedIconPackPackage.isNotBlank()) "Pack Active" else null)
+                                SettingsNavItem("apps", "Apps, Icons & Finder", "Themed icons, packs, Quick Access & search", Icons.Outlined.Apps, Color(0xFF3B82F6), if (selectedIconPackPackage.isNotBlank()) "Pack Active" else null),
+                                SettingsNavItem("power_suite", "Performance & Power Suite", "Frame monitor, ART optimizer, Smart Freeze & link router", Icons.Outlined.Bolt, Color(0xFF06B6D4))
                             ),
                             "INTERACTION" to listOf(
                                 SettingsNavItem("gestures", "Gestures & Scribble", "Spatial page manager, split shade & ink tuner", Icons.Outlined.TouchApp, Color(0xFFF59E0B), if (enableScribbleSearch) "Scribble On" else null)
@@ -1952,23 +1953,6 @@ fun SettingsSheet(
                                             Text("Hide clock, date, and elements for a pure clean canvas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
                                         Switch(checked = hideEverythingOnHome, onCheckedChange = onHideEverythingOnHomeToggled)
-                                    }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            LauncherHaptics.playClick(context)
-                                            onEnableWallpaperZoomToggled(!enableWallpaperZoom)
-                                        }.padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Live Wallpaper Zoom & OneUI Motion", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                            Text("Smoothly zoom system wallpaper when navigating pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                                        }
-                                        Switch(checked = enableWallpaperZoom, onCheckedChange = onEnableWallpaperZoomToggled)
                                     }
 
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
@@ -3533,6 +3517,37 @@ fun SettingsSheet(
                                             }
                                             Icon(Icons.Outlined.Draw, contentDescription = "Open Scribble Tuner", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                                         }
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), modifier = Modifier.padding(horizontal = 16.dp))
+
+                                        val petPrefs = remember(context) { context.getSharedPreferences("aether_widgets_prefs", android.content.Context.MODE_PRIVATE) }
+                                        var petEnabled by remember { mutableStateOf(petPrefs.getBoolean("aether_pet_enabled", false)) }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    val next = !petEnabled
+                                                    petEnabled = next
+                                                    petPrefs.edit().putBoolean("aether_pet_enabled", next).apply()
+                                                    LauncherHaptics.playClick(context)
+                                                }
+                                                .padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Aether Instant Command Pet", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                                Text("Floating draggable orb on Home for instant (<50ms) app, toggle & call commands", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                            }
+                                            Switch(
+                                                checked = petEnabled,
+                                                onCheckedChange = { next ->
+                                                    petEnabled = next
+                                                    petPrefs.edit().putBoolean("aether_pet_enabled", next).apply()
+                                                    LauncherHaptics.playClick(context)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -3926,19 +3941,52 @@ fun SettingsSheet(
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             MetroSectionHeader(title = "EXPORT & IMPORT PREFERENCES")
                             MaterialYouCard {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenBackupSheet() }
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Backup & Restore Setup", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                        Text("Export or import launcher settings and layout as JSON", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenBackupSheet() }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Backup & Restore Setup", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Export or import launcher settings and layout as JSON", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Backup and Restore", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
                                     }
-                                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Backup and Restore", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    val lastAutoTs = remember { com.freelauncher.app.data.service.AutoBackupManager.lastBackupTimestamp(context) }
+                                    val backupScope = rememberCoroutineScope()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                backupScope.launch {
+                                                    val ok = com.freelauncher.app.data.service.AutoBackupManager.restoreLatestBackup(context)
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        if (ok) "Restored latest auto-backup!" else "No local auto-backup found yet",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Restore Last Auto-Backup", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text(
+                                                if (lastAutoTs > 0L) "Local snapshot available · Tap to restore prefs" else "Automatic local backup runs every 30 minutes",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Restore Auto-Backup", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                    }
                                 }
                             }
                         }
@@ -4007,31 +4055,143 @@ fun SettingsSheet(
                                 var showStackIndicator by remember {
                                     mutableStateOf(widgetPrefs.getBoolean("dev_show_stack_indicator", false))
                                 }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            val next = !showStackIndicator
-                                            showStackIndicator = next
-                                            widgetPrefs.edit().putBoolean("dev_show_stack_indicator", next).apply()
-                                            LauncherHaptics.playClick(context)
+                                var widgetSwipeAnim by remember {
+                                    mutableStateOf(widgetPrefs.getString("dev_widget_swipe_anim", "standard") ?: "standard")
+                                }
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                val next = !showStackIndicator
+                                                showStackIndicator = next
+                                                widgetPrefs.edit().putBoolean("dev_show_stack_indicator", next).apply()
+                                                LauncherHaptics.playClick(context)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Show Stacked Widget Indicator Dots", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Display page dots below stacked widgets (hidden by default)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                         }
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Show Stacked Widget Indicator Dots", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                        Text("Display page dots below stacked widgets (hidden by default)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        Switch(
+                                            checked = showStackIndicator,
+                                            onCheckedChange = { next ->
+                                                showStackIndicator = next
+                                                widgetPrefs.edit().putBoolean("dev_show_stack_indicator", next).apply()
+                                                LauncherHaptics.playClick(context)
+                                            }
+                                        )
                                     }
-                                    Switch(
-                                        checked = showStackIndicator,
-                                        onCheckedChange = { next ->
-                                            showStackIndicator = next
-                                            widgetPrefs.edit().putBoolean("dev_show_stack_indicator", next).apply()
-                                            LauncherHaptics.playClick(context)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Stacked Widget Swipe Style", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                                        Text("Experimental 3D transition effects when swiping stacked widgets", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                "standard" to "Standard",
+                                                "book" to "Book",
+                                                "cube" to "Cube",
+                                                "depth" to "Depth",
+                                                "fade" to "Fade"
+                                            ).forEach { (key, label) ->
+                                                val selected = widgetSwipeAnim == key
+                                                FilterChip(
+                                                    selected = selected,
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        widgetSwipeAnim = key
+                                                        widgetPrefs.edit().putString("dev_widget_swipe_anim", key).apply()
+                                                    },
+                                                    label = { Text(label) }
+                                                )
+                                            }
                                         }
-                                    )
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    var xposedEnabled by remember {
+                                        mutableStateOf(widgetPrefs.getBoolean("dev_xposed_transitions", true))
+                                    }
+                                    val devScope = rememberCoroutineScope()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                val next = !xposedEnabled
+                                                xposedEnabled = next
+                                                widgetPrefs.edit().putBoolean("dev_xposed_transitions", next).apply()
+                                                devScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                                    runCatching {
+                                                        val v = if (next) "1" else "0"
+                                                        Runtime.getRuntime().exec(arrayOf("su", "-c", "echo $v > /data/local/tmp/aether_xposed_transitions.txt && chmod 644 /data/local/tmp/aether_xposed_transitions.txt")).waitFor()
+                                                    }
+                                                }
+                                                LauncherHaptics.playClick(context)
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("LSPosed OneUI/SystemUI Spring Hooks", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Built-in Xposed module (enable Aether in LSPosed for OneUI & SystemUI)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Switch(
+                                            checked = xposedEnabled,
+                                            onCheckedChange = { next ->
+                                                xposedEnabled = next
+                                                widgetPrefs.edit().putBoolean("dev_xposed_transitions", next).apply()
+                                                devScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                                    runCatching {
+                                                        val v = if (next) "1" else "0"
+                                                        Runtime.getRuntime().exec(arrayOf("su", "-c", "echo $v > /data/local/tmp/aether_xposed_transitions.txt && chmod 644 /data/local/tmp/aether_xposed_transitions.txt")).waitFor()
+                                                    }
+                                                }
+                                                LauncherHaptics.playClick(context)
+                                            }
+                                        )
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), modifier = Modifier.padding(horizontal = 16.dp))
+                                    var showDiagDialog by remember { mutableStateOf(false) }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                LauncherHaptics.playClick(context)
+                                                showDiagDialog = true
+                                            }
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Structured Diagnostics & Startup Log", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
+                                            Text("Cold start: ${com.freelauncher.app.data.service.AetherDiagnostics.coldStartMs}ms · Tap to inspect ring buffer", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Diagnostics", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    if (showDiagDialog) {
+                                        androidx.compose.ui.window.Dialog(onDismissRequest = { showDiagDialog = false }) {
+                                            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+                                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    Text("Aether Diagnostics", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                                    Text(
+                                                        text = com.freelauncher.app.data.service.AetherDiagnostics.snapshotText(),
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 10.sp),
+                                                        modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())
+                                                    )
+                                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                        TextButton(onClick = { showDiagDialog = false }) { Text("Close") }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -4498,7 +4658,7 @@ private fun SettingsSubMenuRow(
 }
 
 @Composable
-private fun MetroSectionHeader(title: String) {
+internal fun MetroSectionHeader(title: String) {
     Text(
         text = title.uppercase(Locale.ROOT),
         style = MaterialTheme.typography.labelSmall.copy(

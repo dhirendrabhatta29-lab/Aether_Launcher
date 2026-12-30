@@ -243,7 +243,14 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val createStartMs = android.os.SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            com.freelauncher.app.data.service.AutoBackupManager.maybeAutoBackup(applicationContext)
+            com.freelauncher.app.data.service.AetherDiagnostics.recordColdStart(
+                android.os.SystemClock.elapsedRealtime() - createStartMs
+            )
+        }
 
         val lastCrash = LauncherApplication.getLastCrashTrace(applicationContext)
         if (!lastCrash.isNullOrBlank()) {
@@ -493,37 +500,6 @@ class MainActivity : FragmentActivity() {
             val quantizedWindowBlurPx = if (effectiveBlurPx <= 2) 0 else effectiveBlurPx
             LaunchedEffect(quantizedWindowBlurPx) {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, quantizedWindowBlurPx)
-            }
-
-            // Live System Wallpaper Zoom-Out Sync (Android 11+ / Galaxy S23)
-            val targetWallpaperZoom = if (state.enableWallpaperZoom) {
-                if (inContinuousCanvas) 0.55f * pagerAwayFactor
-                else if (shouldBlurBackground || state.currentScreen != LauncherScreen.HOME) 0.55f else 0f
-            } else 0f
-            val animatedWallpaperZoom by androidx.compose.animation.core.animateFloatAsState(
-                targetValue = targetWallpaperZoom,
-                animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = state.animWallpaperDurationMs,
-                    easing = wallpaperEasing
-                ),
-                label = "live_wallpaper_zoom"
-            )
-            val quantizedWallpaperZoom = (animatedWallpaperZoom * 25f).toInt() / 25f
-            LaunchedEffect(quantizedWallpaperZoom) {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    try {
-                        val token = window.decorView.windowToken
-                        if (token != null) {
-                            val wm = android.app.WallpaperManager.getInstance(this@MainActivity)
-                            val zoomMethod = wm.javaClass.getMethod(
-                                "setWallpaperZoomOut",
-                                android.os.IBinder::class.java,
-                                Float::class.javaPrimitiveType
-                            )
-                            zoomMethod.invoke(wm, token, quantizedWallpaperZoom.coerceIn(0f, 1f))
-                        }
-                    } catch (_: Throwable) {}
-                }
             }
 
             // iOS-style Recents -> Home focus-in trigger (fires ONLY on ON_RESUME after an interactive ON_PAUSE on Home)
@@ -1702,8 +1678,6 @@ class MainActivity : FragmentActivity() {
                 onEnableRootDoubleTapSleepToggled = { viewModel.setEnableRootDoubleTapSleep(it) },
                 showTelemetryHomeWidget = state.showTelemetryHomeWidget,
                 onShowTelemetryHomeWidgetToggled = { viewModel.setShowTelemetryHomeWidget(it) },
-                enableWallpaperZoom = state.enableWallpaperZoom,
-                onEnableWallpaperZoomToggled = { viewModel.setEnableWallpaperZoom(it) },
                 clockBackgroundStyle = state.clockBackgroundStyle,
                 onClockBackgroundStyleChanged = { viewModel.setClockBackgroundStyle(it) },
                 homeQuickIconsStyle = state.homeQuickIconsStyle,

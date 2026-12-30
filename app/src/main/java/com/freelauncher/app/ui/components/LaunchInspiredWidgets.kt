@@ -179,13 +179,16 @@ fun BatteryHealthWidgetContent(context: Context) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "${telemetry.pct}%",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = telemetry.statusLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                    color = accent,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold),
+                    color = if (telemetry.isCharging) Color(0xFF4ADE80) else accent,
                     maxLines = 1
                 )
             }
@@ -228,12 +231,13 @@ private fun TelemetryPill(label: String, value: String, modifier: Modifier = Mod
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f))
+            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 9.dp, vertical = 7.dp)
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.6.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.secondary,
             maxLines = 1
         )
@@ -241,7 +245,8 @@ private fun TelemetryPill(label: String, value: String, modifier: Modifier = Mod
             text = value,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                fontFeatureSettings = "tnum"
             ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -972,10 +977,33 @@ fun DecibelMeterWidgetContent(context: Context) {
 
 @Composable
 fun BarometerPressureWidgetContent(context: Context) {
+    val prefs = remember(context) { context.getSharedPreferences("aether_altimeter_prefs", Context.MODE_PRIVATE) }
     val sm = remember(context) { context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
     val hasSensor = remember(sm) { sm?.getDefaultSensor(Sensor.TYPE_PRESSURE) != null }
     var pressureHpa by remember { mutableFloatStateOf(0f) }
     var initialPressureHpa by remember { mutableFloatStateOf(0f) }
+    var seaLevelQnhHpa by remember { mutableFloatStateOf(prefs.getFloat("qnh_hpa", 1013.25f).coerceIn(950f, 1060f)) }
+    var showCalibrateDialog by remember { mutableStateOf(false) }
+
+    // Auto-calibrate QNH once from GPS altitude if location permission is granted & QNH wasn't manually locked
+    LaunchedEffect(pressureHpa) {
+        if (pressureHpa > 0f && !prefs.getBoolean("qnh_manual", false)) {
+            val hasLoc = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (hasLoc) {
+                try {
+                    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+                    val loc = lm?.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                        ?: lm?.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+                    if (loc != null && loc.hasAltitude() && loc.altitude > 1.0 && loc.altitude < 9000.0) {
+                        val computedQnh = (pressureHpa / (1.0 - loc.altitude / 44330.0).pow(5.255)).toFloat().coerceIn(950f, 1060f)
+                        seaLevelQnhHpa = computedQnh
+                        prefs.edit().putFloat("qnh_hpa", computedQnh).apply()
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+    }
 
     DisposableEffect(sm, hasSensor) {
         if (sm == null || !hasSensor) return@DisposableEffect onDispose {}
@@ -1002,7 +1030,7 @@ fun BarometerPressureWidgetContent(context: Context) {
     val outlineColor = MaterialTheme.colorScheme.onSurface
 
     val altitudeM = if (pressureHpa > 0f) {
-        (44330f * (1f - (pressureHpa / 1013.25f).toDouble().pow(0.1903).toFloat())).roundToInt()
+        (44330f * (1f - (pressureHpa / seaLevelQnhHpa).toDouble().pow(0.1903).toFloat())).roundToInt()
     } else 0
 
     val trend = when {
@@ -1022,14 +1050,23 @@ fun BarometerPressureWidgetContent(context: Context) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .clickable(enabled = hasSensor && pressureHpa > 0f) {
+                LauncherHaptics.playTick(context)
+                showCalibrateDialog = true
+            }
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Text(
+                text = String.format(Locale.US, "QNH %.0f", seaLevelQnhHpa),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f)
+            )
             Text(
                 text = if (trend.isNotEmpty()) "$stateLabel · $trend" else stateLabel,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
@@ -1042,13 +1079,14 @@ fun BarometerPressureWidgetContent(context: Context) {
                 text = if (!hasSensor) "N/A" else if (pressureHpa > 0f) String.format(Locale.US, "%.1f hPa", pressureHpa) else "--.- hPa",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = "tnum"
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
             Text(
-                text = if (!hasSensor) "No Barometer" else if (pressureHpa > 0f) "Alt ~${altitudeM} m" else "Waiting for sensor",
+                text = if (!hasSensor) "No Barometer" else if (pressureHpa > 0f) "Alt ${altitudeM} m · Tap to calibrate" else "Waiting for sensor",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary,
                 maxLines = 1
@@ -1087,6 +1125,48 @@ fun BarometerPressureWidgetContent(context: Context) {
                         cornerRadius = radius,
                         style = Stroke(width = 1.2.dp.toPx())
                     )
+                }
+            }
+        }
+    }
+
+    if (showCalibrateDialog && pressureHpa > 0f) {
+        var altDraft by remember { mutableStateOf(altitudeM.toString()) }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showCalibrateDialog = false }) {
+            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Calibrate Altimeter", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text(
+                        "Enter known altitude (e.g. from Galaxy Watch 7) to lock local sea-level pressure (QNH).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = altDraft,
+                        onValueChange = { altDraft = it.filter { ch -> ch.isDigit() || ch == '-' } },
+                        label = { Text("Known Altitude (meters)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        androidx.compose.material3.TextButton(onClick = {
+                            seaLevelQnhHpa = 1013.25f
+                            prefs.edit().putFloat("qnh_hpa", 1013.25f).putBoolean("qnh_manual", false).apply()
+                            showCalibrateDialog = false
+                        }) { Text("Reset QNH") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            androidx.compose.material3.TextButton(onClick = { showCalibrateDialog = false }) { Text("Cancel") }
+                            androidx.compose.material3.Button(onClick = {
+                                val knownAlt = altDraft.toDoubleOrNull()
+                                if (knownAlt != null && knownAlt in -500.0..9000.0) {
+                                    val newQnh = (pressureHpa / (1.0 - knownAlt / 44330.0).pow(5.255)).toFloat().coerceIn(950f, 1060f)
+                                    seaLevelQnhHpa = newQnh
+                                    prefs.edit().putFloat("qnh_hpa", newQnh).putBoolean("qnh_manual", true).apply()
+                                    showCalibrateDialog = false
+                                }
+                            }) { Text("Apply") }
+                        }
+                    }
                 }
             }
         }

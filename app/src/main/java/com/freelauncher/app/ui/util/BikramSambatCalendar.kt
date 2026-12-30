@@ -45,6 +45,23 @@ object BikramSambatCalendar {
         "Poush", "Magh", "Falgun", "Chaitra"
     )
 
+    val DEVANAGARI_MONTH_NAMES = listOf(
+        "वैशाख", "जेठ", "असार", "साउन",
+        "भदौ", "असोज", "कात्तिक", "मंसिर",
+        "पुष", "माघ", "फागुन", "चैत"
+    )
+
+    val DEVANAGARI_WEEKDAYS = listOf("आइ", "सोम", "मंग", "बुध", "बिहि", "शुक्र", "शनि")
+
+    fun toDevanagariDigits(input: String): String {
+        val dev = charArrayOf('०', '१', '२', '३', '४', '५', '६', '७', '८', '९')
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            if (ch in '0'..'9') sb.append(dev[ch - '0']) else sb.append(ch)
+        }
+        return sb.toString()
+    }
+
     // Month lengths for BS years 2000..2099
     private val BS_MONTH_DAYS: Map<Int, IntArray> = mapOf(
         2000 to intArrayOf(30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31),

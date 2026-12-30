@@ -296,11 +296,8 @@ private fun HeroBalanceCard(hasPerm: Boolean, stats: TimeAwayStats?) {
     val offPct = 100 - onPct
     val delta = if (hasPerm) (stats?.deltaVsWeeklyAvgMinutes ?: 0) else 0
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
+    com.freelauncher.app.ui.components.LiquidGlassCard(
+        cornerRadius = 24.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -446,11 +443,8 @@ private fun QuickMetricsRow(hasPerm: Boolean, stats: TimeAwayStats?) {
 
 @Composable
 private fun QuickMetricTile(label: String, value: String, sub: String, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+    com.freelauncher.app.ui.components.LiquidGlassCard(
+        cornerRadius = 20.dp,
         modifier = modifier
     ) {
         Column(
@@ -487,11 +481,8 @@ private fun DailyBudgetCard(
     }
     val currentBreak = if (hasPerm) (stats?.currentBreakMinutes ?: 0) else 0
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+    com.freelauncher.app.ui.components.LiquidGlassCard(
+        cornerRadius = 22.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -588,11 +579,8 @@ private fun HourlyDotRhythmCard(hasPerm: Boolean, stats: TimeAwayStats?) {
         "First pickup ${stats?.firstPickupTimeLabel ?: "--"}"
     }
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+    com.freelauncher.app.ui.components.LiquidGlassCard(
+        cornerRadius = 22.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -676,11 +664,8 @@ private fun WhereTimeWentCard(
     val topMax = (apps.maxOfOrNull { it.minutes } ?: 1).coerceAtLeast(1)
     val totalDenominator = screenMins.coerceAtLeast(1)
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+    com.freelauncher.app.ui.components.LiquidGlassCard(
+        cornerRadius = 22.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -779,11 +764,8 @@ private fun ThisWeekCard(
     val budgetFrac = (dailyBudgetMins.toFloat() / weekMax.toFloat()).coerceIn(0.05f, 0.95f)
     val budgetColor = Color(0xFFFBBF24)
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+    com.freelauncher.app.ui.components.LiquidGlassCard(
+        cornerRadius = 22.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -51,24 +51,10 @@ fun SettingsPowerSuiteCard(
         frozenCount = RootPowerToolkit.getDisabledPackages().size
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = "PERFORMANCE & POWER SUITE",
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 2.sp,
-                fontSize = 11.sp
-            ),
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        // #12/#13 Performance Status & Icon Cache
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        MetroSectionHeader(title = "FRAME ENGINE & ICON CACHE")
+        MaterialYouCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -125,14 +111,10 @@ fun SettingsPowerSuiteCard(
             }
         }
 
-        // #15 ART App Optimizer
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ART App Optimizer (Root)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+        MetroSectionHeader(title = "ART APP OPTIMIZER (ROOT)")
+        MaterialYouCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ART Profile Compiler", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                 Text(artStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("speed-profile", "speed", "everything").forEach { mode ->
@@ -168,14 +150,10 @@ fun SettingsPowerSuiteCard(
             }
         }
 
-        // #16 Smart Freeze Queue
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Smart Freeze & QS Tile", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+        MetroSectionHeader(title = "SMART FREEZE & QUICK TILE")
+        MaterialYouCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Smart Freeze Queue", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                 Text(
                     "Queued: $queuedFreezeCount apps · Frozen: $frozenCount · Add 'Freeze Now' tile from Quick Settings",
                     style = MaterialTheme.typography.bodySmall,
@@ -212,14 +190,10 @@ fun SettingsPowerSuiteCard(
             }
         }
 
-        // #17 Clean-URL Link Router
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Clean-URL Link Router", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+        MetroSectionHeader(title = "CLEAN-URL LINK ROUTER")
+        MaterialYouCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Tracking Parameter Stripper", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                 Text(
                     "Choose 'Aether Clean Link' when opening URLs to strip utm_*, fbclid, gclid & tracking params.",
                     style = MaterialTheme.typography.bodySmall,

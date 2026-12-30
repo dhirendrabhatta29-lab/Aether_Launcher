@@ -13,6 +13,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.freelauncher.app.ui.components.*
 import com.freelauncher.app.ui.theme.FreeLauncherTheme
@@ -65,8 +67,19 @@ class SettingsActivity : ComponentActivity() {
                 contrastMode = state.themeContrastMode
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    SettingsPrimaryContent(state)
-                    SettingsSubOverlays(state)
+                    val guideBlurDp by androidx.compose.animation.core.animateDpAsState(
+                        targetValue = if (state.showOnboardingGuide) 22.dp else 0.dp,
+                        animationSpec = androidx.compose.animation.core.tween(220),
+                        label = "settings_guide_blur"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (guideBlurDp > 0.5.dp) Modifier.blur(guideBlurDp) else Modifier)
+                    ) {
+                        SettingsPrimaryContent(state)
+                        SettingsSubOverlays(state)
+                    }
                 }
             }
         }
@@ -188,8 +201,6 @@ class SettingsActivity : ComponentActivity() {
                         onEnableRootDoubleTapSleepToggled = { viewModel.setEnableRootDoubleTapSleep(it) },
                         showTelemetryHomeWidget = state.showTelemetryHomeWidget,
                         onShowTelemetryHomeWidgetToggled = { viewModel.setShowTelemetryHomeWidget(it) },
-                        enableWallpaperZoom = state.enableWallpaperZoom,
-                        onEnableWallpaperZoomToggled = { viewModel.setEnableWallpaperZoom(it) },
                         clockBackgroundStyle = state.clockBackgroundStyle,
                         onClockBackgroundStyleChanged = { viewModel.setClockBackgroundStyle(it) },
                         homeQuickIconsStyle = state.homeQuickIconsStyle,

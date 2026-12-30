@@ -18,6 +18,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -745,40 +748,75 @@ fun WidgetsScreen(
                                             )
                                         }
                                     }
+                                    val swipeStyle = remember(prefs) {
+                                        prefs.getString("dev_widget_swipe_anim", "standard") ?: "standard"
+                                    }
                                     androidx.compose.foundation.pager.HorizontalPager(
                                         state = stackPagerState,
+                                        pageSpacing = 12.dp,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .onGloballyPositioned { stackBounds = it.boundsInWindow() }
                                     ) { pageIdx ->
                                         val pageToken = stackPages[pageIdx]
                                         val pageSpan = (tokenRowSpans[pageToken] ?: rSpan).coerceIn(1, MAX_ROW_SPAN)
-                                        GridWidgetSlot(
-                                            token = pageToken,
-                                            colSpan = GRID_COLUMNS,
-                                            rowSpan = pageSpan,
-                                            prefs = prefs,
-                                            state = state,
-                                            dashboardHeightDp = dashboardHeightDp,
-                                            boundWidgetById = boundWidgetById,
-                                            appWidgetHost = appWidgetHost,
-                                            appWidgetManager = appWidgetManager,
-                                            canMoveUp = idx > 0,
-                                            canMoveDown = idx < reconciledOrder.lastIndex,
-                                            onMoveUp = { moveUnifiedWidget(token, -1) },
-                                            onMoveDown = { moveUnifiedWidget(token, 1) },
-                                            onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
-                                            onRowSpanChanged = { newRows -> setTokenRowSpan(pageToken, newRows) },
-                                            onRemoveDefault = { removeDefaultWidget(it) },
-                                            onTogglePinToHome = onTogglePinToHome,
-                                            onRemoveBoundWidget = onRemoveBoundWidget,
-                                            onUpdateWidgetHeight = onUpdateWidgetHeight,
-                                            onTogglePlayPause = onTogglePlayPause,
-                                            onSkipNext = onSkipNext,
-                                            onSkipPrevious = onSkipPrevious,
-                                            onLaunchApp = onLaunchApp,
-                                            onResizingChanged = { isResizingWidget = it }
-                                        )
+                                        val pageOffset = (stackPagerState.currentPage - pageIdx) + stackPagerState.currentPageOffsetFraction
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .graphicsLayer {
+                                                    when (swipeStyle) {
+                                                        "book" -> {
+                                                            cameraDistance = 16f * density
+                                                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (pageOffset < 0f) 1f else 0f, 0.5f)
+                                                            rotationY = (-pageOffset * 28f).coerceIn(-45f, 45f)
+                                                            alpha = (1f - kotlin.math.abs(pageOffset) * 0.25f).coerceIn(0.4f, 1f)
+                                                        }
+                                                        "cube" -> {
+                                                            cameraDistance = 16f * density
+                                                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (pageOffset < 0f) 1f else 0f, 0.5f)
+                                                            rotationY = (-pageOffset * 45f).coerceIn(-65f, 65f)
+                                                        }
+                                                        "depth" -> {
+                                                            val s = (1f - kotlin.math.abs(pageOffset) * 0.14f).coerceIn(0.84f, 1f)
+                                                            scaleX = s
+                                                            scaleY = s
+                                                            alpha = (1f - kotlin.math.abs(pageOffset) * 0.35f).coerceIn(0.35f, 1f)
+                                                        }
+                                                        "fade" -> {
+                                                            alpha = (1f - kotlin.math.abs(pageOffset) * 0.55f).coerceIn(0.25f, 1f)
+                                                        }
+                                                    }
+                                                }
+                                                .clip(RoundedCornerShape(24.dp))
+                                        ) {
+                                            GridWidgetSlot(
+                                                token = pageToken,
+                                                colSpan = GRID_COLUMNS,
+                                                rowSpan = pageSpan,
+                                                prefs = prefs,
+                                                state = state,
+                                                dashboardHeightDp = dashboardHeightDp,
+                                                boundWidgetById = boundWidgetById,
+                                                appWidgetHost = appWidgetHost,
+                                                appWidgetManager = appWidgetManager,
+                                                canMoveUp = idx > 0,
+                                                canMoveDown = idx < reconciledOrder.lastIndex,
+                                                onMoveUp = { moveUnifiedWidget(token, -1) },
+                                                onMoveDown = { moveUnifiedWidget(token, 1) },
+                                                onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
+                                                onRowSpanChanged = { newRows -> setTokenRowSpan(pageToken, newRows) },
+                                                onRemoveDefault = { removeDefaultWidget(it) },
+                                                onTogglePinToHome = onTogglePinToHome,
+                                                onRemoveBoundWidget = onRemoveBoundWidget,
+                                                onUpdateWidgetHeight = onUpdateWidgetHeight,
+                                                onTogglePlayPause = onTogglePlayPause,
+                                                onSkipNext = onSkipNext,
+                                                onSkipPrevious = onSkipPrevious,
+                                                onLaunchApp = onLaunchApp,
+                                                onResizingChanged = { isResizingWidget = it }
+                                            )
+                                        }
                                     }
                                     if (showStackIndicatorDev) {
                                         Row(
@@ -1099,8 +1137,15 @@ fun WidgetsScreen(
         }
         Dialog(
             onDismissRequest = saveAndCloseSticky,
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
         ) {
+            val stickyScrollState = androidx.compose.foundation.rememberScrollState()
+            LaunchedEffect(stickyDraft.length) {
+                stickyScrollState.animateScrollTo(stickyScrollState.maxValue)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1108,7 +1153,10 @@ fun WidgetsScreen(
                     .pointerInput(Unit) {
                         detectTapGestures { saveAndCloseSticky() }
                     }
-                    .padding(horizontal = 24.dp),
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -1174,33 +1222,37 @@ fun WidgetsScreen(
                             }
                         }
 
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = stickyDraft,
-                            onValueChange = { stickyDraft = it },
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = Color.White.copy(alpha = 0.96f),
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp
-                            ),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                            minLines = 8,
-                            maxLines = 18,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 140.dp, max = 250.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Color.White.copy(alpha = 0.08f))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            decorationBox = { inner ->
-                                if (stickyDraft.isEmpty()) {
-                                    Text(
-                                        text = "Jot down a quick note, checklist, or reminder...",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                                        color = Color.White.copy(alpha = 0.45f)
-                                    )
+                                .verticalScroll(stickyScrollState)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = stickyDraft,
+                                onValueChange = { stickyDraft = it },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = Color.White.copy(alpha = 0.96f),
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp
+                                ),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                                decorationBox = { inner ->
+                                    if (stickyDraft.isEmpty()) {
+                                        Text(
+                                            text = "Jot down a quick note, checklist, or reminder...",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                            color = Color.White.copy(alpha = 0.45f)
+                                        )
+                                    }
+                                    inner()
                                 }
-                                inner()
-                            }
-                        )
+                            )
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2021,8 +2073,11 @@ private fun InstalledWidgetPickerDialog(
         else providers.filter { safeProviderLabel(it).contains(q, ignoreCase = true) || it.provider.packageName.contains(q, ignoreCase = true) }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        LiquidGlassCard(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.86f), cornerRadius = 26.dp, forceGlass = true) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LiquidGlassCard(modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.85f), cornerRadius = 26.dp, forceGlass = true) {
             Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)).padding(18.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
@@ -2060,18 +2115,49 @@ private fun InstalledWidgetPickerDialog(
                                 color = if (isAdded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 modifier = Modifier.fillMaxWidth().clickable { onToggleDefaultWidget(def.id) }
                             ) {
-                                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 76.dp, height = 56.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                                            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.20f), RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        val previewLabel = when (def.id) {
+                                            "bikram_sambat_calendar" -> "पुष ८\nआइ..शनि"
+                                            "solar_day_progress" -> "●●●●○\nDAY/YR"
+                                            "battery_health" -> "89%\n3.9V"
+                                            "barometer_pressure" -> "1013 hPa\nALT m"
+                                            "upcoming_countdown" -> "14d\nCOUNT"
+                                            "compass_bubble_level" -> "0.0°\nLEVEL"
+                                            "decibel_meter" -> "42 dB\nQUIET"
+                                            else -> def.styleTag.uppercase()
+                                        }
+                                        Text(
+                                            text = previewLabel,
+                                            fontSize = 9.5.sp,
+                                            lineHeight = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(def.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                                            Text(def.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                             Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)) {
                                                 Text(def.styleTag, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
                                             }
                                         }
-                                        Text(def.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                        Text(def.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (isAdded) {
-                                        Text("Added · Remove", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                                        Text("Added", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
                                     } else {
                                         Icon(Icons.Default.Add, contentDescription = "Add", tint = MaterialTheme.colorScheme.primary)
                                     }
