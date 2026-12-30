@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -450,6 +451,8 @@ fun SettingsSheet(
 
         val activeProgress = if (selectedCategory == "index") rootBackProgress else subBackProgress
         val activeEdge = if (selectedCategory == "index") rootBackEdge else subBackEdge
+        val activeOrionStyle = remember(selectedCategory) { orionCategoryStyleFor(selectedCategory) }
+        CompositionLocalProvider(LocalOrionAccent provides activeOrionStyle.color) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -479,81 +482,51 @@ fun SettingsSheet(
                 contentPadding = PaddingValues(top = 14.dp, bottom = 52.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Revamped Adaptive Top App Bar (clean index title vs subpage Back + Title + Close)
+                // Orion-Store Adaptive Header (Hub title vs Subpage Tinted Hero)
                 item(key = "metro_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    if (selectedCategory == "index") {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 4.dp, end = 2.dp, top = 4.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (selectedCategory != "index") {
-                                Surface(
-                                    onClick = {
-                                        LauncherHaptics.playTick(context)
-                                        if (selectedSubMenu != null) {
-                                            selectedSubMenu = null
-                                        } else {
-                                            selectedCategory = "index"
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(38.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                            contentDescription = "Back to Settings",
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
                             var devTapCount by remember { mutableIntStateOf(0) }
                             var lastDevTapMs by remember { mutableLongStateOf(0L) }
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                                modifier = Modifier.clickable(
-                                    enabled = selectedCategory == "index",
-                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    val now = System.currentTimeMillis()
-                                    if (developerOptionsUnlocked) {
-                                        LauncherHaptics.playClick(context)
-                                        selectedCategory = "developer"
-                                    } else {
-                                        devTapCount = if (now - lastDevTapMs <= 1800L) devTapCount + 1 else 1
-                                        lastDevTapMs = now
-                                        val remaining = (5 - devTapCount).coerceAtLeast(0)
-                                        if (remaining == 0) {
-                                            devTapCount = 0
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(
+                                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        val now = System.currentTimeMillis()
+                                        if (developerOptionsUnlocked) {
                                             LauncherHaptics.playClick(context)
-                                            onUnlockDeveloperOptions()
-                                            android.widget.Toast.makeText(context, "Developer Options unlocked", android.widget.Toast.LENGTH_SHORT).show()
                                             selectedCategory = "developer"
-                                        } else if (devTapCount >= 2) {
-                                            android.widget.Toast.makeText(context, "$remaining more tap(s) for Developer Options", android.widget.Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            devTapCount = if (now - lastDevTapMs <= 1800L) devTapCount + 1 else 1
+                                            lastDevTapMs = now
+                                            val remaining = (5 - devTapCount).coerceAtLeast(0)
+                                            if (remaining == 0) {
+                                                devTapCount = 0
+                                                LauncherHaptics.playClick(context)
+                                                onUnlockDeveloperOptions()
+                                                android.widget.Toast.makeText(context, "Developer Options unlocked", android.widget.Toast.LENGTH_SHORT).show()
+                                                selectedCategory = "developer"
+                                            } else if (devTapCount >= 2) {
+                                                android.widget.Toast.makeText(context, "$remaining more tap(s) for Developer Options", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     }
-                                }
                             ) {
                                 Text(
-                                    text = if (selectedCategory == "index") "Settings" else categoryTitle,
-                                    style = (if (selectedCategory == "index") {
-                                        MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp)
-                                    } else {
-                                        MaterialTheme.typography.headlineSmall
-                                    }).copy(
-                                        fontWeight = if (selectedCategory == "index") FontWeight.Normal else FontWeight.SemiBold,
+                                    text = "Settings",
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontSize = 34.sp,
+                                        fontWeight = FontWeight.Normal,
                                         letterSpacing = (-0.6).sp
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -561,39 +534,50 @@ fun SettingsSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (selectedCategory == "index") {
-                                        "Aether Launcher v${BuildConfig.VERSION_NAME} · ${installedApps.size} apps"
-                                    } else {
-                                        categorySubtitle
-                                    },
+                                    text = "Aether Launcher v${BuildConfig.VERSION_NAME} · ${installedApps.size} apps",
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        }
 
-                        Surface(
-                            onClick = {
-                                LauncherHaptics.playTick(context)
-                                onDismiss()
-                            },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier
-                                .size(38.dp)
-                                .testTag("close_settings_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Close Settings",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                            Surface(
+                                onClick = {
+                                    LauncherHaptics.playTick(context)
+                                    onDismiss()
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .testTag("close_settings_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Close Settings",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
                         }
+                    } else {
+                        OrionPageHero(
+                            style = activeOrionStyle,
+                            title = categoryTitle,
+                            subtitle = categorySubtitle,
+                            parentBreadcrumb = if (selectedSubMenu != null) categoryMeta[selectedCategory]?.first else null,
+                            onBack = {
+                                if (selectedSubMenu != null) {
+                                    selectedSubMenu = null
+                                } else {
+                                    selectedCategory = "index"
+                                }
+                            },
+                            onClose = onDismiss
+                        )
                     }
                 }
 
@@ -687,7 +671,7 @@ fun SettingsSheet(
                                         Triple("News Feed", Icons.Outlined.Newspaper, showNewsFeed) to {
                                             onNewsFeedToggled(!showNewsFeed)
                                         },
-                                        Triple("Double-Tap Sleep", Icons.Outlined.Bedtime, enableRootDoubleTapSleep) to {
+                                        Triple("Double-Tap", Icons.Outlined.Bedtime, enableRootDoubleTapSleep) to {
                                             onEnableRootDoubleTapSleepToggled(!enableRootDoubleTapSleep)
                                         }
                                     )
@@ -699,10 +683,14 @@ fun SettingsSheet(
                                     ) {
                                         row.forEach { (meta, action) ->
                                             val (label, icon, checked) = meta
+                                            val stateText = if (label == "Double-Tap") {
+                                                if (checked) "Sleep on" else "Off"
+                                            } else null
                                             OrionQuickTile(
                                                 icon = icon,
                                                 label = label,
                                                 checked = checked,
+                                                stateLabel = stateText,
                                                 modifier = Modifier.weight(1f),
                                                 onClick = action
                                             )
@@ -973,7 +961,12 @@ fun SettingsSheet(
                                             accentColor = Color(0xFF10B981),
                                             lobes = 4,
                                             compact = true,
-                                            badge = appDrawerStyle.displayName,
+                                            badge = when (appDrawerStyle) {
+                                                com.freelauncher.app.data.models.AppDrawerStyle.IOS_LIBRARY -> "iOS"
+                                                com.freelauncher.app.data.models.AppDrawerStyle.PIXEL_DRAWER -> "Pixel"
+                                                com.freelauncher.app.data.models.AppDrawerStyle.CLASSIC -> "Classic"
+                                                else -> "Neo"
+                                            },
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()
@@ -4489,9 +4482,12 @@ fun SettingsSheet(
                                 color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
                             )
                         }
+                    } else {
+                        OrionPageFooter(style = activeOrionStyle)
                     }
                 }
             }
+        }
         }
     }
 
@@ -4524,11 +4520,15 @@ private fun MetroActionRowItem(
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (badgeBg, badgeFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -4539,28 +4539,27 @@ private fun MetroActionRowItem(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .size(40.dp)
+                    .background(badgeBg, OrionScallopShape(lobes = 6)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = badgeFg,
                     modifier = Modifier.size(20.dp)
                 )
             }
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.5.sp),
+                    color = cs.onSurface
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = cs.onSurfaceVariant
                 )
             }
         }
@@ -4568,7 +4567,7 @@ private fun MetroActionRowItem(
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
             contentDescription = "Open Link",
-            tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+            tint = cs.onSurfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.size(18.dp)
         )
     }
@@ -4782,6 +4781,7 @@ private fun SettingsSubMenuRow(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4790,14 +4790,13 @@ private fun SettingsSubMenuRow(
                 onClick()
             }
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(tint.copy(alpha = 0.16f)),
+                .size(40.dp)
+                .background(tint.copy(alpha = 0.18f), OrionScallopShape(lobes = 6)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -4810,15 +4809,15 @@ private fun SettingsSubMenuRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.5.sp),
+                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
+                color = cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -4826,7 +4825,7 @@ private fun SettingsSubMenuRow(
         Icon(
             imageVector = Icons.Outlined.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+            tint = cs.onSurfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.size(20.dp)
         )
     }
@@ -4834,15 +4833,19 @@ private fun SettingsSubMenuRow(
 
 @Composable
 internal fun MetroSectionHeader(title: String) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = cs.background.luminance() < 0.5f
+    val accent = LocalOrionAccent.current
+    val (_, tonalFg) = remember(accent, cs, isDark) { orionTonalPair(accent, cs, isDark) }
     Text(
-        text = title.uppercase(Locale.ROOT),
-        style = MaterialTheme.typography.labelSmall.copy(
+        text = formatOrionSectionTitle(title),
+        style = MaterialTheme.typography.titleSmall.copy(
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 2.sp,
-            fontSize = 11.sp
+            letterSpacing = 0.1.sp,
+            fontSize = 14.sp
         ),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 4.dp)
+        color = tonalFg,
+        modifier = Modifier.padding(start = 10.dp, top = 6.dp, bottom = 2.dp)
     )
 }
 
@@ -4907,9 +4910,14 @@ private fun ClockStyleCard(
 fun MaterialYouCard(
     content: @Composable () -> Unit
 ) {
-    LiquidGlassCard(
+    val cs = MaterialTheme.colorScheme
+    val accent = LocalOrionAccent.current
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 26.dp
+        shape = RoundedCornerShape(28.dp),
+        color = cs.surfaceContainerHigh.copy(alpha = 0.84f),
+        contentColor = cs.onSurface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.14f))
     ) {
         content()
     }

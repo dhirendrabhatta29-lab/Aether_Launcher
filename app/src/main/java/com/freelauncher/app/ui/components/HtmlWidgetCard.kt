@@ -4,8 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -136,17 +140,26 @@ fun HtmlWidgetCard(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                     isVerticalScrollBarEnabled = false
                     isHorizontalScrollBarEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER
+                    webViewClient = WebViewClient()
+                    webChromeClient = WebChromeClient()
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
-                    settings.useWideViewPort = false
-                    settings.loadWithOverviewMode = false
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    onResume()
                     addJavascriptInterface(object {
                         @JavascriptInterface
                         fun onAction(action: String?) {
@@ -181,7 +194,7 @@ fun HtmlWidgetCard(
                 val previous = webView.tag as? String
                 if (previous != renderedDoc) {
                     webView.tag = renderedDoc
-                    webView.loadDataWithBaseURL("https://ginko.local/", renderedDoc, "text/html", "utf-8", null)
+                    webView.loadDataWithBaseURL("https://localhost/", renderedDoc, "text/html; charset=utf-8", "UTF-8", null)
                 }
             },
             onRelease = { webView ->

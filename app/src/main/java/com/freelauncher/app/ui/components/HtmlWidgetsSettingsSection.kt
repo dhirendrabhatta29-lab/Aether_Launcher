@@ -156,20 +156,10 @@ fun HtmlWidgetsSettingsContent(
         }
 
         if (htmlWidgets.isEmpty()) {
-            MaterialYouCard {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No HTML widgets yet. Tap \"New Widget\" or \"Import .html\" above.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
+            OrionInfoCard(
+                title = "No HTML widgets yet",
+                text = "Tap \"New Widget\" or \"Import .html\" above to build custom Ginko widgets."
+            )
         } else {
             htmlWidgets.forEach { item ->
                 val appName = remember(item.launchAppPackage, installedApps) {

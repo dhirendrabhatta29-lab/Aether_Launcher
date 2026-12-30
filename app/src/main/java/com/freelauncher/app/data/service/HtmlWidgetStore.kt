@@ -156,14 +156,20 @@ object HtmlWidgetStore {
     ): String {
         val varsCss = cssVars.entries.joinToString("\n") { (k, v) -> "  $k: $v;" }
         val colorScheme = if (isDark) "dark" else "light"
-        val injectedHead = """
-            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-            <meta name="color-scheme" content="$colorScheme">
-            <style id="aether-ginko-vars">
-              :root {
-            $varsCss
-                color-scheme: $colorScheme;
+        val trimmed = htmlCode.trim()
+        val isFullDoc = trimmed.contains("<html", ignoreCase = true) || trimmed.contains("<!doctype", ignoreCase = true)
+        val baseBodyCss = if (isFullDoc) {
+            """
+              html, body {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                min-height: 100%;
+                -webkit-tap-highlight-color: transparent;
               }
+            """.trimIndent()
+        } else {
+            """
               html, body {
                 margin: 0;
                 padding: 0;
@@ -176,6 +182,17 @@ object HtmlWidgetStore {
                 -webkit-tap-highlight-color: transparent;
                 user-select: none;
               }
+            """.trimIndent()
+        }
+        val injectedHead = """
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+            <meta name="color-scheme" content="$colorScheme">
+            <style id="aether-ginko-vars">
+              :root {
+            $varsCss
+                color-scheme: $colorScheme;
+              }
+              $baseBodyCss
               *, *::before, *::after {
                 box-sizing: border-box;
               }
@@ -212,8 +229,7 @@ object HtmlWidgetStore {
             </script>
         """.trimIndent()
 
-        val trimmed = htmlCode.trim()
-        return if (trimmed.contains("<html", ignoreCase = true) || trimmed.contains("<!doctype", ignoreCase = true)) {
+        return if (isFullDoc) {
             when {
                 trimmed.contains("</head>", ignoreCase = true) ->
                     trimmed.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), "$injectedHead\n</head>")
