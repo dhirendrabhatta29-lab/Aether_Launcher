@@ -350,6 +350,7 @@ fun SettingsSheet(
             "personalization" to ("Themes & Visuals" to "Palettes, Liquid Glass, wallpaper & fonts"),
             "layout" to ("Home Screen" to "Clock style, spacing, greetings, weather & battery"),
             "widgets" to ("Widgets & Glass" to "Grid presets, telemetry, Sticky Notes & Gemini AI"),
+            "html_widgets" to ("HTML Widgets" to "Ginko HTML/CSS/JS widgets, visibility & tap apps"),
             "developer" to ("Developer Options" to "Motion engine, haptics & drawer overrides"),
             "animations" to ("Motion & Transitions" to "Samsung canvas, Windows Metro & response curves"),
             "app_screen_styles" to ("App Drawer" to "Neo Minimal, iOS Library, Pixel Grid & search"),
@@ -548,12 +549,12 @@ fun SettingsSheet(
                                 Text(
                                     text = if (selectedCategory == "index") "Settings" else categoryTitle,
                                     style = (if (selectedCategory == "index") {
-                                        MaterialTheme.typography.headlineLarge
+                                        MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp)
                                     } else {
                                         MaterialTheme.typography.headlineSmall
                                     }).copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = (-0.4).sp
+                                        fontWeight = if (selectedCategory == "index") FontWeight.Normal else FontWeight.SemiBold,
+                                        letterSpacing = (-0.6).sp
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -561,12 +562,12 @@ fun SettingsSheet(
                                 )
                                 Text(
                                     text = if (selectedCategory == "index") {
-                                        "Aether Launcher • v${BuildConfig.VERSION_NAME}"
+                                        "Aether Launcher v${BuildConfig.VERSION_NAME} · ${installedApps.size} apps"
                                     } else {
                                         categorySubtitle
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.secondary,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -662,158 +663,50 @@ fun SettingsSheet(
                         }
                     }
 
-                    // Bento Overview + 2x2 Quick Controls (hidden while actively filtering a query)
+                    // Orion-Store Quick Toggles (2-column morphing pills)
                     if (searchQuery.isBlank()) {
-                        item(key = "aether_settings_hero") {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    // Live Setup Strip
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        SettingsStatusPill(
-                                            label = currentTheme.displayName,
-                                            accent = MaterialTheme.colorScheme.primary,
-                                            onClick = { selectedCategory = "personalization" }
-                                        )
-                                        SettingsStatusPill(
-                                            label = currentClockStyle.displayName,
-                                            accent = MaterialTheme.colorScheme.tertiary,
-                                            onClick = { selectedCategory = "layout" }
-                                        )
-                                        SettingsStatusPill(
-                                            label = appDrawerStyle.displayName,
-                                            accent = MaterialTheme.colorScheme.secondary,
-                                            onClick = { selectedCategory = "app_screen_styles" }
-                                        )
-                                    }
-
-                                    data class QuickTile(
-                                        val key: String,
-                                        val title: String,
-                                        val value: String,
-                                        val icon: ImageVector,
-                                        val tint: Color
-                                    )
-                                    val tiles = listOf(
-                                        QuickTile("personalization", "Wallpaper & Look", currentTheme.displayName, Icons.Outlined.Palette, Color(0xFF7C3AED)),
-                                        QuickTile("layout", "Home Screen", currentClockStyle.displayName, Icons.Outlined.Schedule, Color(0xFF0EA5E9)),
-                                        QuickTile("widgets", "Widgets & Glass", "6×12 Grid", Icons.Outlined.Widgets, Color(0xFF3B82F6)),
-                                        QuickTile("app_screen_styles", "App Drawer", appDrawerStyle.displayName, Icons.Outlined.ViewModule, Color(0xFF10B981))
-                                    )
-                                    tiles.chunked(2).forEach { rowTiles ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            rowTiles.forEach { tile ->
-                                                Surface(
-                                                    onClick = {
-                                                        LauncherHaptics.playClick(context)
-                                                        selectedCategory = tile.key
-                                                    },
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(30.dp)
-                                                                .clip(RoundedCornerShape(9.dp))
-                                                                .background(tile.tint.copy(alpha = 0.16f)),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = tile.icon,
-                                                                contentDescription = null,
-                                                                tint = tile.tint,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            Text(
-                                                                text = tile.title,
-                                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-                                                                color = MaterialTheme.colorScheme.onSurface,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                            Text(
-                                                                text = tile.value,
-                                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
+                        item(key = "orion_quick_toggles") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OrionSectionLabel(title = "Quick toggles")
+                                val quickRows = listOf(
+                                    listOf(
+                                        Triple("Scribble", Icons.Outlined.Draw, enableScribbleSearch) to { onScribbleSearchToggled(!enableScribbleSearch) },
+                                        Triple("BS Date", Icons.Outlined.CalendarMonth, homeElementsConfig.useBikramSambatDate) to {
+                                            onHomeElementsConfigChanged(homeElementsConfig.copy(useBikramSambatDate = !homeElementsConfig.useBikramSambatDate))
                                         }
-                                    }
-
-                                    // 1-Tap Quick Toggles Strip
+                                    ),
+                                    listOf(
+                                        Triple("Free Grid", Icons.Outlined.GridView, homeElementsConfig.freeGridEnabled) to {
+                                            onHomeElementsConfigChanged(homeElementsConfig.copy(freeGridEnabled = !homeElementsConfig.freeGridEnabled))
+                                        },
+                                        Triple("Sticky Note", Icons.Outlined.StickyNote2, showHomeStickyNote) to {
+                                            onShowHomeStickyNoteToggled(!showHomeStickyNote)
+                                        }
+                                    ),
+                                    listOf(
+                                        Triple("News Feed", Icons.Outlined.Newspaper, showNewsFeed) to {
+                                            onNewsFeedToggled(!showNewsFeed)
+                                        },
+                                        Triple("Double-Tap Sleep", Icons.Outlined.Bedtime, enableRootDoubleTapSleep) to {
+                                            onEnableRootDoubleTapSleepToggled(!enableRootDoubleTapSleep)
+                                        }
+                                    )
+                                )
+                                quickRows.forEach { row ->
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        FilterChip(
-                                            selected = homeElementsConfig.useBikramSambatDate,
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                onHomeElementsConfigChanged(homeElementsConfig.copy(useBikramSambatDate = !homeElementsConfig.useBikramSambatDate))
-                                            },
-                                            label = { Text("BS Date", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        FilterChip(
-                                            selected = homeElementsConfig.freeGridEnabled,
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                onHomeElementsConfigChanged(homeElementsConfig.copy(freeGridEnabled = !homeElementsConfig.freeGridEnabled))
-                                            },
-                                            label = { Text("Free Grid", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        FilterChip(
-                                            selected = enableScribbleSearch,
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                onScribbleSearchToggled(!enableScribbleSearch)
-                                            },
-                                            label = { Text("Scribble", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        FilterChip(
-                                            selected = showHomeStickyNote,
-                                            onClick = {
-                                                LauncherHaptics.playClick(context)
-                                                onShowHomeStickyNoteToggled(!showHomeStickyNote)
-                                            },
-                                            label = { Text("Sticky Note", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
+                                        row.forEach { (meta, action) ->
+                                            val (label, icon, checked) = meta
+                                            OrionQuickTile(
+                                                icon = icon,
+                                                label = label,
+                                                checked = checked,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = action
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -836,8 +729,15 @@ fun SettingsSheet(
                             val keywords: String
                         )
 
+                        LaunchedEffect(Unit) {
+                            com.freelauncher.app.data.service.HtmlWidgetStore.ensureLoaded(context)
+                        }
+                        val allHtmlWidgets by com.freelauncher.app.data.service.HtmlWidgetStore.widgets.collectAsState()
+                        val visibleHtmlCount = allHtmlWidgets.count { it.showInSelector }
+
                         val deepShortcuts = remember {
                             listOf(
+                                DeepSettingShortcut("HTML Widgets (Ginko) — Custom HTML/CSS/JS", "html_widgets", "HTML Widgets", "html ginko custom widget css js webview tap app"),
                                 DeepSettingShortcut("Color Theme (Catppuccin, Nord, OLED)", "personalization", "Themes & Visuals", "theme dark oled catppuccin nord pastel"),
                                 DeepSettingShortcut("Wallpaper, Dim & Tint", "personalization", "Themes & Visuals", "wallpaper lockscreen dim blur tint background"),
                                 DeepSettingShortcut("Design Elements & Liquid Glass", "personalization", "Themes & Visuals", "liquid glass blur frost material"),
@@ -870,7 +770,8 @@ fun SettingsSheet(
                             "LOOK & FEEL" to listOf(
                                 SettingsNavItem("personalization", "Themes & Visuals", "Themes, wallpaper, Liquid Glass & typography", Icons.Outlined.Palette, Color(0xFF7C3AED), currentTheme.displayName),
                                 SettingsNavItem("layout", "Home Screen", "Clock, quick actions, glance & search pill", Icons.Outlined.Schedule, Color(0xFF0EA5E9), currentClockStyle.displayName),
-                                SettingsNavItem("widgets", "Widgets & Glass", "6×12 widget grid, Sticky Notes, telemetry & Gemini AI", Icons.Outlined.Widgets, Color(0xFF3B82F6), "6×12 Grid")
+                                SettingsNavItem("html_widgets", "HTML Widgets", "Ginko custom HTML/CSS/JS widgets & tap apps", Icons.Outlined.Code, Color(0xFF06B6D4), "$visibleHtmlCount active"),
+                                SettingsNavItem("widgets", "Widgets & Glass", "100×100 widget grid, Sticky Notes, telemetry & AI", Icons.Outlined.Widgets, Color(0xFF3B82F6), "100×100 Grid")
                             ),
                             "APPS & DRAWER" to listOf(
                                 SettingsNavItem("app_screen_styles", "App Screen Styles", "Neo Minimal, iOS Library, Pixel Grid (3–7 cols) & search bar", Icons.Outlined.ViewModule, Color(0xFF10B981), appDrawerStyle.displayName),
@@ -953,119 +854,395 @@ fun SettingsSheet(
                                 }
                             }
 
-                            var anyGroupMatched = false
-                            groups.forEach { (sectionTitle, itemsInGroup) ->
-                                val filtered = if (searchQuery.isNotBlank()) {
-                                    itemsInGroup.filter {
-                                        it.title.contains(searchQuery, ignoreCase = true) ||
-                                        it.description.contains(searchQuery, ignoreCase = true) ||
-                                        (it.statusChip?.contains(searchQuery, ignoreCase = true) == true)
-                                    }
-                                } else itemsInGroup
+                            if (searchQuery.isBlank()) {
+                                OrionSectionLabel(title = "Everything else")
+                                val cs = MaterialTheme.colorScheme
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    // Hero card: Home Screen
+                                    OrionBentoCard(
+                                        title = "Home Screen",
+                                        description = "Clock, quick actions, glance & search pill",
+                                        icon = Icons.Outlined.Schedule,
+                                        accentColor = Color(0xFF3B82F6),
+                                        lobes = 9,
+                                        badge = currentClockStyle.displayName,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(146.dp)
+                                            .testTag("settings_category_layout"),
+                                        footerContent = {
+                                            Text(
+                                                text = "${homeQuickIconKeys.size} quick actions · ${if (homeElementsConfig.freeGridEnabled) "Free Grid" else "Preset"}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = LocalContentColor.current.copy(alpha = 0.82f)
+                                            )
+                                        },
+                                        onClick = { selectedCategory = "layout" }
+                                    )
 
-                                if (filtered.isNotEmpty()) {
-                                    anyGroupMatched = true
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        MetroSectionHeader(title = sectionTitle)
-                                        MaterialYouCard {
-                                            Column {
-                                                filtered.forEachIndexed { idx, item ->
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clickable {
-                                                                LauncherHaptics.playClick(context)
-                                                                if (item.key == "onboarding") {
-                                                                    onOpenOnboardingGuide()
-                                                                } else {
-                                                                    selectedCategory = item.key
-                                                                }
-                                                            }
-                                                            .padding(horizontal = 14.dp, vertical = 13.dp)
-                                                            .testTag("settings_category_${item.key}"),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                    ) {
-                                                        Box(
+                                    // Asymmetric row: Tall Themes & Visuals + Stacked HTML Widgets / Widgets & Glass
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(264.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OrionBentoCard(
+                                            title = "Look & feel",
+                                            description = "Theme, font & glass",
+                                            icon = Icons.Outlined.Palette,
+                                            accentColor = Color(0xFFA855F7),
+                                            lobes = 8,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("settings_category_personalization"),
+                                            footerContent = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy((-7).dp)) {
+                                                        listOf(cs.primary, cs.secondary, cs.tertiary).forEach { swatch ->
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(26.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(cs.surface)
+                                                                    .padding(2.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(swatch)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "${currentFont.displayName} · ${currentTheme.displayName}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = LocalContentColor.current.copy(alpha = 0.82f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            },
+                                            onClick = { selectedCategory = "personalization" }
+                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OrionBentoCard(
+                                                title = "HTML Widgets",
+                                                description = null,
+                                                icon = Icons.Outlined.Code,
+                                                accentColor = Color(0xFF06B6D4),
+                                                lobes = 6,
+                                                compact = true,
+                                                badge = "$visibleHtmlCount",
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .weight(1f)
+                                                    .testTag("settings_category_html_widgets"),
+                                                onClick = { selectedCategory = "html_widgets" }
+                                            )
+                                            OrionBentoCard(
+                                                title = "Widgets",
+                                                description = null,
+                                                icon = Icons.Outlined.Widgets,
+                                                accentColor = Color(0xFFF97316),
+                                                lobes = 10,
+                                                compact = true,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .weight(1f)
+                                                    .testTag("settings_category_widgets"),
+                                                onClick = { selectedCategory = "widgets" }
+                                            )
+                                        }
+                                    }
+
+                                    // 2-col row: App Drawer + Apps & Icons
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(132.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OrionBentoCard(
+                                            title = "App Drawer",
+                                            description = null,
+                                            icon = Icons.Outlined.ViewModule,
+                                            accentColor = Color(0xFF10B981),
+                                            lobes = 4,
+                                            compact = true,
+                                            badge = appDrawerStyle.displayName,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("settings_category_app_screen_styles"),
+                                            onClick = { selectedCategory = "app_screen_styles" }
+                                        )
+                                        OrionBentoCard(
+                                            title = "Apps & Icons",
+                                            description = null,
+                                            icon = Icons.Outlined.Apps,
+                                            accentColor = Color(0xFF6366F1),
+                                            lobes = 6,
+                                            compact = true,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("settings_category_apps"),
+                                            onClick = { selectedCategory = "apps" }
+                                        )
+                                    }
+
+                                    // Full-width: Gestures & Scribble
+                                    OrionBentoCard(
+                                        title = "Gestures & Scribble",
+                                        description = "Spatial page manager, split shade & ink tuner",
+                                        icon = Icons.Outlined.TouchApp,
+                                        accentColor = Color(0xFFF59E0B),
+                                        lobes = 8,
+                                        badge = if (enableScribbleSearch) "Scribble On" else null,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(132.dp)
+                                            .testTag("settings_category_gestures"),
+                                        onClick = { selectedCategory = "gestures" }
+                                    )
+
+                                    // 2-col row: Focus & Security + News & Reader
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(130.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OrionBentoCard(
+                                            title = "Security",
+                                            description = null,
+                                            icon = Icons.Outlined.Lock,
+                                            accentColor = Color(0xFFEC4899),
+                                            lobes = 9,
+                                            compact = true,
+                                            badge = if (lockedAppPackages.isNotEmpty()) "${lockedAppPackages.size}" else null,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("settings_category_focus"),
+                                            onClick = { selectedCategory = "focus" }
+                                        )
+                                        OrionBentoCard(
+                                            title = "News",
+                                            description = null,
+                                            icon = Icons.Outlined.Newspaper,
+                                            accentColor = Color(0xFF14B8A6),
+                                            lobes = 5,
+                                            compact = true,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("settings_category_feeds"),
+                                            onClick = { selectedCategory = "feeds" }
+                                        )
+                                    }
+
+                                    // 2-col row: Power Suite + Backup & Restore
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(126.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OrionBentoCard(
+                                            title = "Power Suite",
+                                            description = null,
+                                            icon = Icons.Outlined.Bolt,
+                                            accentColor = Color(0xFF0EA5E9),
+                                            lobes = 7,
+                                            compact = true,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("settings_category_power_suite"),
+                                            onClick = { selectedCategory = "power_suite" }
+                                        )
+                                        OrionBentoCard(
+                                            title = "Backup",
+                                            description = null,
+                                            icon = Icons.Outlined.Backup,
+                                            accentColor = Color(0xFFD946EF),
+                                            lobes = 6,
+                                            compact = true,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("settings_category_backup"),
+                                            onClick = { selectedCategory = "backup" }
+                                        )
+                                    }
+
+                                    // 2-col row: Gesture Guide + About
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(118.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OrionBentoCard(
+                                            title = "Guide",
+                                            description = null,
+                                            icon = Icons.Outlined.Explore,
+                                            accentColor = Color(0xFF8B5CF6),
+                                            lobes = 4,
+                                            compact = true,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                            onClick = { onOpenOnboardingGuide() }
+                                        )
+                                        OrionBentoCard(
+                                            title = "About",
+                                            description = null,
+                                            icon = Icons.Outlined.Info,
+                                            accentColor = Color(0xFF64748B),
+                                            lobes = 8,
+                                            compact = true,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("settings_category_about"),
+                                            onClick = { selectedCategory = "about" }
+                                        )
+                                    }
+
+                                    if (developerOptionsUnlocked) {
+                                        OrionBentoCard(
+                                            title = "Developer Options",
+                                            description = "Motion curves, haptic motor & drawer overrides",
+                                            icon = Icons.Outlined.Code,
+                                            accentColor = Color(0xFFEAB308),
+                                            lobes = 10,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(112.dp)
+                                                .testTag("settings_category_developer"),
+                                            onClick = { selectedCategory = "developer" }
+                                        )
+                                    }
+                                }
+                            } else {
+                                var anyGroupMatched = false
+                                groups.forEach { (sectionTitle, itemsInGroup) ->
+                                    val filtered = itemsInGroup.filter {
+                                        it.title.contains(searchQuery, ignoreCase = true) ||
+                                            it.description.contains(searchQuery, ignoreCase = true) ||
+                                            (it.statusChip?.contains(searchQuery, ignoreCase = true) == true)
+                                    }
+
+                                    if (filtered.isNotEmpty()) {
+                                        anyGroupMatched = true
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetroSectionHeader(title = sectionTitle)
+                                            MaterialYouCard {
+                                                Column {
+                                                    filtered.forEachIndexed { idx, item ->
+                                                        Row(
                                                             modifier = Modifier
-                                                                .size(38.dp)
-                                                                .clip(RoundedCornerShape(11.dp))
-                                                                .background(item.tint.copy(alpha = 0.14f)),
-                                                            contentAlignment = Alignment.Center
+                                                                .fillMaxWidth()
+                                                                .clickable {
+                                                                    LauncherHaptics.playClick(context)
+                                                                    if (item.key == "onboarding") {
+                                                                        onOpenOnboardingGuide()
+                                                                    } else {
+                                                                        selectedCategory = item.key
+                                                                    }
+                                                                }
+                                                                .padding(horizontal = 14.dp, vertical = 13.dp)
+                                                                .testTag("settings_category_${item.key}"),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                         ) {
-                                                            Icon(
-                                                                imageVector = item.icon,
-                                                                contentDescription = null,
-                                                                tint = item.tint,
-                                                                modifier = Modifier.size(19.dp)
-                                                            )
-                                                        }
-                                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                            Text(
-                                                                text = item.title,
-                                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
-                                                                color = MaterialTheme.colorScheme.onSurface,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                            Text(
-                                                                text = item.description,
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = MaterialTheme.colorScheme.secondary,
-                                                                maxLines = 2,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                        }
-                                                        if (!item.statusChip.isNullOrBlank()) {
-                                                            Surface(
-                                                                shape = RoundedCornerShape(8.dp),
-                                                                color = item.tint.copy(alpha = 0.12f),
-                                                                modifier = Modifier.widthIn(max = 108.dp)
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(38.dp)
+                                                                    .clip(OrionScallopShape(6))
+                                                                    .background(item.tint.copy(alpha = 0.16f)),
+                                                                contentAlignment = Alignment.Center
                                                             ) {
-                                                                Text(
-                                                                    text = item.statusChip,
-                                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 10.sp),
-                                                                    color = item.tint,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis,
-                                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                                Icon(
+                                                                    imageVector = item.icon,
+                                                                    contentDescription = null,
+                                                                    tint = item.tint,
+                                                                    modifier = Modifier.size(19.dp)
                                                                 )
                                                             }
+                                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                Text(
+                                                                    text = item.title,
+                                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                Text(
+                                                                    text = item.description,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.secondary,
+                                                                    maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                            if (!item.statusChip.isNullOrBlank()) {
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(8.dp),
+                                                                    color = item.tint.copy(alpha = 0.12f),
+                                                                    modifier = Modifier.widthIn(max = 108.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = item.statusChip,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 10.sp),
+                                                                        color = item.tint,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                                    )
+                                                                }
+                                                            }
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.ChevronRight,
+                                                                contentDescription = "Open ${item.title}",
+                                                                tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
                                                         }
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.ChevronRight,
-                                                            contentDescription = "Open ${item.title}",
-                                                            tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    }
-                                                    if (idx < filtered.lastIndex) {
-                                                        HorizontalDivider(
-                                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
-                                                            modifier = Modifier.padding(start = 67.dp, end = 16.dp)
-                                                        )
+                                                        if (idx < filtered.lastIndex) {
+                                                            HorizontalDivider(
+                                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
+                                                                modifier = Modifier.padding(start = 67.dp, end = 16.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            if (searchQuery.isNotBlank() && !anyGroupMatched && deepShortcuts.none {
-                                    it.title.contains(searchQuery, ignoreCase = true) ||
-                                        it.keywords.contains(searchQuery, ignoreCase = true) ||
-                                        it.categoryLabel.contains(searchQuery, ignoreCase = true)
-                                }) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "No settings match \"$searchQuery\"",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
+                                if (!anyGroupMatched && deepShortcuts.none {
+                                        it.title.contains(searchQuery, ignoreCase = true) ||
+                                            it.keywords.contains(searchQuery, ignoreCase = true) ||
+                                            it.categoryLabel.contains(searchQuery, ignoreCase = true)
+                                    }) {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "No settings match \"$searchQuery\"",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2051,6 +2228,15 @@ fun SettingsSheet(
                             onRunGeminiSmartCategorization = onRunGeminiSmartCategorization,
                             onDismiss = onDismiss
                         )
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // 2C. GINKO HTML WIDGETS SUB-PAGE
+                // -------------------------------------------------------------
+                if (selectedCategory == "html_widgets") {
+                    item(key = "page_html_widgets") {
+                        HtmlWidgetsSettingsContent(installedApps = installedApps)
                     }
                 }
 
@@ -4723,7 +4909,7 @@ fun MaterialYouCard(
 ) {
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 18.dp
+        cornerRadius = 26.dp
     ) {
         content()
     }

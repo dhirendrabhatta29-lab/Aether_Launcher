@@ -63,8 +63,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.window.Dialog
 import com.freelauncher.app.data.models.BoundWidgetItem
+import com.freelauncher.app.data.service.HtmlWidgetItem
+import com.freelauncher.app.data.service.HtmlWidgetStore
 import com.freelauncher.app.ui.components.DefaultWidgetsCatalog
 import com.freelauncher.app.ui.components.ExtraDefaultWidgetCard
+import com.freelauncher.app.ui.components.HtmlWidgetCard
 import com.freelauncher.app.ui.components.LiquidGlassCard
 import com.freelauncher.app.ui.components.LiquidGlassWidgetTransformer
 import com.freelauncher.app.ui.theme.LiquidGlassPreset
@@ -122,6 +125,17 @@ fun WidgetsScreen(
 
     val prefs = remember(context) {
         context.getSharedPreferences("aether_widgets_prefs", android.content.Context.MODE_PRIVATE)
+    }
+
+    LaunchedEffect(Unit) {
+        HtmlWidgetStore.ensureLoaded(context)
+    }
+    val allHtmlWidgets by HtmlWidgetStore.widgets.collectAsState()
+    val visibleHtmlWidgets = remember(allHtmlWidgets) {
+        allHtmlWidgets.filter { it.showInSelector }
+    }
+    val htmlWidgetById = remember(visibleHtmlWidgets) {
+        visibleHtmlWidgets.associateBy { it.id }
     }
 
     val validExtraIds = remember { DefaultWidgetsCatalog.all.map { it.id }.toSet() - "dashboard" }
@@ -188,14 +202,24 @@ fun WidgetsScreen(
         mutableStateOf(initial)
     }
 
+    var enabledHtmlWidgetIds by remember {
+        val saved = prefs.getString("enabled_html_widgets", "") ?: ""
+        mutableStateOf(saved.split(",").filter { it.isNotBlank() }.distinct())
+    }
+    val activeHtmlWidgetIds = remember(enabledHtmlWidgetIds, htmlWidgetById) {
+        enabledHtmlWidgetIds.filter { it in htmlWidgetById }
+    }
+
     val activeTokens = remember(
         showDashboardRow,
         enabledExtraDefaults,
+        activeHtmlWidgetIds,
         state.boundWidgets
     ) {
         buildList {
             if (showDashboardRow) add("def:dashboard")
             enabledExtraDefaults.forEach { add("extra:$it") }
+            activeHtmlWidgetIds.forEach { add("html:$it") }
             state.boundWidgets.forEach { add("bound:${it.appWidgetId}") }
         }.distinct()
     }
@@ -234,6 +258,10 @@ fun WidgetsScreen(
             val c6 = DefaultWidgetsCatalog.all.find { it.id == id }?.defaultColSpan ?: 6
             ((c6 * GRID_COLUMNS + 3) / 6).coerceIn(MIN_COL_SPAN, GRID_COLUMNS)
         }
+        token.startsWith("html:") -> {
+            val id = token.removePrefix("html:")
+            htmlWidgetById[id]?.defaultColSpan?.coerceIn(MIN_COL_SPAN, GRID_COLUMNS) ?: GRID_COLUMNS
+        }
         else -> GRID_COLUMNS
     }
 
@@ -243,6 +271,10 @@ fun WidgetsScreen(
             val id = token.removePrefix("extra:")
             val r12 = DefaultWidgetsCatalog.all.find { it.id == id }?.defaultRowSpan ?: 4
             ((r12 * MAX_ROW_SPAN + 6) / 12).coerceIn(MIN_ROW_SPAN, MAX_ROW_SPAN)
+        }
+        token.startsWith("html:") -> {
+            val id = token.removePrefix("html:")
+            htmlWidgetById[id]?.defaultRowSpan?.coerceIn(MIN_ROW_SPAN, MAX_ROW_SPAN) ?: 34
         }
         token.startsWith("bound:") -> 42
         else -> 42
@@ -338,6 +370,10 @@ fun WidgetsScreen(
             val id = token.removePrefix("extra:")
             DefaultWidgetsCatalog.all.find { it.id == id }?.title ?: id
         }
+        token.startsWith("html:") -> {
+            val id = token.removePrefix("html:")
+            htmlWidgetById[id]?.name ?: "HTML Widget"
+        }
         token.startsWith("bound:") -> {
             val wid = token.removePrefix("bound:").toIntOrNull()
             state.boundWidgets.find { it.appWidgetId == wid }?.label ?: "Widget #$wid"
@@ -428,6 +464,26 @@ fun WidgetsScreen(
                 prefs.edit().putString("enabled_extra_defaults", next.joinToString(",")).apply()
             }
         }
+    }
+
+    fun addHtmlWidget(id: String) {
+        if (id !in enabledHtmlWidgetIds) {
+            val next = (enabledHtmlWidgetIds + id).distinct()
+            enabledHtmlWidgetIds = next
+            prefs.edit().putString("enabled_html_widgets", next.joinToString(",")).apply()
+        }
+        val token = "html:$id"
+        if (token !in unifiedOrder) {
+            val nextOrder = (unifiedOrder + token).distinct()
+            unifiedOrder = nextOrder
+            prefs.edit().putString("unified_widget_order", nextOrder.joinToString(",")).apply()
+        }
+    }
+
+    fun removeHtmlWidget(id: String) {
+        val next = enabledHtmlWidgetIds.filter { it != id }
+        enabledHtmlWidgetIds = next
+        prefs.edit().putString("enabled_html_widgets", next.joinToString(",")).apply()
     }
 
     val boundWidgetById = remember(state.boundWidgets) {
@@ -809,6 +865,7 @@ fun WidgetsScreen(
                                                 state = state,
                                                 dashboardHeightDp = dashboardHeightDp,
                                                 boundWidgetById = boundWidgetById,
+                                                htmlWidgetById = htmlWidgetById,
                                                 appWidgetHost = appWidgetHost,
                                                 appWidgetManager = appWidgetManager,
                                                 canMoveUp = idx > 0,
@@ -818,6 +875,7 @@ fun WidgetsScreen(
                                                 onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
                                                 onRowSpanChanged = { newRows -> setTokenRowSpan(pageToken, newRows) },
                                                 onRemoveDefault = { removeDefaultWidget(it) },
+                                                onRemoveHtmlWidget = { removeHtmlWidget(it) },
                                                 onTogglePinToHome = onTogglePinToHome,
                                                 onRemoveBoundWidget = onRemoveBoundWidget,
                                                 onUpdateWidgetHeight = onUpdateWidgetHeight,
@@ -856,6 +914,7 @@ fun WidgetsScreen(
                                         state = state,
                                         dashboardHeightDp = dashboardHeightDp,
                                         boundWidgetById = boundWidgetById,
+                                        htmlWidgetById = htmlWidgetById,
                                         appWidgetHost = appWidgetHost,
                                         appWidgetManager = appWidgetManager,
                                         canMoveUp = idx > 0,
@@ -865,6 +924,7 @@ fun WidgetsScreen(
                                         onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
                                         onRowSpanChanged = { newRows -> setTokenRowSpan(token, newRows) },
                                         onRemoveDefault = { removeDefaultWidget(it) },
+                                        onRemoveHtmlWidget = { removeHtmlWidget(it) },
                                         onTogglePinToHome = onTogglePinToHome,
                                         onRemoveBoundWidget = onRemoveBoundWidget,
                                         onUpdateWidgetHeight = onUpdateWidgetHeight,
@@ -913,6 +973,7 @@ fun WidgetsScreen(
                                             state = state,
                                             dashboardHeightDp = dashboardHeightDp,
                                             boundWidgetById = boundWidgetById,
+                                            htmlWidgetById = htmlWidgetById,
                                             appWidgetHost = appWidgetHost,
                                             appWidgetManager = appWidgetManager,
                                             canMoveUp = idx > 0,
@@ -922,6 +983,7 @@ fun WidgetsScreen(
                                             onColSpanChanged = { newCols -> setTokenColSpan(token, newCols) },
                                             onRowSpanChanged = { newRows -> setTokenRowSpan(token, newRows) },
                                             onRemoveDefault = { removeDefaultWidget(it) },
+                                            onRemoveHtmlWidget = { removeHtmlWidget(it) },
                                             onTogglePinToHome = onTogglePinToHome,
                                             onRemoveBoundWidget = onRemoveBoundWidget,
                                             onUpdateWidgetHeight = onUpdateWidgetHeight,
@@ -1045,11 +1107,21 @@ fun WidgetsScreen(
         InstalledWidgetPickerDialog(
             appWidgetManager = appWidgetManager,
             activeDefaultWidgetIds = activeDefaults,
+            availableHtmlWidgets = visibleHtmlWidgets,
+            activeHtmlWidgetIds = activeHtmlWidgetIds.toSet(),
             onToggleDefaultWidget = { defId ->
                 if (defId in activeDefaults) {
                     removeDefaultWidget(defId)
                 } else {
                     addDefaultWidget(defId)
+                    showWidgetCatalogDialog = false
+                }
+            },
+            onToggleHtmlWidget = { htmlId ->
+                if (htmlId in activeHtmlWidgetIds) {
+                    removeHtmlWidget(htmlId)
+                } else {
+                    addHtmlWidget(htmlId)
                     showWidgetCatalogDialog = false
                 }
             },
@@ -1337,6 +1409,7 @@ private fun GridWidgetSlot(
     state: LauncherUiState,
     dashboardHeightDp: Int,
     boundWidgetById: Map<Int, BoundWidgetItem>,
+    htmlWidgetById: Map<String, HtmlWidgetItem> = emptyMap(),
     appWidgetHost: AppWidgetHost?,
     appWidgetManager: AppWidgetManager?,
     canMoveUp: Boolean,
@@ -1346,6 +1419,7 @@ private fun GridWidgetSlot(
     onColSpanChanged: (Int) -> Unit,
     onRowSpanChanged: (Int) -> Unit,
     onRemoveDefault: (String) -> Unit,
+    onRemoveHtmlWidget: (String) -> Unit = {},
     onTogglePinToHome: (Int) -> Unit,
     onRemoveBoundWidget: (Int) -> Unit,
     onUpdateWidgetHeight: (Int, Int) -> Unit,
@@ -1482,6 +1556,33 @@ private fun GridWidgetSlot(
                     heightDp = targetHeightDp,
                     onLaunchApp = onLaunchApp
                 )
+            }
+        }
+
+        token.startsWith("html:") -> {
+            val htmlId = token.removePrefix("html:")
+            val htmlItem = htmlWidgetById[htmlId]
+            if (htmlItem != null) {
+                SnapGridWidgetContainer(
+                    widgetKey = token,
+                    isLocked = state.isWidgetsLayoutLocked,
+                    colSpan = colSpan,
+                    rowSpan = rowSpan,
+                    canMoveUp = canMoveUp,
+                    canMoveDown = canMoveDown,
+                    onMoveUp = onMoveUp,
+                    onMoveDown = onMoveDown,
+                    onColSpanChanged = onColSpanChanged,
+                    onRowSpanChanged = onRowSpanChanged,
+                    onRemove = { onRemoveHtmlWidget(htmlId) },
+                    onResizingChanged = onResizingChanged
+                ) { targetHeightDp ->
+                    HtmlWidgetCard(
+                        item = htmlItem,
+                        state = state,
+                        heightDp = targetHeightDp
+                    )
+                }
             }
         }
 
@@ -2055,7 +2156,10 @@ private fun LiquidGlassAppWidgetCard(
 private fun InstalledWidgetPickerDialog(
     appWidgetManager: AppWidgetManager?,
     activeDefaultWidgetIds: Set<String> = emptySet(),
+    availableHtmlWidgets: List<HtmlWidgetItem> = emptyList(),
+    activeHtmlWidgetIds: Set<String> = emptySet(),
     onToggleDefaultWidget: (String) -> Unit = {},
+    onToggleHtmlWidget: (String) -> Unit = {},
     onSelectProvider: (AppWidgetProviderInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -2076,6 +2180,13 @@ private fun InstalledWidgetPickerDialog(
         if (q.isBlank()) DefaultWidgetsCatalog.all
         else DefaultWidgetsCatalog.all.filter {
             it.title.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true) || it.styleTag.contains(q, ignoreCase = true)
+        }
+    }
+    val filteredHtmlWidgets = remember(availableHtmlWidgets, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isBlank()) availableHtmlWidgets
+        else availableHtmlWidgets.filter {
+            it.name.contains(q, ignoreCase = true) || it.launchAppPackage.contains(q, ignoreCase = true)
         }
     }
     val filteredProviders = remember(providers, searchQuery) {
@@ -2167,6 +2278,77 @@ private fun InstalledWidgetPickerDialog(
                                             }
                                         }
                                         Text(def.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (isAdded) {
+                                        Text("Added", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                                    } else {
+                                        Icon(Icons.Default.Add, contentDescription = "Add", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredHtmlWidgets.isNotEmpty()) {
+                        item(key = "header_html_widgets") {
+                            Text(
+                                text = "HTML WIDGETS (GINKO) (${filteredHtmlWidgets.size})",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+                            )
+                        }
+                        itemsIndexed(filteredHtmlWidgets, key = { _, hw -> "hw_${hw.id}" }) { _, hw ->
+                            val isAdded = hw.id in activeHtmlWidgetIds
+                            val appLabel = remember(hw.launchAppPackage) {
+                                if (hw.launchAppPackage.isBlank()) null
+                                else try {
+                                    pm.getApplicationLabel(pm.getApplicationInfo(hw.launchAppPackage, 0)).toString()
+                                } catch (_: Throwable) {
+                                    hw.launchAppPackage
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isAdded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                modifier = Modifier.fillMaxWidth().clickable { onToggleHtmlWidget(hw.id) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 76.dp, height = 56.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                                            .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "</>\nHTML",
+                                            fontSize = 10.sp,
+                                            lineHeight = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(hw.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)) {
+                                                Text("Ginko", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                            }
+                                        }
+                                        Text(
+                                            text = if (appLabel != null) "Tap opens $appLabel" else "Custom HTML/CSS/JS widget",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     if (isAdded) {
                                         Text("Added", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
