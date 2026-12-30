@@ -2145,7 +2145,6 @@ private fun InstalledWidgetPickerDialog(
                                             "battery_health" -> "89%\n3.9V"
                                             "barometer_pressure" -> "1013 hPa\nBARO"
                                             "gps_altimeter" -> "1350 m\nGPS ALT"
-                                            "minus_budget" -> "NPR\nMINUS"
                                             "upcoming_countdown" -> "14d\nCOUNT"
                                             "compass_bubble_level" -> "0.0°\nLEVEL"
                                             "decibel_meter" -> "42 dB\nQUIET"

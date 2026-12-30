@@ -1,11 +1,8 @@
 package com.freelauncher.app
 
 import com.freelauncher.app.data.service.AetherCommandPetEngine
-import com.freelauncher.app.data.service.MinusBudgetBridge
 import com.freelauncher.app.ui.util.BikramSambatCalendar
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,22 +14,6 @@ class AetherPhase23UnitTest {
         assertEquals("१५", BikramSambatCalendar.toDevanagariDigits("15"))
         assertEquals("पुष", BikramSambatCalendar.DEVANAGARI_MONTH_NAMES[8])
         assertEquals(7, BikramSambatCalendar.DEVANAGARI_WEEKDAYS.size)
-    }
-
-    @Test
-    fun minusQuickExpense_parsesValidAndRejectsInvalid() {
-        val q1 = MinusBudgetBridge.parseQuickExpense("-250 coffee")
-        assertNotNull(q1)
-        assertEquals(250.0, q1!!.amount, 0.01)
-        assertEquals("coffee", q1.label)
-
-        val q2 = MinusBudgetBridge.parseQuickExpense("minus 120.50 lunch")
-        assertNotNull(q2)
-        assertEquals(120.50, q2!!.amount, 0.01)
-        assertEquals("lunch", q2.label)
-
-        assertNull(MinusBudgetBridge.parseQuickExpense("chrome"))
-        assertNull(MinusBudgetBridge.parseQuickExpense("250"))
     }
 
     @Test

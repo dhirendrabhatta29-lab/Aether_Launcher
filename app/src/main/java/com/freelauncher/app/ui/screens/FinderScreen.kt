@@ -521,52 +521,6 @@ fun FinderScreen(
                             )
                         }
                     } else {
-                        val quickMinusExpense = com.freelauncher.app.data.service.MinusBudgetBridge.parseQuickExpense(state.finderQuery)
-                        if (quickMinusExpense != null) {
-                            item(key = "finder_minus_quick_expense") {
-                                LiquidGlassCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            LauncherHaptics.playClick(context)
-                                            com.freelauncher.app.data.service.MinusBudgetBridge.openMinusApp(
-                                                context = context,
-                                                prefillAmount = quickMinusExpense.amount,
-                                                prefillNote = quickMinusExpense.label
-                                            )
-                                            onFinderQueryChange("")
-                                        },
-                                    cornerRadius = 18.dp
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Log Expense in Minus: -${quickMinusExpense.amount}",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Text(
-                                                text = quickMinusExpense.label,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                        }
-                                        Text(
-                                            text = "MINUS",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
                         // One-Tap Root Quick Toggles & System Commands
                         if (matchingRootCommands.isNotEmpty()) {
                             items(matchingRootCommands, key = { "root_cmd_${it.id}" }) { cmd ->

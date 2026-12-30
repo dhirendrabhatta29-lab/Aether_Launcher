@@ -74,7 +74,6 @@ object DefaultWidgetsCatalog {
         DefaultWidgetDef("world_clock", "Dual World Clock", "Display live time for up to 2 selectable countries", "Smart", 168, 3, 4),
         DefaultWidgetDef("screen_time_glance", "Screen Time & Focus", "Today's active screen hours, unlocks & phone-free pace", "Wellbeing", 168, 6, 4),
         DefaultWidgetDef("upcoming_countdown", "Milestone Countdown", "Pick any calendar date & count down days left", "Smart", 168, 3, 4),
-        DefaultWidgetDef("minus_budget", "Minus Budget", "Live daily spending, remaining budget & recent expenses", "Finance", 168, 6, 4),
         DefaultWidgetDef("smart_breathing", "Mindful Breathing Pacer", "Interactive 4-4 calm breathing guide", "Mindful", 168, 3, 4),
         DefaultWidgetDef("smart_quick_apps", "Quick Apps Dock", "Instant launch bar for your pinned apps", "Smart", 80, 6, 2)
     )
@@ -112,114 +111,10 @@ fun ExtraDefaultWidgetCard(
                 "world_clock" -> WorldClockWidgetContent(context)
                 "screen_time_glance" -> ScreenTimeGlanceContent(state)
                 "upcoming_countdown" -> UpcomingCountdownContent(context)
-                "minus_budget" -> MinusBudgetWidgetContent(context)
                 "smart_breathing" -> SmartBreathingContent()
                 "smart_quick_apps" -> SmartQuickAppsContent(state, onLaunchApp)
                 else -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                     Text(widgetId, color = MaterialTheme.colorScheme.onSurface)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MinusBudgetWidgetContent(context: Context) {
-    var summary by remember { mutableStateOf<com.freelauncher.app.data.service.MinusBudgetBridge.MinusSummary?>(null) }
-    var refreshTick by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(refreshTick) {
-        summary = com.freelauncher.app.data.service.MinusBudgetBridge.readSnapshot(context)
-    }
-
-    val accent = MaterialTheme.colorScheme.primary
-    val snap = summary
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .clickable {
-                LauncherHaptics.playClick(context)
-                com.freelauncher.app.data.service.MinusBudgetBridge.openMinusApp(context)
-            }
-            .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "MINUS BUDGET",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
-                color = accent
-            )
-            Text(
-                text = "Refresh",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        LauncherHaptics.playTick(context)
-                        refreshTick++
-                    }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
-
-        if (snap == null) {
-            Text("Loading Minus...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-        } else if (!snap.isInstalled) {
-            Text("Minus app not installed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-        } else if (!snap.hasData) {
-            Text("Tap to open Minus · Grant root to sync budget", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-        } else {
-            val pct = if (snap.totalBudget > 0.0) (snap.totalSpent / snap.totalBudget).toFloat().coerceIn(0f, 1f) else 0f
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = String.format(Locale.US, "%s %.0f left", snap.currencyCode, snap.remaining),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = if (snap.remaining >= 0) MaterialTheme.colorScheme.onSurface else Color(0xFFF87171)
-                )
-                Text(
-                    text = String.format(Locale.US, "Spent %.0f of %.0f", snap.totalSpent, snap.totalBudget),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(pct)
-                            .clip(CircleShape)
-                            .background(if (pct > 0.9f) Color(0xFFF87171) else accent)
-                    )
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                snap.recentTransactions.take(2).forEach { tx ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            text = tx.comment,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = String.format(Locale.US, "-%.0f", tx.amount),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = accent
-                        )
-                    }
                 }
             }
         }
@@ -439,9 +334,7 @@ private fun SolarDayYearChronometerContent() {
     val dayPct = (minsToday / 1440f).coerceIn(0f, 1f)
     val remainMins = (1440 - minsToday).coerceAtLeast(0)
     val dayOfWeek = ((cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY) + 7) % 7
-    val weekPct = ((dayOfWeek + dayPct) / 7f).coerceIn(0f, 1f)
 
-    // Bikram Sambat month & year progress (item 5)
     val todayBs = remember(now) {
         BikramSambatCalendar.adToBs(
             cal.get(Calendar.YEAR),
@@ -449,189 +342,182 @@ private fun SolarDayYearChronometerContent() {
             cal.get(Calendar.DAY_OF_MONTH)
         )
     }
-    val bsMonthDays = remember(todayBs.year, todayBs.month) {
-        BikramSambatCalendar.daysInBsMonth(todayBs.year, todayBs.month).coerceAtLeast(1)
-    }
-    val bsMonthPct = (todayBs.day.toFloat() / bsMonthDays.toFloat()).coerceIn(0f, 1f)
     val bsDoy = remember(todayBs) { BikramSambatCalendar.dayOfYearBs(todayBs) }
     val bsYearDays = remember(todayBs.year) { BikramSambatCalendar.daysInBsYear(todayBs.year).coerceAtLeast(365) }
     val bsYearPct = (bsDoy.toFloat() / bsYearDays.toFloat()).coerceIn(0f, 1f)
-
-    val phase = when (cal.get(Calendar.HOUR_OF_DAY)) {
-        in 5..8 -> "Dawn Rhythm"
-        in 9..11 -> "Peak Focus"
-        in 12..16 -> "Afternoon Flow"
-        in 17..20 -> "Golden Wind-Down"
-        else -> "Rest & Night"
-    }
-
     val bsDaysRemaining = (bsYearDays - bsDoy).coerceAtLeast(0)
     val currentHour = cal.get(Calendar.HOUR_OF_DAY)
+
+    val phase = when (currentHour) {
+        in 5..8 -> "DAWN"
+        in 9..11 -> "MORNING"
+        in 12..16 -> "AFTERNOON"
+        in 17..20 -> "EVENING"
+        else -> "NIGHT"
+    }
+
     val accent = MaterialTheme.colorScheme.primary
-    val remainingCellColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    val todayOutlineColor = MaterialTheme.colorScheme.onSurface
+    val trackMuted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    val tickColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Editorial two-tier header: Phase + large tabular Year %
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        // Module 1: Macro BS Year Instrument
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = phase.uppercase(),
+                    text = "YEAR ${todayBs.year} BS",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
+                        letterSpacing = 1.6.sp,
                         fontSize = 10.sp
                     ),
-                    color = accent
+                    color = MaterialTheme.colorScheme.secondary
                 )
                 Text(
-                    text = "${todayBs.year} BS · ${bsDoy}/${bsYearDays}d",
-                    style = MaterialTheme.typography.titleMedium.copy(
+                    text = "$bsDoy/$bsYearDays · ${(bsYearPct * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            // Dieter Rams / Nothing precision track with 12 month ticks + single accent marker dot
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+            ) {
+                val trackH = 2.5.dp.toPx()
+                val cy = size.height / 2f
+                val topY = cy - trackH / 2f
+                drawRoundRect(
+                    color = trackMuted,
+                    topLeft = Offset(0f, topY),
+                    size = Size(size.width, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                )
+                val fillW = (size.width * bsYearPct).coerceIn(2f, size.width)
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(0f, topY),
+                    size = Size(fillW, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                )
+                for (m in 1 until 12) {
+                    val tx = size.width * (m / 12f)
+                    drawLine(
+                        color = tickColor,
+                        start = Offset(tx, cy - 4.dp.toPx()),
+                        end = Offset(tx, cy + 4.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                drawCircle(
+                    color = accent,
+                    radius = 4.2.dp.toPx(),
+                    center = Offset(fillW, cy)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${todayBs.shortMonthName} ${todayBs.day} · Day ${dayOfWeek + 1}/7",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = "${bsDaysRemaining}d remaining",
+                    style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum"
                     ),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = accent
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+        // Module 2: Micro Day Chronometer
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${remainMins / 60}H ${remainMins % 60}M LEFT",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            fontFeatureSettings = "tnum",
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = phase,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        ),
+                        color = accent
+                    )
+                }
                 Text(
                     text = "${(dayPct * 100).toInt()}%",
-                    style = MaterialTheme.typography.headlineMedium.copy(
+                    style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
                         fontFeatureSettings = "tnum"
                     ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "${remainMins / 60}h ${remainMins % 60}m left",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.secondary
-                )
             }
-        }
 
-        // Glowing day progress capsule bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(CircleShape)
-                .background(remainingCellColor)
-        ) {
-            Box(
+            // 24-hour clean dot track (pure dots, zero outline rings)
+            Canvas(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(dayPct.coerceIn(0.02f, 1f))
-                    .clip(CircleShape)
-                    .background(accent)
-            )
-        }
+                    .fillMaxWidth()
+                    .height(10.dp)
+            ) {
+                val totalDots = 24
+                val spacing = 3.dp.toPx()
+                val dotW = ((size.width - (totalDots - 1) * spacing) / totalDots).coerceAtLeast(1f)
+                val dotSize = minOf(dotW, size.height)
+                val totalW = totalDots * dotSize + (totalDots - 1) * spacing
+                val startX = ((size.width - totalW) / 2f).coerceAtLeast(0f)
+                val startY = ((size.height - dotSize) / 2f).coerceAtLeast(0f)
+                val radius = CornerRadius(dotSize / 2f, dotSize / 2f)
 
-        // 3 clean dot-matrix cards for Week, BS Month, and BS Year
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChronoMiniStat(
-                label = "Week",
-                totalDots = 7,
-                filledDots = dayOfWeek + 1,
-                currentDotIndex = dayOfWeek,
-                rows = 1,
-                suffix = "${(weekPct * 100).toInt()}%",
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
-                    .padding(horizontal = 8.dp, vertical = 7.dp)
-            )
-            ChronoMiniStat(
-                label = todayBs.shortMonthName,
-                totalDots = bsMonthDays,
-                filledDots = todayBs.day,
-                currentDotIndex = todayBs.day - 1,
-                rows = 2,
-                suffix = "${todayBs.day}/$bsMonthDays",
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
-                    .padding(horizontal = 8.dp, vertical = 7.dp)
-            )
-            ChronoMiniStat(
-                label = "Year",
-                totalDots = 12,
-                filledDots = todayBs.month,
-                currentDotIndex = todayBs.month - 1,
-                rows = 1,
-                suffix = "${bsDaysRemaining}d",
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
-                    .padding(horizontal = 8.dp, vertical = 7.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChronoMiniStat(
-    label: String,
-    totalDots: Int,
-    filledDots: Int,
-    currentDotIndex: Int,
-    rows: Int,
-    suffix: String,
-    modifier: Modifier = Modifier
-) {
-    val accent = MaterialTheme.colorScheme.primary
-    val remainingCellColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    val currentOutlineColor = MaterialTheme.colorScheme.onSurface
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-            Text(suffix, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-        }
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(16.dp)
-        ) {
-            val safeRows = rows.coerceAtLeast(1)
-            val cols = ((totalDots + safeRows - 1) / safeRows).coerceAtLeast(1)
-            val spacing = 2.dp.toPx()
-            val cellW = ((size.width - (cols - 1) * spacing) / cols).coerceAtLeast(1f)
-            val cellH = ((size.height - (safeRows - 1) * spacing) / safeRows).coerceAtLeast(1f)
-            val cellSize = minOf(cellW, cellH, 6.dp.toPx())
-            val totalGridH = safeRows * cellSize + (safeRows - 1) * spacing
-            val startY = ((size.height - totalGridH) / 2f).coerceAtLeast(0f)
-            val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-
-            for (i in 0 until totalDots) {
-                val r = i / cols
-                val c = i % cols
-                val x = c * (cellSize + spacing)
-                val y = startY + r * (cellSize + spacing)
-                drawRoundRect(
-                    color = if (i < filledDots) accent else remainingCellColor,
-                    topLeft = Offset(x, y),
-                    size = Size(cellSize, cellSize),
-                    cornerRadius = radius
-                )
-                if (i == currentDotIndex) {
+                for (h in 0 until totalDots) {
+                    val x = startX + h * (dotSize + spacing)
                     drawRoundRect(
-                        color = currentOutlineColor,
-                        topLeft = Offset(x - 0.8.dp.toPx(), y - 0.8.dp.toPx()),
-                        size = Size(cellSize + 1.6.dp.toPx(), cellSize + 1.6.dp.toPx()),
-                        cornerRadius = radius,
-                        style = Stroke(width = 1.2.dp.toPx())
+                        color = if (h <= currentHour) accent else trackMuted,
+                        topLeft = Offset(x, startY),
+                        size = Size(dotSize, dotSize),
+                        cornerRadius = radius
                     )
                 }
             }
@@ -1334,15 +1220,6 @@ private fun CountdownDotProgress(
                 size = Size(dotSize, dotSize),
                 cornerRadius = radius
             )
-            if (i == currentIdx && filled > 0) {
-                drawRoundRect(
-                    color = outlineColor,
-                    topLeft = Offset(x - 0.8.dp.toPx(), startY - 0.8.dp.toPx()),
-                    size = Size(dotSize + 1.6.dp.toPx(), dotSize + 1.6.dp.toPx()),
-                    cornerRadius = radius,
-                    style = Stroke(width = 1.2.dp.toPx())
-                )
-            }
         }
     }
 }
