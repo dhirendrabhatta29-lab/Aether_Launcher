@@ -548,7 +548,11 @@ class MainActivity : FragmentActivity() {
                 designElementStyle = state.designElementStyle,
                 liquidGlassPreset = state.liquidGlassPreset,
                 accentPreset = state.themeAccentPreset,
-                contrastMode = state.themeContrastMode
+                contrastMode = if (state.amoledInBatterySaver && state.isPowerSaveMode) {
+                    com.freelauncher.app.ui.theme.ThemeContrastMode.AMOLED
+                } else {
+                    state.themeContrastMode
+                }
             ) {
                 LaunchedEffect(state.aiIconRecipes) {
                     viewModel.iconPackManager.setAiIconRecipes(state.aiIconRecipes)
@@ -1546,13 +1550,6 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
-        }
-        if (state.amoledInBatterySaver && state.isPowerSaveMode) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f))
-            )
         }
         if (state.showSettingsSheet) {
             SettingsSheet(

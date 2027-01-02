@@ -240,7 +240,7 @@ data class LauncherUiState(
     val rssShowThumbnails: Boolean = true,
     val rssFontScale: Float = 1.0f,
     // v10.1.0 features
-    val amoledInBatterySaver: Boolean = true,
+    val amoledInBatterySaver: Boolean = false,
     val isPowerSaveMode: Boolean = false,
     val appCustomizations: Map<String, com.freelauncher.app.data.models.AppItemCustomization> = emptyMap(),
     val frozenPackages: Set<String> = emptySet(),
@@ -780,7 +780,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         showTelemetryHomeWidget = showTelemetryHomeWidget,
                         hideStatusBarClockOnHome = hideStatusBarClockOnHome,
                         isWidgetsLayoutLocked = isWidgetsLayoutLocked,
-                        amoledInBatterySaver = settingsMap["amoled_in_battery_saver"]?.toBooleanStrictOrNull() ?: true,
+                        amoledInBatterySaver = settingsMap["amoled_in_battery_saver"]?.toBooleanStrictOrNull() ?: false,
                         appCustomizations = com.freelauncher.app.data.models.AppItemCustomization.deserializeMap(settingsMap["app_customizations_json"]),
                         contextProfiles = com.freelauncher.app.data.models.ContextProfile.deserializeList(settingsMap["context_profiles_json"]),
                         finderSearchDelayMs = settingsMap["finder_search_delay_ms"]?.toIntOrNull()?.coerceIn(0, 500) ?: 120,
