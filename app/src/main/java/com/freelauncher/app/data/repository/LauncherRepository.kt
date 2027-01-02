@@ -404,6 +404,10 @@ class LauncherRepository(
     // RSS / News
     suspend fun syncRssFeeds(): Int = withContext(Dispatchers.IO) {
         val feeds = rssDao.getEnabledFeedsList()
+        if (feeds.isEmpty()) {
+            rssDao.clearAllArticles()
+            return@withContext 0
+        }
         var newArticlesCount = 0
         val allFetched = mutableListOf<RssArticleEntity>()
         for (feed in feeds) {
@@ -439,21 +443,44 @@ class LauncherRepository(
     }
 
     suspend fun addFeed(title: String, url: String) = withContext(Dispatchers.IO) {
-        if (url.isNotBlank()) {
+        val trimmedUrl = url.trim()
+        if (trimmedUrl.isNotBlank()) {
+            val normalizedUrl = if (trimmedUrl.contains("://")) trimmedUrl else "https://$trimmedUrl"
+            val cleanTitle = if (title.isNotBlank()) title.trim() else "News"
             val feedId = rssDao.insertFeed(
                 RssFeedEntity(
-                    title = if (title.isNotBlank()) title.trim() else "News",
-                    url = url.trim(),
+                    title = cleanTitle,
+                    url = normalizedUrl,
                     isEnabled = true,
                     category = "News"
                 )
             )
             // Fetch immediately
-            val articles = rssParser.fetchFeedArticles(RssFeedEntity(id = feedId, title = title, url = url, category = "News"))
+            val articles = rssParser.fetchFeedArticles(
+                RssFeedEntity(id = feedId, title = cleanTitle, url = normalizedUrl, category = "News")
+            )
             if (articles.isNotEmpty()) {
                 val deduped = deduplicateArticles(articles)
                 rssDao.insertArticles(deduped)
             }
+        }
+    }
+
+    suspend fun updateFeed(id: Long, title: String, url: String) = withContext(Dispatchers.IO) {
+        val trimmedUrl = url.trim()
+        if (trimmedUrl.isNotBlank()) {
+            val normalizedUrl = if (trimmedUrl.contains("://")) trimmedUrl else "https://$trimmedUrl"
+            val cleanTitle = if (title.isNotBlank()) title.trim() else "News"
+            rssDao.updateFeed(
+                RssFeedEntity(
+                    id = id,
+                    title = cleanTitle,
+                    url = normalizedUrl,
+                    isEnabled = true,
+                    category = "News"
+                )
+            )
+            syncRssFeeds()
         }
     }
 
@@ -496,7 +523,7 @@ class LauncherRepository(
         LauncherPageConfig("TIME_AWAY", "Time Away", "Phone-free stats & digital wellbeing", isEnabled = true, order = 0),
         LauncherPageConfig("HOME", "Home", "Clock, greeting & scribble canvas", isEnabled = true, order = 1),
         LauncherPageConfig("WIDGETS", "Widgets", "Glass-UI styled widgets & media dashboard", isEnabled = true, order = 2),
-        LauncherPageConfig("RSS_FEED", "News Feed", "Nepali & global RSS headlines", isEnabled = true, order = 3),
+        LauncherPageConfig("RSS_FEED", "News Feed", "Curated RSS headlines & reader", isEnabled = true, order = 3),
         LauncherPageConfig("ALL_APPS", "All Apps & Finder", "App drawer & OneUI global search", isEnabled = true, order = 4)
     )
 

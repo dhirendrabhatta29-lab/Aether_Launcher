@@ -69,16 +69,17 @@ fun AppIcon(
     val customOverride = if (mode != IconDisplayMode.TEXT_ONLY) customOverrides[app.packageName] else null
 
     if (customOverride != null && iconPackManager != null) {
+        val initialCustom = iconPackManager.getCachedDrawableByName(
+            customOverride.iconPackPackage, customOverride.drawableName
+        )
         val customDrawable by produceState<Drawable?>(
-            initialValue = iconPackManager.getCachedDrawableByName(
-                customOverride.iconPackPackage, customOverride.drawableName
-            ),
+            initialValue = initialCustom,
             app.packageName,
             customOverride.iconPackPackage,
             customOverride.drawableName,
             iconPackManager
         ) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            value = initialCustom ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 iconPackManager.loadDrawableByName(customOverride.iconPackPackage, customOverride.drawableName)
             }
         }
@@ -106,7 +107,7 @@ fun AppIcon(
         }
 
         IconDisplayMode.ORIGINAL, IconDisplayMode.MINIMAL_CREATOR -> {
-            val prewarmKey = com.freelauncher.app.data.service.RenderedIconCache.key(app.packageName, 144, "orig")
+            val prewarmKey = com.freelauncher.app.data.service.RenderedIconCache.key("${app.packageName}/${app.activityName}", 144, "orig")
             val prewarmedBmp = remember(prewarmKey) {
                 com.freelauncher.app.data.service.RenderedIconCache.get(prewarmKey)
             }
@@ -125,7 +126,8 @@ fun AppIcon(
                 mutableStateOf(cachedInitial != null)
             }
             val drawable by produceState<Drawable?>(initialValue = cachedInitial, app.packageName, app.activityName, iconPackManager) {
-                if (iconPackManager != null && value == null) {
+                value = cachedInitial
+                if (iconPackManager != null && cachedInitial == null) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
                     }
@@ -193,7 +195,8 @@ fun AppIcon(
                     mutableStateOf(cachedInitial != null)
                 }
                 val drawable by produceState<Drawable?>(initialValue = cachedInitial, app.packageName, app.activityName, iconPackManager) {
-                    if (iconPackManager != null && value == null) {
+                    value = cachedInitial
+                    if (iconPackManager != null && cachedInitial == null) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
                         }
@@ -269,9 +272,103 @@ fun AppIcon(
             }
         }
 
+        IconDisplayMode.PLUME -> {
+            val context = LocalContext.current
+            val lawnicon = remember(app.packageName) {
+                com.freelauncher.app.ui.util.LawniconsQuickIconRegistry.resolve(context, app.packageName)
+            }
+            val cachedInitial = iconPackManager?.getCachedOriginalAppIcon(app.packageName, app.activityName)
+            var loadFinished by remember(app.packageName, app.activityName, iconPackManager) {
+                mutableStateOf(cachedInitial != null)
+            }
+            val drawable by produceState<Drawable?>(initialValue = cachedInitial, app.packageName, app.activityName, iconPackManager) {
+                value = cachedInitial
+                if (iconPackManager != null && cachedInitial == null) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        iconPackManager.getOriginalAppIcon(app.packageName, app.activityName)
+                    }
+                }
+                loadFinished = true
+            }
+            val outlineColor = if (bareOutline) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface
+            val outlineArgb = remember(outlineColor) {
+                android.graphics.Color.argb(
+                    (outlineColor.alpha * 255).toInt(),
+                    (outlineColor.red * 255).toInt(),
+                    (outlineColor.green * 255).toInt(),
+                    (outlineColor.blue * 255).toInt()
+                )
+            }
+            val plumeBitmap by produceState<ImageBitmap?>(
+                initialValue = null,
+                app.packageName,
+                lawnicon,
+                drawable,
+                outlineArgb
+            ) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val accent = com.freelauncher.app.ui.util.PlumeIconRenderer.extractDominantAccent(
+                        packageName = app.packageName,
+                        drawable = drawable
+                    )
+                    if (lawnicon != null) {
+                        com.freelauncher.app.ui.util.PlumeIconRenderer.renderPlumeLawnicon(
+                            packageName = app.packageName,
+                            iconData = lawnicon,
+                            outlineColor = outlineArgb,
+                            accentColor = accent
+                        )?.asImageBitmap()
+                    } else {
+                        val d = drawable ?: return@withContext null
+                        com.freelauncher.app.ui.util.LineArtIconGenerator.generatePlumeArt(
+                            packageName = app.packageName,
+                            drawable = d,
+                            outlineColor = outlineArgb,
+                            accentColor = accent
+                        )?.asImageBitmap()
+                    }
+                }
+            }
+            if (plumeBitmap != null) {
+                if (bareOutline) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = modifier.size(size)
+                    ) {
+                        Image(
+                            painter = BitmapPainter(plumeBitmap!!),
+                            contentDescription = null,
+                            modifier = Modifier.size((size.value * 0.84f).dp)
+                        )
+                    }
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = modifier
+                            .size(size)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f))
+                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
+                    ) {
+                        Image(
+                            painter = BitmapPainter(plumeBitmap!!),
+                            contentDescription = null,
+                            modifier = Modifier.size((size.value * 0.70f).dp)
+                        )
+                    }
+                }
+            } else if (drawable != null) {
+                DrawableImageIcon(drawable = drawable!!, size = size, modifier = modifier)
+            } else if (loadFinished) {
+                MonogramIcon(monogram = app.monogram, size = size, modifier = modifier)
+            } else {
+                Spacer(modifier = modifier.size(size))
+            }
+        }
+
         IconDisplayMode.ICON_PACK -> {
             val prewarmTag = iconPackPackage.ifBlank { "orig" }
-            val prewarmKey = com.freelauncher.app.data.service.RenderedIconCache.key(app.packageName, 144, prewarmTag)
+            val prewarmKey = com.freelauncher.app.data.service.RenderedIconCache.key("${app.packageName}/${app.activityName}", 144, prewarmTag)
             val prewarmedBmp = remember(prewarmKey) {
                 com.freelauncher.app.data.service.RenderedIconCache.get(prewarmKey)
             }
@@ -290,7 +387,8 @@ fun AppIcon(
                 mutableStateOf(cachedInitial != null)
             }
             val drawable by produceState<Drawable?>(initialValue = cachedInitial, app.packageName, app.activityName, iconPackPackage, iconPackManager) {
-                if (iconPackManager != null && value == null) {
+                value = cachedInitial
+                if (iconPackManager != null && cachedInitial == null) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         iconPackManager.getIconForApp(app.packageName, app.activityName, iconPackPackage)
                     }

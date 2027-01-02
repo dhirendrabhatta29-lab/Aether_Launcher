@@ -231,6 +231,8 @@ fun FinderScreen(
             .appDrawerTopSwipeToClose(
                 isImeVisible = finderImeVisible,
                 guardRightRailBelowHeader = false,
+                canScrollBackward = { finderListState.canScrollBackward },
+                isFinder = true,
                 onHideIme = {
                     keyboardController?.hide()
                     focusManager.clearFocus()
@@ -247,7 +249,7 @@ fun FinderScreen(
             .navigationBarsPadding()
             .testTag("finder_screen_root")
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().imePadding()) {
             // Finder Header with Back button directly to Home Screen
             Row(
                 modifier = Modifier
@@ -323,7 +325,7 @@ fun FinderScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -360,6 +362,7 @@ fun FinderScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             rowApps.forEach { suggestedApp ->
+                                                key(suggestedApp.id.ifBlank { "${suggestedApp.packageName}/${suggestedApp.activityName}" }) {
                                                 Column(
                                                     modifier = Modifier
                                                         .weight(1f)
@@ -398,6 +401,7 @@ fun FinderScreen(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
+                                                }
                                                 }
                                             }
                                             repeat((4 - rowApps.size).coerceAtLeast(0)) {
@@ -699,6 +703,7 @@ fun FinderScreen(
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         matchingApps.forEachIndexed { idx, app ->
+                                            key(app.id.ifBlank { "${app.packageName}/${app.activityName}" }) {
                                             if (idx > 0) {
                                                 HorizontalDivider(
                                                     modifier = Modifier.padding(horizontal = 14.dp),
@@ -750,6 +755,7 @@ fun FinderScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f)
                                                 )
+                                            }
                                             }
                                         }
                                     }
@@ -1223,18 +1229,19 @@ fun FinderScreen(
                     }
                 }
             }
-        }
 
-        // Dedicated Bottom Floating Live-Blur Finder Dock
-        val searchBarConfig by com.freelauncher.app.ui.util.SearchBarBlurStore.observe(context).collectAsState()
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
+            // Dedicated Bottom Finder Dock inside Column so results never scroll behind or peek through
+            val searchBarConfig by com.freelauncher.app.ui.util.SearchBarBlurStore.observe(context).collectAsState()
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
             val pillBorder = Brush.verticalGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0.28f),
@@ -1271,12 +1278,13 @@ fun FinderScreen(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                            .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Finder",
-                            tint = Color.White.copy(alpha = 0.92f),
+                            tint = Color.White.copy(alpha = 0.96f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1364,6 +1372,7 @@ fun FinderScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

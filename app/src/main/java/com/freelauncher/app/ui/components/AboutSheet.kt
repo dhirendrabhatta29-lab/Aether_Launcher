@@ -141,7 +141,7 @@ fun AboutSheet(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "A calm, glassmorphic Android launcher with spatial pages, Scribble Search, Nepali news feeds, and usage-aware Quick Access.",
+                        text = "A calm, glassmorphic Android launcher with spatial pages, Scribble Search, RSS news feeds, and usage-aware Quick Access.",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             lineHeight = 22.sp,
                             letterSpacing = 0.2.sp

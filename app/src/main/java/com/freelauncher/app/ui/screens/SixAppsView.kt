@@ -236,9 +236,16 @@ fun SixAppsView(
                         horizontalAlignment = Alignment.Start,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        MinimalistClock(
+                    val customClockFonts by com.freelauncher.app.data.service.CustomClockFontStore.observeFonts(context).collectAsState()
+                    val selectedCustomFontId by com.freelauncher.app.data.service.CustomClockFontStore.observeSelectedFontId(context).collectAsState()
+                    val customClockFontFamily = remember(customClockFonts, selectedCustomFontId) {
+                        val entry = customClockFonts.find { it.id == selectedCustomFontId }
+                        com.freelauncher.app.data.service.CustomClockFontStore.loadFontFamily(entry?.filePath)
+                    }
+                    MinimalistClock(
                         timeFlow = currentTimeFlow,
-                        clockStyle = state.clockStyle
+                        clockStyle = state.clockStyle,
+                        customFontFamily = customClockFontFamily
                     )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
@@ -419,9 +426,16 @@ fun SixAppsView(
                         .testTag("pinned_full_clock"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    val customClockFonts by com.freelauncher.app.data.service.CustomClockFontStore.observeFonts(context).collectAsState()
+                    val selectedCustomFontId by com.freelauncher.app.data.service.CustomClockFontStore.observeSelectedFontId(context).collectAsState()
+                    val customClockFontFamily = remember(customClockFonts, selectedCustomFontId) {
+                        val entry = customClockFonts.find { it.id == selectedCustomFontId }
+                        com.freelauncher.app.data.service.CustomClockFontStore.loadFontFamily(entry?.filePath)
+                    }
                     MinimalistClock(
                         timeFlow = currentTimeFlow,
-                        clockStyle = state.clockStyle
+                        clockStyle = state.clockStyle,
+                        customFontFamily = customClockFontFamily
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(

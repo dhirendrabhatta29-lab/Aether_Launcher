@@ -476,75 +476,98 @@ fun LiquidGlassCard(
     val style = if (forceGlass) DesignElementStyle.GLASSMORPHISM else LocalDesignElementStyle.current
     val preset = presetOverride ?: LocalLiquidGlassPreset.current
     val tokens = LocalAetherSurfaceTokens.current
-    val effectiveRadius = if (preset == LiquidGlassPreset.M3_EXPRESSIVE && cornerRadius >= 20.dp) 28.dp else cornerRadius
+    val useM3Expressive = style == DesignElementStyle.MATERIAL_3 ||
+        (style == DesignElementStyle.GLASSMORPHISM && preset == LiquidGlassPreset.M3_EXPRESSIVE)
+    val effectiveRadius = when {
+        useM3Expressive && cornerRadius >= 20.dp -> 28.dp
+        style == DesignElementStyle.MINIMAL_FLAT -> cornerRadius.coerceAtMost(16.dp)
+        else -> cornerRadius
+    }
     val shape = remember(effectiveRadius) { RoundedCornerShape(effectiveRadius) }
 
-    when (style) {
-        DesignElementStyle.GLASSMORPHISM -> {
-            if (preset == LiquidGlassPreset.M3_EXPRESSIVE) {
-                val cs = MaterialTheme.colorScheme
-                val isDark = cs.background.luminance() < 0.5f
-                val m3 = LocalWidgetM3Palette.current ?: remember(cs, isDark) {
+    when {
+        useM3Expressive -> {
+            val cs = MaterialTheme.colorScheme
+            val isDark = cs.background.luminance() < 0.5f
+            val hasAccentOverride = LocalWidgetAccentOverride.current != null
+            val m3 = LocalWidgetM3Palette.current ?: remember(cs, isDark, resolvedAccent, hasAccentOverride) {
+                if (hasAccentOverride) {
+                    val container = lerp(cs.surfaceContainerHigh, resolvedAccent, if (isDark) 0.20f else 0.18f)
+                    val lightContainer = container.luminance() > 0.45f
+                    val onC = if (lightContainer) lerp(Color(0xFF141418), resolvedAccent, 0.18f) else lerp(Color(0xFFF6F6FA), resolvedAccent, 0.18f)
+                    WidgetM3Palette(
+                        container = container,
+                        onContainer = onC,
+                        onContainerVariant = onC.copy(alpha = 0.74f),
+                        accent = resolvedAccent
+                    )
+                } else {
                     resolveWidgetM3Palette("", cs, isDark)
                 }
-                val m3Border = remember(cs, isDark) {
-                    cs.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.35f)
-                }
-                Box(
-                    modifier = modifier
-                        .clip(shape)
-                        .background(color = m3.container, shape = shape)
-                        .border(width = 0.75.dp, color = m3Border, shape = shape)
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides m3.onContainer) {
-                        content()
-                    }
-                }
-                return
             }
+            val m3Border = remember(cs, isDark) {
+                cs.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.36f)
+            }
+            Box(
+                modifier = modifier
+                    .clip(shape)
+                    .background(color = m3.container, shape = shape)
+                    .border(width = 0.75.dp, color = m3Border, shape = shape)
+            ) {
+                CompositionLocalProvider(LocalContentColor provides m3.onContainer) {
+                    content()
+                }
+            }
+        }
+
+        style == DesignElementStyle.GLASSMORPHISM -> {
             val baseSurface = MaterialTheme.colorScheme.surfaceVariant
-            val fillBrush = remember(preset, baseSurface, accentColor, tokens) {
+            val hasAccentOverride = LocalWidgetAccentOverride.current != null
+            val fillBrush = remember(preset, baseSurface, resolvedAccent, tokens, hasAccentOverride) {
+                val accentTint = if (hasAccentOverride) {
+                    resolvedAccent.copy(alpha = (preset.tintStrength * 0.52f).coerceIn(0.06f, 0.28f))
+                } else {
+                    tokens.glassAccentTint
+                }
                 when (preset) {
                     LiquidGlassPreset.OPAQUE -> Brush.verticalGradient(
-                        colors = listOf(
-                            tokens.glassFillTop,
-                            tokens.glassFillBottom
-                        )
+                        colors = listOf(tokens.glassFillTop, tokens.glassFillBottom)
                     )
                     LiquidGlassPreset.SMOKE -> Brush.linearGradient(
-                        colors = listOf(
-                            tokens.glassFillTop,
-                            tokens.glassFillBottom,
-                            accentColor.copy(alpha = 0.14f)
-                        ),
+                        colors = listOf(tokens.glassFillTop, tokens.glassFillBottom, accentTint),
                         start = Offset(0f, 0f),
                         end = Offset(850f, 950f)
                     )
                     LiquidGlassPreset.CRYSTAL -> Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.24f),
-                            baseSurface.copy(alpha = 0.18f),
-                            accentColor.copy(alpha = 0.20f)
+                            tokens.glassFillTop,
+                            baseSurface.copy(alpha = 0.16f),
+                            accentTint
                         ),
                         start = Offset(0f, 0f),
                         end = Offset(900f, 900f)
                     )
                     else -> Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = (preset.fillAlpha * 0.56f).coerceIn(0.05f, 0.42f)),
-                            baseSurface.copy(alpha = (preset.fillAlpha * 1.18f).coerceIn(0.10f, 0.84f)),
-                            accentColor.copy(alpha = (preset.tintStrength * 0.45f).coerceIn(0.03f, 0.26f))
+                            tokens.glassFillTop,
+                            tokens.glassFillBottom,
+                            accentTint
                         ),
                         start = Offset(0f, 0f),
                         end = Offset(900f, 900f)
                     )
                 }
             }
-            val rimBrush = remember(preset, accentColor, tokens) {
+            val rimBrush = remember(preset, resolvedAccent, tokens, hasAccentOverride) {
+                val midRim = if (hasAccentOverride) {
+                    resolvedAccent.copy(alpha = (preset.borderAlpha * 0.62f).coerceIn(0.06f, 0.52f))
+                } else {
+                    tokens.rimMid
+                }
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = preset.borderAlpha.coerceIn(0.10f, 0.80f)),
-                        accentColor.copy(alpha = (preset.borderAlpha * 0.62f).coerceIn(0.06f, 0.52f)),
+                        tokens.rimStart,
+                        midRim,
                         Color.White.copy(alpha = (preset.borderAlpha * 0.16f).coerceIn(0.03f, 0.24f)),
                         tokens.rimEnd
                     ),
@@ -558,33 +581,31 @@ fun LiquidGlassCard(
                     .clip(shape)
                     .background(brush = fillBrush, shape = shape)
                     .border(
-                        width = if (preset == LiquidGlassPreset.CRYSTAL || preset == LiquidGlassPreset.LIQUID) 1.15.dp else 0.9.dp,
+                        width = if (preset == LiquidGlassPreset.CRYSTAL || preset == LiquidGlassPreset.LIQUID) 1.1.dp else 0.85.dp,
                         brush = rimBrush,
                         shape = shape
                     )
                     .drawWithContent {
                         drawContent()
-                        val cr = cornerRadius.toPx()
+                        val cr = effectiveRadius.toPx()
                         if (preset.specularIntensity > 0.02f) {
-                            // Top caustic highlight sheen
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = preset.specularIntensity * 0.34f),
+                                        tokens.specularColor.copy(alpha = (preset.specularIntensity * 0.34f).coerceIn(0f, 0.30f)),
                                         Color.Transparent
                                     ),
                                     startY = 0f,
-                                    endY = size.height * 0.40f
+                                    endY = size.height * 0.38f
                                 ),
                                 cornerRadius = CornerRadius(cr, cr)
                             )
-                            // Diagonal inner specular rim
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = preset.specularIntensity * 0.48f),
+                                        tokens.specularColor,
                                         Color.Transparent,
-                                        accentColor.copy(alpha = preset.specularIntensity * 0.26f)
+                                        resolvedAccent.copy(alpha = preset.specularIntensity * 0.24f)
                                     )
                                 ),
                                 cornerRadius = CornerRadius(cr, cr),
@@ -592,12 +613,11 @@ fun LiquidGlassCard(
                             )
                         }
                         if (preset.innerShadowAlpha > 0.05f) {
-                            // Subtle bottom inner depth shadow
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        Color.Black.copy(alpha = preset.innerShadowAlpha * 0.35f)
+                                        Color.Black.copy(alpha = preset.innerShadowAlpha * 0.34f)
                                     ),
                                     startY = size.height * 0.68f,
                                     endY = size.height
@@ -610,22 +630,10 @@ fun LiquidGlassCard(
             )
         }
 
-        DesignElementStyle.MATERIAL_3 -> {
+        else -> {
             Surface(
                 modifier = modifier,
-                shape = RoundedCornerShape(cornerRadius + 4.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.84f),
-                tonalElevation = 8.dp,
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.32f))
-            ) {
-                Box(content = content)
-            }
-        }
-
-        DesignElementStyle.MINIMAL_FLAT -> {
-            Surface(
-                modifier = modifier,
-                shape = RoundedCornerShape(16.dp),
+                shape = shape,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
             ) {

@@ -213,6 +213,7 @@ fun IconPackSheet(
                                         IconDisplayMode.ORIGINAL -> "System Icons"
                                         IconDisplayMode.ICON_PACK -> "Icon Pack"
                                         IconDisplayMode.LAWNICONS -> "Lawnicons"
+                                        IconDisplayMode.PLUME -> "Plume Duotone"
                                         IconDisplayMode.MINIMAL_CREATOR -> "System Icons"
                                         IconDisplayMode.MONOGRAM -> "Monogram"
                                         IconDisplayMode.TEXT_ONLY -> "Text Only"

@@ -125,7 +125,6 @@ fun HomeScreen(
     onScribbleTouchDown: () -> Unit = {},
     onRefreshGeminiGreeting: () -> Unit = {},
     onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
-    recentsReturnTrigger: Int = 0,
     isActivePage: Boolean = true
 ) {
     BackHandler(enabled = isActivePage && (state.isClockEditMode || scribbleState.isActive)) {
@@ -293,55 +292,11 @@ fun HomeScreen(
     val sleepCollapseProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     var sleepTapOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
 
-    // iOS-style Recents -> Home focus-in animation (subtle 0.92x -> 1.0x spring + 14dp -> 0dp icon focus)
-    val recentsFocusProgress = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(recentsReturnTrigger) {
-        if (recentsReturnTrigger > 0) {
-            val animScale = try {
-                android.provider.Settings.Global.getFloat(
-                    context.contentResolver,
-                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                    1f
-                )
-            } catch (_: Throwable) { 1f }
-            if (animScale > 0f) {
-                recentsFocusProgress.snapTo(1f)
-                recentsFocusProgress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = com.freelauncher.app.ui.util.AetherMotion.spatialSpring(
-                        dampingRatio = 0.88f,
-                        stiffness = 420f
-                    )
-                )
-            } else {
-                recentsFocusProgress.snapTo(0f)
-            }
-        }
-    }
-    val recentsFocusT = recentsFocusProgress.value
-    val recentsFocusBlurDp = (14f * recentsFocusT).dp
-
     Box(modifier = modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .then(if (homeMenuBlurDp > 0.5.dp) Modifier.blur(homeMenuBlurDp) else Modifier)
-            .then(
-                if (recentsFocusBlurDp > 0.5.dp) {
-                    Modifier.blur(
-                        radius = recentsFocusBlurDp,
-                        edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded
-                    )
-                } else Modifier
-            )
-            .graphicsLayer {
-                if (recentsFocusT > 0.002f) {
-                    val s = 1f - 0.08f * recentsFocusT
-                    scaleX = s
-                    scaleY = s
-                    alpha = (1f - 0.30f * recentsFocusT).coerceIn(0f, 1f)
-                }
-            }
             .displayCutoutPadding()
             .navigationBarsPadding()
             .pointerInput(isEditMode, scribbleState.isActive, state.enableRootDoubleTapSleep) {
@@ -724,10 +679,17 @@ fun HomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
+                            val customClockFonts by com.freelauncher.app.data.service.CustomClockFontStore.observeFonts(context).collectAsState()
+                            val selectedCustomFontId by com.freelauncher.app.data.service.CustomClockFontStore.observeSelectedFontId(context).collectAsState()
+                            val customClockFontFamily = remember(customClockFonts, selectedCustomFontId) {
+                                val entry = customClockFonts.find { it.id == selectedCustomFontId }
+                                com.freelauncher.app.data.service.CustomClockFontStore.loadFontFamily(entry?.filePath)
+                            }
                             MinimalistClock(
                                 timeFlow = currentTimeFlow,
                                 clockStyle = state.clockStyle,
-                                modifier = Modifier.testTag("minimalist_clock")
+                                modifier = Modifier.testTag("minimalist_clock"),
+                                customFontFamily = customClockFontFamily
                             )
                         }
                     }
@@ -1926,18 +1888,26 @@ fun HomeScreen(
                 }
                 Row(
                     modifier = Modifier.padding(
-                        horizontal = (if (hidePillBg) 14f else 24f * pillScale).dp,
-                        vertical = (14f * pillScale).dp
+                        horizontal = (if (hidePillBg) 14f else 20f * pillScale).dp,
+                        vertical = (13f * pillScale).dp
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((8f * pillScale).dp)
                 ) {
-                    if (!hidePillBg) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = if (!hidePillBg) {
+                            Modifier
+                                .size((28f * pillScale).dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+                        } else Modifier
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Finder Search",
-                            tint = Color.White.copy(alpha = 0.94f),
-                            modifier = Modifier.size((20f * pillScale).dp)
+                            tint = Color.White.copy(alpha = 0.96f),
+                            modifier = Modifier.size((17f * pillScale).dp)
                         )
                     }
                     Text(

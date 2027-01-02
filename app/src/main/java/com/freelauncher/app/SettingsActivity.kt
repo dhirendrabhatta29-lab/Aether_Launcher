@@ -312,6 +312,17 @@ class SettingsActivity : ComponentActivity() {
                             onDismiss = { viewModel.setBackupSheetVisible(false) }
                         )
                     }
+                    if (state.showRssManagerDialog) {
+                        RssManagerDialog(
+                            feeds = state.feeds,
+                            onAddFeed = { title, url -> viewModel.addFeed(title, url) },
+                            onUpdateFeed = { id, title, url -> viewModel.updateFeed(id, title, url) },
+                            onToggleFeed = { viewModel.toggleFeed(it) },
+                            onDeleteFeed = { viewModel.deleteFeed(it) },
+                            onManualRefresh = { viewModel.syncFeeds() },
+                            onDismiss = { viewModel.setRssManagerVisible(false) }
+                        )
+                    }
                     if (state.showAboutSheet) {
                         AboutSheet(
                             onOpenUrl = { url -> viewModel.openWebUrl(this@SettingsActivity, url) },

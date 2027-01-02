@@ -282,9 +282,7 @@ fun SettingsSheet(
         mutableFloatStateOf(context.getSharedPreferences("ios_drawer", android.content.Context.MODE_PRIVATE).getFloat("folder_scale", 1f).coerceIn(0.8f, 1.3f))
     }
     val previewTime = remember { Date() }
-    val lazyListState = rememberLazyListState()
-    val categoryScrollPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
-    var activeScrollCategory by remember { mutableStateOf("index") }
+    val pageListStates = remember { mutableStateMapOf<String, androidx.compose.foundation.lazy.LazyListState>() }
     var showIconPackSheet by remember { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf("index") }
     var selectedSubMenu by rememberSaveable { mutableStateOf<String?>(null) }
@@ -301,17 +299,6 @@ fun SettingsSheet(
 
     LaunchedEffect(selectedCategory) {
         selectedSubMenu = null
-    }
-
-    LaunchedEffect(selectedCategory, selectedSubMenu) {
-        val targetKey = "$selectedCategory/${selectedSubMenu ?: ""}"
-        if (activeScrollCategory != targetKey) {
-            categoryScrollPositions[activeScrollCategory] =
-                lazyListState.firstVisibleItemIndex to lazyListState.firstVisibleItemScrollOffset
-            activeScrollCategory = targetKey
-            val (index, offset) = categoryScrollPositions[targetKey] ?: (0 to 0)
-            lazyListState.scrollToItem(index, offset)
-        }
     }
 
     // Predictive Back Gesture Physics inside Settings:
@@ -365,7 +352,7 @@ fun SettingsSheet(
             "gestures" to ("Gestures & Ink" to "Navigation map, split shade & scribble"),
             "haptics" to ("Haptics & Tactile" to "Per-action vibration profiles & intensity"),
             "focus" to ("Focus & Security" to "Per-app lock, PIN, biometrics & mindful pause"),
-            "feeds" to ("News & Reader" to "Nepali RSS sources & native article view"),
+            "feeds" to ("News & Reader" to "RSS sources & native article view"),
             "backup" to ("Backup & Restore" to "Export & import launcher configuration JSON"),
             "about" to ("About Aether" to "Build info, source repository & credits")
         )
@@ -386,79 +373,9 @@ fun SettingsSheet(
             "apps_finder" to ("OneUI Finder & Root" to "Global search permissions & root shell access")
         )
     }
-    val categoryTitle = subMenuMeta[selectedSubMenu]?.first ?: categoryMeta[selectedCategory]?.first ?: "Settings"
-    val categorySubtitle = subMenuMeta[selectedSubMenu]?.second ?: categoryMeta[selectedCategory]?.second ?: "Tune your launcher"
-
     Box(modifier = Modifier.fillMaxSize()) {
-        // Live preview of Settings Index underneath when swiping back from any sub-menu
-        if (selectedCategory != "index" && subBackProgress > 0.001f) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val s = 0.94f + (0.06f * subBackProgress)
-                        scaleX = s
-                        scaleY = s
-                        alpha = 0.55f + (0.45f * subBackProgress)
-                    },
-                color = Color(0x6E080A0F),
-                contentColor = MaterialTheme.colorScheme.onBackground
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.5).sp
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("AETHER LAUNCHER", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp), color = MaterialTheme.colorScheme.primary)
-                            Text("v${BuildConfig.VERSION_NAME} • ${currentTheme.displayName}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                    listOf(
-                        "Themes & Visuals",
-                        "Home & Widgets",
-                        "Motion & Transitions",
-                        "App Drawer",
-                        "Gestures & Ink",
-                        "Focus & Security"
-                    ).forEach { label ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         val activeProgress = if (selectedCategory == "index") rootBackProgress else subBackProgress
         val activeEdge = if (selectedCategory == "index") rootBackEdge else subBackEdge
-        val activeOrionStyle = remember(selectedCategory) { orionCategoryStyleFor(selectedCategory) }
-        CompositionLocalProvider(LocalOrionAccent provides activeOrionStyle.color) {
         val cs = MaterialTheme.colorScheme
         val isDarkSurface = cs.background.luminance() < 0.5f
         Surface(
@@ -482,17 +399,39 @@ fun SettingsSheet(
             AnimatedContent(
                 targetState = selectedCategory to selectedSubMenu,
                 transitionSpec = {
-                    fadeIn(
-                        tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                    ) togetherWith fadeOut(
-                        tween(110, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                    )
+                    val fromDepth = when {
+                        initialState.first == "index" -> 0
+                        initialState.second == null -> 1
+                        else -> 2
+                    }
+                    val toDepth = when {
+                        targetState.first == "index" -> 0
+                        targetState.second == null -> 1
+                        else -> 2
+                    }
+                    val forward = toDepth >= fromDepth
+                    val navEasing = androidx.compose.animation.core.CubicBezierEasing(0.20f, 0.0f, 0.0f, 1.0f)
+                    if (forward) {
+                        (androidx.compose.animation.slideInHorizontally(tween(240, easing = navEasing)) { (it * 0.14f).toInt() } +
+                            fadeIn(tween(200, easing = navEasing))) togetherWith
+                            (androidx.compose.animation.slideOutHorizontally(tween(220, easing = navEasing)) { -(it * 0.06f).toInt() } +
+                                fadeOut(tween(170, easing = navEasing)))
+                    } else {
+                        (androidx.compose.animation.slideInHorizontally(tween(240, easing = navEasing)) { -(it * 0.10f).toInt() } +
+                            fadeIn(tween(200, easing = navEasing))) togetherWith
+                            (androidx.compose.animation.slideOutHorizontally(tween(220, easing = navEasing)) { (it * 0.12f).toInt() } +
+                                fadeOut(tween(170, easing = navEasing)))
+                    }
                 },
                 label = "orion_settings_page_transition"
             ) { (activeCat, activeSub) ->
-            val pageListState = remember(activeCat, activeSub) {
+            val activeOrionStyle = remember(activeCat) { orionCategoryStyleFor(activeCat) }
+            val activeTitle = subMenuMeta[activeSub]?.first ?: categoryMeta[activeCat]?.first ?: "Settings"
+            val activeSubtitle = subMenuMeta[activeSub]?.second ?: categoryMeta[activeCat]?.second ?: "Tune your launcher"
+            val pageListState = pageListStates.getOrPut("$activeCat/${activeSub ?: ""}") {
                 androidx.compose.foundation.lazy.LazyListState()
             }
+            CompositionLocalProvider(LocalOrionAccent provides activeOrionStyle.color) {
             LazyColumn(
                 state = pageListState,
                 modifier = Modifier
@@ -590,9 +529,9 @@ fun SettingsSheet(
                     } else {
                         OrionPageHero(
                             style = activeOrionStyle,
-                            title = categoryTitle,
-                            subtitle = categorySubtitle,
-                            parentBreadcrumb = if (activeSub != null) categoryMeta[selectedCategory]?.first else null,
+                            title = activeTitle,
+                            subtitle = activeSubtitle,
+                            parentBreadcrumb = if (activeSub != null) categoryMeta[activeCat]?.first else null,
                             onBack = {
                                 if (activeSub != null) {
                                     selectedSubMenu = null
@@ -776,7 +715,7 @@ fun SettingsSheet(
                                 DeepSettingShortcut("Scribble to Search & Apple Pencil Tuner", "gestures", "Gestures & Ink", "scribble draw ink pencil brush animation speed"),
                                 DeepSettingShortcut("Split Notification Shade & Spatial Pages", "gestures", "Gestures & Ink", "split notification control shade page manager swipe"),
                                 DeepSettingShortcut("Master & Per-Action Haptics Engine", "haptics", "Haptics & Tactile", "haptic vibration tactile strength click scroll"),
-                                DeepSettingShortcut("Nepali RSS News Feeds & Reader", "feeds", "News & Reader", "rss news feed article"),
+                                DeepSettingShortcut("RSS News Feeds & Reader", "feeds", "News & Reader", "rss news feed article"),
                                 DeepSettingShortcut("App Lock, PIN, Biometrics & Mindful Pause", "focus", "Focus & Security", "lock app pin biometric mindful breathing pause time away"),
                                 DeepSettingShortcut("Export / Import Backup JSON", "backup", "Backup & Restore", "backup export import restore json"),
                                 DeepSettingShortcut("Gesture Guide & Onboarding", "onboarding", "System", "onboarding guide tutorial welcome"),
@@ -801,7 +740,7 @@ fun SettingsSheet(
                             ),
                             "WELLBEING & CONTENT" to listOf(
                                 SettingsNavItem("focus", "Focus & Security", "Per-app lock, PIN, biometrics & mindful breathing", Icons.Outlined.Lock, Color(0xFFEF4444), if (lockedAppPackages.isNotEmpty()) "${lockedAppPackages.size} locked" else null),
-                                SettingsNavItem("feeds", "News Feeds & Reader", "Nepali RSS feeds & distraction-free reader", Icons.Outlined.Newspaper, Color(0xFF14B8A6), if (showNewsFeed) "Enabled" else "Hidden")
+                                SettingsNavItem("feeds", "News Feeds & Reader", "RSS feeds & distraction-free reader", Icons.Outlined.Newspaper, Color(0xFF14B8A6), if (showNewsFeed) "Enabled" else "Hidden")
                             ),
                             "SYSTEM & DATA" to buildList {
                                 add(SettingsNavItem("backup", "Backup & Restore", "Export or import launcher configuration JSON", Icons.Outlined.Backup, Color(0xFF6366F1)))
@@ -1464,6 +1403,15 @@ fun SettingsSheet(
                                 }
                             } else {
                             if (activeSub == "layout_clock") {
+                            val customClockFonts by com.freelauncher.app.data.service.CustomClockFontStore.observeFonts(context).collectAsState()
+                            val selectedCustomFontId by com.freelauncher.app.data.service.CustomClockFontStore.observeSelectedFontId(context).collectAsState()
+                            val clockFontPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                                contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+                            ) { uri ->
+                                if (uri != null) {
+                                    com.freelauncher.app.data.service.CustomClockFontStore.importFont(context, uri)
+                                }
+                            }
                             MetroSectionHeader(title = "CLOCK STYLE & SURFACE")
                             MaterialYouCard {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1472,13 +1420,120 @@ fun SettingsSheet(
                                         modifier = Modifier.padding(vertical = 2.dp)
                                     ) {
                                         items(ClockStyle.CURATED_STYLES, key = { it.id }) { style ->
-                                            val isSelected = style == currentClockStyle
+                                            val isSelected = selectedCustomFontId == null && style == currentClockStyle
                                             ClockStyleCard(
                                                 style = style,
                                                 isSelected = isSelected,
                                                 previewTime = previewTime,
-                                                onClick = { onClockStyleChanged(style) }
+                                                onClick = {
+                                                    com.freelauncher.app.data.service.CustomClockFontStore.selectFont(context, null)
+                                                    onClockStyleChanged(style)
+                                                }
                                             )
+                                        }
+                                    }
+
+                                    OrionDivider()
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Custom TTF / OTF Clocks",
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Import any font file to match your lock screen clock",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        OrionTonalButton(
+                                            onClick = {
+                                                LauncherHaptics.playClick(context)
+                                                clockFontPickerLauncher.launch(
+                                                    arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*")
+                                                )
+                                            }
+                                        ) {
+                                            Text("Import TTF")
+                                        }
+                                    }
+
+                                    if (customClockFonts.isNotEmpty()) {
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            items(customClockFonts, key = { it.id }) { fontItem ->
+                                                val isFontSelected = selectedCustomFontId == fontItem.id
+                                                val loadedFamily = remember(fontItem.filePath) {
+                                                    com.freelauncher.app.data.service.CustomClockFontStore.loadFontFamily(fontItem.filePath)
+                                                }
+                                                Surface(
+                                                    onClick = {
+                                                        LauncherHaptics.playClick(context)
+                                                        com.freelauncher.app.data.service.CustomClockFontStore.selectFont(context, fontItem.id)
+                                                    },
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    color = if (isFontSelected) {
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                                    },
+                                                    border = androidx.compose.foundation.BorderStroke(
+                                                        width = if (isFontSelected) 1.5.dp else 0.75.dp,
+                                                        color = if (isFontSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
+                                                    ),
+                                                    modifier = Modifier.widthIn(min = 128.dp, max = 160.dp)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "10:42",
+                                                            style = MaterialTheme.typography.headlineSmall.copy(
+                                                                fontFamily = loadedFamily ?: androidx.compose.ui.text.font.FontFamily.Default,
+                                                                fontSize = 26.sp
+                                                            ),
+                                                            color = if (isFontSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = fontItem.name,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f, fill = false)
+                                                            )
+                                                            IconButton(
+                                                                onClick = {
+                                                                    LauncherHaptics.playTick(context)
+                                                                    com.freelauncher.app.data.service.CustomClockFontStore.deleteFont(context, fontItem.id)
+                                                                },
+                                                                modifier = Modifier.size(20.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.Close,
+                                                                    contentDescription = "Delete Font",
+                                                                    tint = MaterialTheme.colorScheme.secondary,
+                                                                    modifier = Modifier.size(13.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
 
@@ -4037,7 +4092,7 @@ fun SettingsSheet(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text("RSS News Feeds Manager", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium))
-                                                Text("Add, remove, or customize your Nepali, tech, and global RSS news feeds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                                Text("Add, remove, or customize your RSS news feeds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                             }
                                             Icon(Icons.Outlined.ChevronRight, contentDescription = "Open Feeds Manager", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
                                         }
@@ -4445,7 +4500,7 @@ fun SettingsSheet(
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = "A calm, glassmorphic Android launcher with spatial pages, Scribble Search, Nepali news feeds, and usage-aware Quick Access.",
+                                        text = "A calm, glassmorphic Android launcher with spatial pages, Scribble Search, RSS news feeds, and usage-aware Quick Access.",
                                         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center,
@@ -4498,7 +4553,7 @@ fun SettingsSheet(
 
                 // Footer
                 item(key = "footer") {
-                    if (selectedCategory == "index") {
+                    if (activeCat == "index") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -4528,7 +4583,7 @@ fun SettingsSheet(
                 }
             }
             }
-        }
+            }
         }
     }
 

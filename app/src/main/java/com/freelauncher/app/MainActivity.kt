@@ -112,6 +112,9 @@ class MainActivity : FragmentActivity() {
             pendingWidgetForHome = false
         }
 
+    private var wasInBackground = false
+    private val homeInstantSnapTriggerState = mutableIntStateOf(0)
+
     fun launchHomeWidgetPicker() {
         val host = appWidgetHost ?: return
         val widgetId = host.allocateAppWidgetId()
@@ -502,27 +505,6 @@ class MainActivity : FragmentActivity() {
                 com.freelauncher.app.ui.util.LiveBlurEngine.applyWindowLiveBlur(window, quantizedWindowBlurPx)
             }
 
-            // iOS-style Recents -> Home focus-in trigger (fires ONLY on ON_RESUME after an interactive ON_PAUSE on Home)
-            var recentsReturnTrigger by remember { mutableIntStateOf(0) }
-            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-            DisposableEffect(lifecycleOwner) {
-                var armedForReturn = false
-                val pm = getSystemService(android.os.PowerManager::class.java)
-                val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                    if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
-                        val screenOn = pm?.isInteractive ?: true
-                        armedForReturn = screenOn && viewModel.uiState.value.currentScreen == LauncherScreen.HOME
-                    } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && armedForReturn) {
-                        armedForReturn = false
-                        if (viewModel.uiState.value.currentScreen == LauncherScreen.HOME) {
-                            recentsReturnTrigger++
-                        }
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(obs)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-            }
-
             // Always keep status bar clock visible (hide-clock toggle removed)
 
             // Refresh daily Gemini AI literary greeting if enabled
@@ -813,7 +795,7 @@ class MainActivity : FragmentActivity() {
                                     onScribbleTouchDown = { viewModel.onScribbleTouchDown() },
                                     onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) },
                                     onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
-                                    recentsReturnTrigger = recentsReturnTrigger
+                                    homeInstantSnapTrigger = homeInstantSnapTriggerState.intValue
                                 )
                             }
 
@@ -1142,8 +1124,7 @@ class MainActivity : FragmentActivity() {
                                     onSelectScribbleCandidate = { viewModel.replaceLastScribbleCandidate(it) },
                                     onScribbleTouchDown = { viewModel.onScribbleTouchDown() },
                                     onRefreshGeminiGreeting = { viewModel.refreshGeminiGreeting(force = true) },
-                                    onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) },
-                                    recentsReturnTrigger = recentsReturnTrigger
+                                    onHomeElementsConfigChanged = { viewModel.updateHomeElementsConfig(it) }
                                 )
                             }
                             LauncherScreen.SIX_APPS -> {
@@ -1301,6 +1282,10 @@ class MainActivity : FragmentActivity() {
         if (intent.action == android.content.Intent.ACTION_MAIN &&
             intent.hasCategory(android.content.Intent.CATEGORY_HOME)
         ) {
+            if (wasInBackground || viewModel.uiState.value.currentScreen != LauncherScreen.HOME) {
+                homeInstantSnapTriggerState.intValue++
+            }
+            wasInBackground = false
             viewModel.clearScribbleSearch()
             viewModel.setFinderQuery("")
             viewModel.setSearchQuery("")
@@ -1316,6 +1301,11 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        wasInBackground = true
+    }
+
     override fun onPause() {
         super.onPause()
         // Always restore status bar clock when leaving Aether to any other app
@@ -1324,9 +1314,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        wasInBackground = false
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.statusBars())
-        // Defer background refreshes by 260ms so Recents -> Home frames stay locked at 120fps
+        // Defer background refreshes past One UI's ~400ms transition so app->Home stays 120fps
         window.decorView.postDelayed({
             viewModel.refreshApps(forceRefresh = false)
             viewModel.refreshDigitalWellbeingStats()
@@ -1334,7 +1325,7 @@ class MainActivity : FragmentActivity() {
             if (viewModel.uiState.value.customGreeting == "gemini_ai" && viewModel.uiState.value.geminiApiKey.isNotBlank()) {
                 viewModel.refreshGeminiGreeting(force = false)
             }
-        }, 260L)
+        }, 650L)
     }
 
     override fun onDestroy() {

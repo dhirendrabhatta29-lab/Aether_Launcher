@@ -1818,6 +1818,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateFeed(id: Long, title: String, url: String) {
+        viewModelScope.launch {
+            repository.updateFeed(id, title, url)
+        }
+    }
+
     fun toggleFeed(feed: RssFeedEntity) {
         viewModelScope.launch {
             repository.toggleFeed(feed)

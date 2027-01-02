@@ -29,6 +29,7 @@ enum class IconDisplayMode(val label: String, val subtitle: String) {
     ORIGINAL("Original System Icons", "Standard Android app icons from installed apps"),
     ICON_PACK("Installed Icon Pack", "Icons loaded from installed third-party icon packs"),
     LAWNICONS("Themed", "Material You themed icons with adaptive contour fallback for all apps"),
+    PLUME("Plume Duotone", "Bolder double-line Lawnicons with app-accent interior fills"),
     MINIMAL_CREATOR("Custom Minimal Icon Pack", "Cohesive minimal vector icons created with Icon Creator");
 
     companion object {

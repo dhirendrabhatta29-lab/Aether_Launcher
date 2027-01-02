@@ -100,14 +100,35 @@ enum class TimeCardHorizontalAlign(val id: String, val displayName: String) {
 fun MinimalistClock(
     timeFlow: kotlinx.coroutines.flow.StateFlow<Date>,
     clockStyle: ClockStyle,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    customFontFamily: FontFamily? = null
 ) {
     val currentTime by timeFlow.collectAsStateWithLifecycle()
-    
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
+        if (customFontFamily != null) {
+            val is24h = android.text.format.DateFormat.is24HourFormat(context)
+            val timeStr = remember(currentTime, is24h) {
+                java.text.SimpleDateFormat(if (is24h) "HH:mm" else "h:mm", Locale.getDefault()).format(currentTime)
+            }
+            Text(
+                text = timeStr,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = customFontFamily,
+                    fontSize = 74.sp,
+                    lineHeight = 76.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = (-1).sp
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1
+            )
+            return@Box
+        }
         AnimatedContent(
             targetState = clockStyle,
             transitionSpec = { fadeIn() togetherWith fadeOut() },

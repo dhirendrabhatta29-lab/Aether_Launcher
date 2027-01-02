@@ -119,7 +119,7 @@ fun SamsungContinuousHomePager(
     onScribbleTouchDown: () -> Unit = {},
     onRefreshGeminiGreeting: () -> Unit = {},
     onHomeElementsConfigChanged: (com.freelauncher.app.data.models.HomeElementsConfig) -> Unit = {},
-    recentsReturnTrigger: Int = 0,
+    homeInstantSnapTrigger: Int = 0,
     isInteractive: Boolean = true
 ) {
     val ringSlots = remember(state.leftPage, state.rightPage, state.showTimeAway, state.showNewsFeed) {
@@ -278,6 +278,20 @@ fun SamsungContinuousHomePager(
             snapshotFlow {
                 slotToScreen(ringSlots[normalizeSlot(round(scrollPos).toInt())]) != LauncherScreen.HOME
             }.distinctUntilChanged().collect(onAwayFromHomeChanged)
+        }
+
+        LaunchedEffect(homeInstantSnapTrigger) {
+            if (homeInstantSnapTrigger > 0) {
+                activeSnapJob?.cancel()
+                activeSnapJob = null
+                isDraggingHorizontal = false
+                Snapshot.withMutableSnapshot {
+                    scrollPos = homeSlotIndex.toFloat()
+                    lastReportedScreen = LauncherScreen.HOME
+                    pendingReportedScreens.clear()
+                }
+                onClearScribble()
+            }
         }
 
         LaunchedEffect(state.currentScreen, ringSlots, isInfiniteLoop) {
@@ -496,7 +510,6 @@ fun SamsungContinuousHomePager(
                                 onScribbleTouchDown = onScribbleTouchDown,
                                 onRefreshGeminiGreeting = onRefreshGeminiGreeting,
                                 onHomeElementsConfigChanged = onHomeElementsConfigChanged,
-                                recentsReturnTrigger = recentsReturnTrigger,
                                 isActivePage = slotIdx == activeSlotIndex
                             )
                         }

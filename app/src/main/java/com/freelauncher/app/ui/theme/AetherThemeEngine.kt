@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
 /**
  * Color accent override applied across any base theme so users can personalize
@@ -210,34 +211,36 @@ object AetherThemeEngine {
         )
 
         val tintAmt = glassPreset.tintStrength.coerceIn(0f, 0.6f)
+        val isDark = bg.luminance() < 0.5f
+        val specularBase = if (isDark) Color.White else Color.White.copy(alpha = 0.92f)
         val tokens = AetherSurfaceTokens(
             glassFillTop = when (glassPreset) {
-                LiquidGlassPreset.CRYSTAL -> Color.White.copy(alpha = 0.26f)
-                LiquidGlassPreset.SMOKE -> Color(0xFF0A0D14).copy(alpha = 0.72f)
-                LiquidGlassPreset.OPAQUE -> lerp(surfaceVariant, resolvedPrimary, 0.09f).copy(alpha = 0.90f)
-                LiquidGlassPreset.M3_EXPRESSIVE -> lerp(Color(0xFF10131A), resolvedPrimary, 0.16f)
-                LiquidGlassPreset.PLAIN -> surfaceVariant.copy(alpha = 0.26f)
-                LiquidGlassPreset.FROSTED -> lerp(Color.White, surfaceVariant, 0.55f).copy(alpha = 0.42f)
-                LiquidGlassPreset.LIQUID -> lerp(Color.White, resolvedPrimary, 0.18f).copy(alpha = 0.20f)
+                LiquidGlassPreset.CRYSTAL -> specularBase.copy(alpha = 0.28f)
+                LiquidGlassPreset.SMOKE -> Color(0xFF0A0D14).copy(alpha = 0.74f)
+                LiquidGlassPreset.OPAQUE -> lerp(surfaceVariant, resolvedPrimary, 0.10f).copy(alpha = 0.92f)
+                LiquidGlassPreset.M3_EXPRESSIVE -> lerp(surfaceVariant, resolvedPrimary, 0.16f)
+                LiquidGlassPreset.PLAIN -> surfaceVariant.copy(alpha = 0.22f)
+                LiquidGlassPreset.FROSTED -> lerp(specularBase, surfaceVariant, 0.52f).copy(alpha = 0.44f)
+                LiquidGlassPreset.LIQUID -> lerp(specularBase, resolvedPrimary, 0.16f).copy(alpha = 0.22f)
             },
             glassFillBottom = when (glassPreset) {
-                LiquidGlassPreset.CRYSTAL -> lerp(surface, resolvedPrimary, 0.16f).copy(alpha = 0.34f)
-                LiquidGlassPreset.SMOKE -> Color(0xFF06080D).copy(alpha = 0.84f)
-                LiquidGlassPreset.OPAQUE -> lerp(surface, Color.Black, 0.12f).copy(alpha = 0.94f)
-                LiquidGlassPreset.M3_EXPRESSIVE -> lerp(Color(0xFF10131A), resolvedPrimary, 0.16f)
-                LiquidGlassPreset.PLAIN -> surface.copy(alpha = 0.32f)
-                LiquidGlassPreset.FROSTED -> lerp(surface, surfaceVariant, 0.4f).copy(alpha = 0.58f)
-                LiquidGlassPreset.LIQUID -> lerp(surface, resolvedPrimary, tintAmt * 0.45f).copy(alpha = 0.48f)
+                LiquidGlassPreset.CRYSTAL -> lerp(surface, resolvedPrimary, 0.18f).copy(alpha = 0.30f)
+                LiquidGlassPreset.SMOKE -> Color(0xFF05070B).copy(alpha = 0.86f)
+                LiquidGlassPreset.OPAQUE -> lerp(surface, bg, 0.20f).copy(alpha = 0.96f)
+                LiquidGlassPreset.M3_EXPRESSIVE -> lerp(surface, resolvedPrimary, 0.12f)
+                LiquidGlassPreset.PLAIN -> surface.copy(alpha = 0.28f)
+                LiquidGlassPreset.FROSTED -> lerp(surface, surfaceVariant, 0.42f).copy(alpha = 0.60f)
+                LiquidGlassPreset.LIQUID -> lerp(surface, resolvedPrimary, tintAmt * 0.48f).copy(alpha = 0.46f)
             },
-            glassAccentTint = resolvedPrimary.copy(alpha = (glassPreset.tintStrength * 0.45f).coerceIn(0.03f, 0.26f)),
-            rimStart = Color.White.copy(alpha = glassPreset.borderAlpha.coerceIn(0.10f, 0.82f)),
-            rimMid = resolvedPrimary.copy(alpha = (glassPreset.borderAlpha * 0.55f).coerceIn(0.06f, 0.48f)),
-            rimEnd = resolvedTertiary.copy(alpha = (glassPreset.borderAlpha * 0.42f).coerceIn(0.05f, 0.40f)),
-            specularColor = Color.White.copy(alpha = (glassPreset.specularIntensity * 0.46f).coerceIn(0f, 0.38f)),
-            positiveContainer = Color(0xFF0F2D21),
-            positiveOnContainer = Color(0xFF6EE7B7),
-            negativeContainer = Color(0xFF3E161D),
-            negativeOnContainer = Color(0xFFFCA5A5),
+            glassAccentTint = resolvedPrimary.copy(alpha = (glassPreset.tintStrength * 0.42f).coerceIn(0.03f, 0.26f)),
+            rimStart = specularBase.copy(alpha = glassPreset.borderAlpha.coerceIn(0.10f, 0.84f)),
+            rimMid = resolvedPrimary.copy(alpha = (glassPreset.borderAlpha * 0.58f).coerceIn(0.06f, 0.50f)),
+            rimEnd = resolvedTertiary.copy(alpha = (glassPreset.borderAlpha * 0.44f).coerceIn(0.05f, 0.42f)),
+            specularColor = specularBase.copy(alpha = (glassPreset.specularIntensity * 0.46f).coerceIn(0f, 0.40f)),
+            positiveContainer = if (isDark) Color(0xFF0F2D21) else Color(0xFFD1FAE5),
+            positiveOnContainer = if (isDark) Color(0xFF6EE7B7) else Color(0xFF065F46),
+            negativeContainer = if (isDark) Color(0xFF3E161D) else Color(0xFFFEE2E2),
+            negativeOnContainer = if (isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B),
             elevatedCardSurface = lerp(surface, surfaceVariant, 0.55f)
         )
 

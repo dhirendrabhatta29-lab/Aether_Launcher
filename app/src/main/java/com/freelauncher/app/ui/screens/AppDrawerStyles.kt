@@ -454,6 +454,7 @@ fun IosAppLibraryDrawer(
             .appDrawerTopSwipeToClose(
                 isImeVisible = isImeVisible,
                 guardRightRailBelowHeader = false,
+                canScrollBackward = { listState.canScrollBackward },
                 onHideIme = {
                     keyboardController?.hide()
                     focusManager.clearFocus()
@@ -1197,6 +1198,7 @@ fun PixelAppDrawer(
             .appDrawerTopSwipeToClose(
                 isImeVisible = isImeVisible,
                 guardRightRailBelowHeader = state.enableNiagaraAlphabetSlider,
+                canScrollBackward = { listState.canScrollBackward },
                 onHideIme = {
                     keyboardController?.hide()
                     focusManager.clearFocus()
@@ -1382,6 +1384,7 @@ fun PixelAppDrawer(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             row.forEach { app ->
+                                key(app.id.ifBlank { "${app.packageName}/${app.activityName}" }) {
                                 PixelGridAppTile(
                                     app = app,
                                     iconMode = gridIconMode,
@@ -1400,6 +1403,7 @@ fun PixelAppDrawer(
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
+                                }
                             }
                             repeat((colCount - row.size).coerceAtLeast(0)) {
                                 Spacer(modifier = Modifier.weight(1f))
@@ -1498,17 +1502,23 @@ private fun PixelGridAppTile(
 internal fun Modifier.appDrawerTopSwipeToClose(
     isImeVisible: Boolean,
     guardRightRailBelowHeader: Boolean,
+    canScrollBackward: () -> Boolean = { false },
+    isFinder: Boolean = false,
     onHideIme: () -> Unit,
     onCloseDrawer: () -> Unit
 ): Modifier {
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
-    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
-    val headerSwipeZonePx = with(density) { 170.dp.toPx() }
+    val headerSwipeZonePx = with(density) { 88.dp.toPx() }
     val niagaraRailGuardPx = with(density) { 68.dp.toPx() }
+    val headerTriggerPx = with(density) { 64.dp.toPx() }
+    val pullTriggerPx = with(density) { (if (isFinder) 104.dp else 92.dp).toPx() }
+    val flingMinDistPx = with(density) { 48.dp.toPx() }
+    val flingVelocityThresholdPx = with(density) { 1050.dp.toPx() }
+    val currentCanScrollBackward by rememberUpdatedState(canScrollBackward)
 
-    return pointerInput(isImeVisible, guardRightRailBelowHeader, screenWidthPx, screenHeightPx) {
+    return pointerInput(isImeVisible, guardRightRailBelowHeader, isFinder, screenWidthPx) {
         awaitPointerEventScope {
             while (true) {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -1519,21 +1529,34 @@ internal fun Modifier.appDrawerTopSwipeToClose(
                     continue
                 }
                 val pointerId = down.id
+                val velocityTracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                velocityTracker.addPosition(down.uptimeMillis, down.position)
                 var handled = false
 
                 while (true) {
                     val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                     val change = event.changes.find { it.id == pointerId } ?: break
                     if (change.pressed) {
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                         val totalDy = change.position.y - startY
                         val totalDx = change.position.x - startX
-                        val thresholdPx = if (inTopHeader) 64f else 95f
-                        if (!handled && totalDy > thresholdPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.4f) {
-                            handled = true
-                            if (inTopHeader || startY <= screenHeightPx * 0.42f) {
+                        val isVerticalDown = totalDy > 0f && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.45f
+                        if (!handled && isVerticalDown) {
+                            if (inTopHeader && totalDy > headerTriggerPx) {
+                                handled = true
                                 onCloseDrawer()
-                            } else if (isImeVisible) {
-                                onHideIme()
+                            } else if (!currentCanScrollBackward()) {
+                                val vy = velocityTracker.calculateVelocity().y
+                                val isDeliberatePull = totalDy > pullTriggerPx
+                                val isFastFling = totalDy > flingMinDistPx && vy > flingVelocityThresholdPx
+                                if (isDeliberatePull || isFastFling) {
+                                    handled = true
+                                    if (isImeVisible && isFinder) {
+                                        onHideIme()
+                                    } else {
+                                        onCloseDrawer()
+                                    }
+                                }
                             }
                         }
                     } else {

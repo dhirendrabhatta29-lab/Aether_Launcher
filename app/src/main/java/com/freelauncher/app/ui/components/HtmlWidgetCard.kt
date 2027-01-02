@@ -192,11 +192,19 @@ fun HtmlWidgetCard(
             onDispose { }
         } else {
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    wv.onResume()
-                    wv.resumeTimers()
-                    wv.invalidate()
-                    wv.evaluateJavascript("window.AetherUpdate && window.AetherUpdate(${buildLiveWidgetJson(isDark, state)});", null)
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        wv.onResume()
+                        wv.resumeTimers()
+                        wv.invalidate()
+                        wv.evaluateJavascript("window.AetherUpdate && window.AetherUpdate(${buildLiveWidgetJson(isDark, state)});", null)
+                    }
+                    Lifecycle.Event.ON_PAUSE,
+                    Lifecycle.Event.ON_STOP -> {
+                        wv.onPause()
+                        wv.pauseTimers()
+                    }
+                    else -> Unit
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
